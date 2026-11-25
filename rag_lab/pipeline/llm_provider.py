@@ -21,6 +21,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 
 from rag_lab.config import settings
+from rag_lab.pipeline.text import split_prose
 from rag_lab.lang import STOPWORDS, abstain_reply, detect_language, same_word as _same_word, words
 
 # Words the extractive synthesizer ignores when matching a question to context sentences.
@@ -105,7 +106,7 @@ class DeterministicContextLLM(BaseChatModel):
         # Find the most relevant sentences in context matching question tokens
         q_tokens = set(words(question)) - _EXTRACTOR_IGNORE
         sentences = [(s, heading_words) for unit, heading_words in units for s in (
-            [unit] if _TABLE_ROW.search(unit) else re.split(r"(?<=[.!?])\s+", unit))]
+            [unit] if _TABLE_ROW.search(unit) else split_prose(unit))]
 
         matched_sentences = []
         for s, heading_words in sentences:

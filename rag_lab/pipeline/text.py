@@ -78,9 +78,38 @@ _SENTENCE_END = re.compile(r"(?:(?<=[.!?])(?<!\b\d\.)(?<!\b\d\d\.)|(?<=[\u0370-\
 _BULLET = re.compile(r"(?m)^\s*(?:[-*•]|\d+[.)])\s+")
 
 
+# A full stop that does not end a sentence: an initial after a name or another initial ("Nicholas E. Golovin",
+# "J. R. R. Tolkien"; a lone capital after a lowercase word, "clades of the Y.", is a sentence end), a title or common abbreviation ("St. Johns River", "Dr. Weber", "z. B."), a dotted one ("e.g.", "U.S.").
+# "etc." and "No." can end a sentence, so they are left out; a wrongly joined pair is only a longer sentence,
+# while a wrongly cut one quotes half a name.
+_ABBREVIATION_END = re.compile(
+    r"(?:(?<![^\W\d_])(?:St|Ste|Dr|Mr|Mrs|Ms|Prof|Jr|Sr|vs|Mt|Ft|Nr|Hr|Fr|Mme|Mlle|ca|bzw|Mio|Mrd|Abb|cf)"
+    r")\.$"
+)
+_INITIAL_END = re.compile(r"(?:^|\b[A-ZÀ-ÖØ-Þ\u0391-\u03a9]\w*\.? )[A-ZÀ-ÖØ-Þ\u0391-\u03a9]\.$")
+_DOTTED_END = re.compile(r"\b(?:e\.g|i\.e|z\.B|d\.h|u\.a|U\.S|U\.K)\.$")
+
+
+def _join_abbreviations(parts: list[str]) -> list[str]:
+    """Re-join fragments that a full stop cut inside a name or abbreviation."""
+    joined: list[str] = []
+    for part in parts:
+        previous = joined[-1] if joined else ""
+        if _DOTTED_END.search(previous) or ((_ABBREVIATION_END.search(previous) or _INITIAL_END.search(previous)) and part[:1].isupper()):
+            joined[-1] = f"{previous} {part}"
+        else:
+            joined.append(part)
+    return joined
+
+
+def split_prose(text: str) -> list[str]:
+    """Sentences of one run of prose (no bullets, no line breaks)."""
+    return _join_abbreviations([s.strip() for s in _SENTENCE_END.split(text) if s.strip()])
+
+
 def split_sentences(text: str) -> list[str]:
     """Sentences of an answer, one per bullet or line, for checking each claim on its own."""
     sentences: list[str] = []
     for line in _BULLET.sub("", text).splitlines():
-        sentences += [s.strip() for s in _SENTENCE_END.split(line) if s.strip()]
+        sentences += split_prose(line)
     return sentences
