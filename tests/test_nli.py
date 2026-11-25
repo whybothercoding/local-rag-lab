@@ -194,3 +194,16 @@ def test_a_claim_naming_what_only_a_heading_states_has_a_premise():
     assert "Alder office policy. Hotel cap. The hotel cap is 100 EUR per night." in premises
     assert "The hotel cap is 100 EUR per night." in premises
     assert all(not p.startswith("#") for p in premises)
+
+
+def test_split_sentences_keeps_names_and_abbreviations_whole():
+    # An initial, a title or a dotted abbreviation does not end a sentence; a real end still does.
+    assert split_sentences("Headed by Nicholas E. Golovin in July 1961. It met twice.") == [
+        "Headed by Nicholas E. Golovin in July 1961.", "It met twice."]
+    assert split_sentences("The St. Johns River runs past. It is long.") == ["The St. Johns River runs past.", "It is long."]
+    assert split_sentences("Ask Dr. Weber, e.g. today. Done.") == ["Ask Dr. Weber, e.g. today.", "Done."]
+    assert split_sentences("Am 6. Oktober 1973 begann der Krieg. Er endete.") == ["Am 6. Oktober 1973 begann der Krieg.", "Er endete."]
+    # A lone capital after a lowercase word ends the sentence ("the Y." is a cut-off name, not an initial).
+    assert split_sentences("They were ancestral to the Y. These clades are extinct.") == [
+        "They were ancestral to the Y.", "These clades are extinct."]
+    assert split_sentences("J. R. R. Tolkien wrote it. Next.") == ["J. R. R. Tolkien wrote it.", "Next."]

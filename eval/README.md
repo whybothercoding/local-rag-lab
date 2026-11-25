@@ -100,19 +100,19 @@ Every gated suite clears the judge gate (0.8) and its other gates. Reading it:
 
 | Question to documents | cases | answered | gold source cited | gold answer span in answer | entailed (of answered) |
 |---|---|---|---|---|---|
-| en to en | 179 | 179 [0.98, 1.00] | 179 [0.98, 1.00] | 157 [0.82, 0.92] | 179/179 |
-| de to de | 179 | 178 [0.97, 1.00] | 177 [0.96, 1.00] | 145 [0.75, 0.86] | 177/177 |
-| el to el | 179 | 177 [0.96, 1.00] | 177 [0.96, 1.00] | 149 [0.77, 0.88] | 177/177 |
-| de to en (cross-lingual) | 179 | 163 [0.86, 0.94] | 162 [0.85, 0.94] | 135 [0.69, 0.81] | 161/162 |
-| el to en (cross-lingual) | 179 | 156 [0.81, 0.91] | 156 [0.81, 0.91] | 122 [0.61, 0.75] | 153/156 |
-| **all** | **895** | **853 [0.94, 0.97]** | **851 [0.93, 0.96]** | **708 [0.76, 0.82]** | **847/851 [0.99, 1.00]** |
+| en to en | 179 | 179 [0.98, 1.00] | 179 [0.98, 1.00] | 160 [0.84, 0.93] | 179/179 |
+| de to de | 179 | 178 [0.97, 1.00] | 177 [0.96, 1.00] | 156 [0.81, 0.91] | 177/177 |
+| el to el | 179 | 177 [0.96, 1.00] | 177 [0.96, 1.00] | 152 [0.79, 0.89] | 177/177 |
+| de to en (cross-lingual) | 179 | 163 [0.86, 0.94] | 162 [0.85, 0.94] | 139 [0.71, 0.83] | 162/162 |
+| el to en (cross-lingual) | 179 | 156 [0.81, 0.91] | 156 [0.81, 0.91] | 125 [0.63, 0.76] | 155/156 |
+| **all** | **895** | **853 [0.94, 0.97]** | **851 [0.93, 0.96]** | **732 [0.79, 0.84]** | **850/851 [0.99, 1.00]** |
 
 (Counts out of 179 per row; brackets are 95% Wilson intervals; `passed` equals the span column because a case passes only if the source is cited and the span is present.)
 
 Reading, including the weak parts:
 
-- Retrieval holds up on data the author did not write: the gold paragraph is cited in 851 of 895 cases. Entailment holds too (847 of 851 answered cases).
-- The weak number is the answer itself: the gold span appears in 708 of 895 answers (79.1%, interval 0.76 to 0.82), lowest cross-lingual (Greek to English 122/179, 68.2%). The right paragraph is cited far more often than the span is found (143 of the 851 cases that cite it lack the span), so the misses sit after retrieval; the likely cause is the extractive answerer quoting another sentence of the paragraph, but the 143 answers were not inspected one by one. That is a limit of the deterministic answerer; the real-model run below scores differently.
+- Retrieval holds up on data the author did not write: the gold paragraph is cited in 851 of 895 cases. Entailment holds too (850 of 851 answered cases).
+- The weak number is the answer itself: the gold span appears in 732 of 895 answers (81.8%, interval 0.79 to 0.84), lowest cross-lingual (Greek to English 125/179, 69.8%). The right paragraph is cited far more often than the span is found (119 of the 851 cases that cite it lack the span), so the misses sit after retrieval. Classifying the earlier 708-span run found the gold span inside the retrieved context in 142 of the 187 misses (42 more were abstentions, 2 had the span outside the context, and 1 did not classify under my own string match), and the extractive answerer cutting a sentence inside a date or name (`6. Oktober 1973`, `Nicholas E. Golovin`, `St. Johns River`) was one cause. `split_prose` (`rag_lab/pipeline/text.py`) now keeps those whole, which moved the span count from 708 to 732 and shares its rule with the grader's sentence splitting. The remaining misses are mostly the answerer picking another sentence of the paragraph, which is a limit of the deterministic answerer; the real-model run below scores differently.
 - Cross-lingual questions abstain more: 16 of 179 (de to en) and 23 of 179 (el to en) against 0 to 2 for the same-language pairs. The relevance gate is calibrated on the synthetic corpus, and it declines more of these questions than the same-language ones. It was left as it is.
 - Not covered: French, multi-hop questions, unanswerable questions (SQuAD v1.1 has none, so abstention accuracy is not measured here).
 
@@ -153,9 +153,9 @@ Run on 2026-11-13 as `python -m rag_lab.ops.eval --external --llm`; committed as
 
 Answered 871/895 and the gold paragraph cited in 867/895 (extractive: 853 and 851), so retrieval is as good as before. What changed is the answer:
 
-- **I expected a real model to beat the extractive answerer on the span metric; it did not.** Over the three same-language pairs it found the span in 433/537 answers (80.6%, [0.77, 0.84]) against 451/537 for the extractive answerer (84.0%, [0.81, 0.87]). The extractive answerer quotes the source, so the span survives; the model paraphrases, so an exact-string match can fail on a correct answer.
+- **I expected a real model to beat the extractive answerer on the span metric; it did not.** Over the three same-language pairs it found the span in 433/537 answers (80.6%, [0.77, 0.84]) against 468/537 for the extractive answerer (87.2%, [0.84, 0.90]; 451/537 before the sentence-splitting fix, 2026-11-26). The extractive answerer quotes the source, so the span survives; the model paraphrases, so an exact-string match can fail on a correct answer.
 - **The cross-lingual collapse is mostly the metric, not the model.** For Greek to English all 139 answers that missed the span are written in Greek (checked by script): the model answers in the question's language, so the English gold span cannot match. The German to English figure looks like the same effect; I only verified Greek. The span metric is therefore not valid for cross-lingual answers from a model, and those two rows should not be read as retrieval or comprehension failures. No translation-aware metric was built.
-- **Entailment is lower with the model** (771/857, 90.0%, against 847/851 for the extractive answerer), as expected: verbatim quotes are entailed trivially, model-written sentences are not. In same-language pairs: 502/532 (94.4%, [0.92, 0.96]) against 533/533.
+- **Entailment is lower with the model** (771/857, 90.0%, against 850/851 for the extractive answerer), as expected: verbatim quotes are entailed trivially, model-written sentences are not. In same-language pairs: 502/532 (94.4%, [0.92, 0.96]) against 533/533.
 
 ## Running
 
