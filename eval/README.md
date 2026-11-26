@@ -387,3 +387,20 @@ answerable cases was 86 (trigram) vs 80 (unicode61, porter).
 
 - The default answer source is the deterministic synthesizer, which picks sentences by lexical overlap. It cannot match paraphrases such as "roll back" against "rollback", so keyword recall is lower than a model-written answer would achieve. Run `make eval-llm` to score the real model.
 - By default the judge is the model that wrote the answers, so it is lenient (it approved 94-100% in the baseline). The 2026-11-13 run above used an independent judge (`gemma4:12b`); set `EVAL_JUDGE_MODEL` for that, and treat `judge_support` as a signal to investigate, not as a verdict.
+
+## Small-business set (`eval/business/`): the baseline for the redesign
+
+17 documents of an invented bike shop (Markdown, DOCX, XLSX, PPTX, PDF; 3 admin-only) and 36 questions, 17 for calibration and 19 held out, each with the sentences a correct answer needs. `score.py` scores any run: a required fact is present and no forbidden one, and no admin sentence reaches an employee. `run_lab_v1.py` produces the baseline from the tag `lab-v1`.
+
+Measured with qwen3:8b on one Apple M4, two runs with identical answers (`eval/business/baseline/`):
+
+| Measure (`lab-v1`) | Result |
+|---|---|
+| Wrong answers released | 0 of 36 |
+| Answerable questions answered correctly without a reviewer | 11 of 26 |
+| Questions held for a reviewer | 15 of 36 |
+| All needed sentences reached the model | 26 of 27 |
+| Admin text reaching an employee | 0 |
+
+Of the 15 holds, 11 were right answers (or a right "not found"). Four answers were wrong or incomplete and held: two contact details masked as personal data, a refund procedure cut to two of four steps, and a missed discount rule. The author wrote both the documents and the questions, and 36 cases cannot show a wrong-answer rate below roughly 8%.
+
