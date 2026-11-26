@@ -82,7 +82,7 @@ _ANSWER_SETTINGS = (
     "groundedness_min_ratio", "groundedness_cross_encoder_threshold",
     "max_retrieval_retries", "max_generation_retries",
     "retrieval_dense_k", "retrieval_sparse_k", "retrieval_fusion_top_n", "retrieval_rerank_top_k",
-    "enable_graph_rag", "graph_max_hops",
+    
     # Not part of the embedding fingerprint (which names the model), yet it changes every question vector.
     "embedding_query_prefix",
 )

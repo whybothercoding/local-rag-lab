@@ -89,7 +89,6 @@ def test_threshold_gate_reports_each_failure():
 
 def _run_eval(tmp_path, *args: str, **env: str) -> subprocess.CompletedProcess:
     """eval runs as its own process (it redirects every store before importing the project)."""
-    import os
 
     environment = {k: v for k, v in os.environ.items() if not k.endswith(("_PATH", "_DIR", "DB_URI"))}
     environment.update({"EVAL_OUT_DIR": str(tmp_path / "eval-out"), **env})
@@ -110,7 +109,6 @@ def test_evaluation_runs_end_to_end_and_meets_its_gates(tmp_path):
 def test_importing_eval_has_no_side_effects(tmp_path, monkeypatch):
     """The packaging sweep and these tests import the module; only main() may redirect or wipe stores."""
     import importlib
-    import os
 
     monkeypatch.setenv("EVAL_OUT_DIR", str(tmp_path / "keep"))
     (tmp_path / "keep").mkdir()
@@ -285,20 +283,6 @@ def test_language_breakdown_survives_a_language_with_no_conclusive_cases(capsys)
     assert "1.00" in out
 
 
-def test_redirect_stores_keeps_knowledge_graphs_and_the_graph_switch_inside_the_out_dir(tmp_path):
-    """Ingestion writes data/graphs/<workspace>.json: the eval corpus must never reach the real graphs."""
-    code = (
-        "import os, sys; from pathlib import Path; from rag_lab.ops.eval import redirect_stores;"
-        "out = Path(sys.argv[1]); redirect_stores(out, False);"
-        "print(os.environ['GRAPHS_DIR'], os.environ['ENABLE_GRAPH_RAG']);"
-        "redirect_stores(out, False, graph_rag=True); print(os.environ['ENABLE_GRAPH_RAG'])"
-    )
-    env = {**os.environ, "ENABLE_GRAPH_RAG": "true", "GRAPHS_DIR": str(tmp_path / "real")}
-    done = subprocess.run([sys.executable, "-c", code, str(tmp_path / "out")], cwd=ROOT, capture_output=True,
-                          text=True, env=env)
-    assert done.returncode == 0, done.stderr
-    assert done.stdout.split() == [str(tmp_path / "out" / "graphs"), "false", "true"]
-
 
 def test_wilson_interval_matches_known_values_and_never_leaves_zero_to_one():
     low, high = wilson_interval(17, 17)
@@ -356,33 +340,3 @@ def test_external_slice_is_self_consistent_and_carries_its_licence():
     assert "CC BY-SA 4.0" in notice and "7d30520c717524000f0d9d2f9c10a069acd9d285" in notice
     golden = json.loads((ROOT / "eval" / "golden.json").read_text(encoding="utf-8"))
     assert not {c["id"] for c in cases} & {c["id"] for c in golden}, "external cases must not leak into golden.json"
-
-
-def test_graph_suite_cases_point_at_committed_documents():
-    cases = [c for c in json.loads((ROOT / "eval" / "golden.json").read_text(encoding="utf-8")) if c["suite"] == "graph"]
-    assert len(cases) == 12 and SUITE_GATES["graph"] is None  # reported for the ablation, never gated
-    for case in cases:
-        assert len(case["expected_sources"]) == 3  # person -> role -> system -> ticket: three documents per chain
-        for source in case["expected_sources"]:
-            assert (ROOT / "eval" / "corpus" / case["workspace"] / source).is_file(), case["id"]
-
-
-def test_compare_reports_lists_flips_and_refuses_swapped_arms(tmp_path, capsys):
-    from rag_lab.ops.eval import compare_reports
-
-    def row(case_id, recall, passed, graph_chunks):
-        return {"id": case_id, "lang": "en", "expect": "answer", "abstained": False, "passed": passed,
-                "context_recall": recall, "keyword_recall": 1.0 if passed else 0.0, "nli_supported": True,
-                "graph_candidates": graph_chunks}
-
-    off = {"graph_rag": "off", "results": [row("a", 0.5, False, 0), row("b", 1.0, True, 0)]}
-    on = {"graph_rag": "on", "results": [row("a", 1.0, True, 2), row("b", 0.5, False, 1)]}
-    (tmp_path / "off").mkdir()
-    (tmp_path / "on").mkdir()
-    (tmp_path / "off" / "report.json").write_text(json.dumps(off))
-    (tmp_path / "on" / "report.json").write_text(json.dumps(on))
-    assert compare_reports(tmp_path / "off" / "report.json", tmp_path / "on" / "report.json") == 0
-    summary = json.loads((tmp_path / "graph_ablation.json").read_text())
-    assert summary["improved"] == ["a"] and summary["regressed"] == ["b"]
-    assert summary["on"]["cases_with_graph_chunks"] == 2 and summary["off"]["cases_with_graph_chunks"] == 0
-    assert compare_reports(tmp_path / "on" / "report.json", tmp_path / "off" / "report.json") == 2

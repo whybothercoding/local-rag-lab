@@ -39,7 +39,6 @@ class GraphState(TypedDict, total=False):
     degraded: List[str]
     principal_clearance: str
     dropped_chunks: List[Dict[str, Any]]
-    retrieval_strategy: str
 
 
 
