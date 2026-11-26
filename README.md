@@ -9,7 +9,7 @@ A local, offline retrieval-augmented generation pipeline (LangGraph) that checks
 ## What it does
 
 - **Self-correcting pipeline:** guardrail, cache, router, hybrid retrieval (dense + SQLite FTS5/BM25, reranker), relevance and groundedness grading, query rewriting and regeneration with bounded retries, then release or human review. Follow-ups are rewritten into standalone questions from released turns only.
-- **Sealed semantic cache:** released answers are reused only within the same workspace, clearance and index version (AES-256-GCM).
+- **Sealed semantic cache:** released answers are reused only within the same workspace and index version, and never above the reader's clearance (AES-256-GCM).
 - **Documents:** Markdown, text, PDF (cited by page), DOCX, XLSX and other office formats; table rows keep their column names.
 - **Graph retrieval:** experimental and off by default (`ENABLE_GRAPH_RAG=1`); no measured benefit.
 - **Grounding by sentence:** figures absent from the sources are rejected first, then each answer sentence must be entailed by a source sentence (pinned fp32 multilingual NLI model).
@@ -78,7 +78,7 @@ Set these in `.env` (see `.env.example`); every setting and its default is in `r
 | `OLLAMA_MODEL` | `qwen3:8b` | chat model name |
 | `RETRIEVAL_DENSE_K`, `RETRIEVAL_SPARSE_K`, `RETRIEVAL_FUSION_TOP_N`, `RETRIEVAL_RERANK_TOP_K` | 5, 5, 8, 3 | candidate pool and final passages |
 | `MAX_RETRIEVAL_RETRIES`, `MAX_GENERATION_RETRIES` | 2, 1 | query rewrites and regenerations |
-| `RETENTION_DAYS` | 183 | age at which `make retention` prunes audit records and idle checkpoints |
+| `RETENTION_DAYS` | 183 | age at which `make retention` prunes audit records, idle checkpoints and cached answers (the cache also skips expired entries on read) |
 | `RAG_ACCEL` | `preferred` | `required` refuses to start without the Rust accelerator |
 
 Relevance and grading thresholds are calibrated per model profile (`make calibrate-models`): do not reuse them across models.
