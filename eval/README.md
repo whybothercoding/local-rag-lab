@@ -127,7 +127,18 @@ Reading, including the weak parts:
 
 A floor of -6 would recover 12 of the 39 abstained cross-lingual questions of the slice above and roughly quadruple the cross-lingual false answers; -7 recovers 20 and makes it 47/134. Unanswerable and wrongly-abstained answerable questions overlap in the reranker's score, so no floor separates them: the gate stays at -4.5.
 
-The current column is itself a weakness: 32 of 335 unanswerable questions (15 of 67 in English to English) were answered with an unrelated quoted passage. The retrieval gate rated all 32 relevant: their best reranker scores (-4.5 to -1.5) are above the floor and in the range answerable questions score. Entailment does not catch it either, since a verbatim quote is always entailed. How the answer-level relevance grader judged them, and whether a chat model would decline them, was not measured; the cause is not yet investigated.
+The current column is itself a weakness: 32 of 335 unanswerable questions (15 of 67 in English to English) were answered with an unrelated quoted passage. The retrieval gate rated all 32 relevant: their best reranker scores (-4.5 to -1.5) are above the floor and in the range answerable questions score. Entailment does not catch it either, since a verbatim quote is always entailed. 29 of the 32 were released without review to an account with `auto_approve`; 3 were held.
+
+**With the chat model the same 335 questions behave very differently** (one run, `qwen3:8b`, thinking off, 2026-11-26, a one-off script; each answer read where it was not the standard abstention):
+
+| Outcome | extractive | `qwen3:8b` |
+|---|---|---|
+| standard abstention | 303 | 287 |
+| refused in the model's own words | 0 | 44 (41 released, 3 held) |
+| false or unrelated claim, released | 29 | 1 |
+| false or unrelated claim, held for review | 3 | 3 |
+
+So the false answers are almost entirely an extractive-answerer problem, including when the app falls back to it because no chat model is available: that fallback is labelled but does not by itself hold an answer for review. A refusal in the model's own words is not recognised as an abstention: it is released with citations to unrelated documents and cached, and `make eval-unanswerable` would count it as a failure.
 
 ## GraphRAG ablation (experimental: no measured benefit)
 
