@@ -42,8 +42,10 @@ jobs:
       - name: Static analysis (bandit, medium severity and up)
         run: bandit -q -r rag_lab ui.py -ll --skip B608,B314
 
-      # chromadb advisories below concern its network server (auth providers, server endpoints); this project
-      # embeds the client in-process and never starts the server. Anything else fails the job.
+      # The four chromadb advisories below (GHSA-f4j7-r4q5-qw2c, -36p7-vc44-83pf, -xph7-9rjv-w5fr, -2wm9-hf6c-p5cr)
+      # are about its HTTP server (REST endpoints, SimpleRBAC auth provider) and have no patched release. This project
+      # uses only the in-process PersistentClient and never starts that server. Drop the ignores once a fix ships.
+      # Anything else fails the job.
       - name: Dependency audit (pip-audit on the pinned lock)
         run: |
           pip-audit -r requirements.lock --no-deps --disable-pip \
