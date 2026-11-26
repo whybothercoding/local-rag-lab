@@ -490,12 +490,22 @@ def test_lookup_only_settings_do_not_invalidate_cached_entries(tmp_path: Path, m
     assert lookup_cache("default", "What is the rollback SLA?", "public", db_path=db_file)["hit"] is True
 
 
+def _forget_lookup_counts(db_file: str) -> None:
+    """Counts outlive `clear_cache`, and the PostgreSQL table outlives the run: each counting test starts empty."""
+    import rag_lab.retrieval.semantic_cache as sc
+
+    sc._PENDING_LOOKUPS.clear()
+    with sc._open_db(db_file) as conn:
+        conn.execute("DELETE FROM cache_lookups")
+        conn.commit()
+
+
 def test_lookup_outcomes_are_counted_and_survive_in_the_database(tmp_path: Path):
     import rag_lab.retrieval.semantic_cache as sc
     from rag_lab.retrieval.semantic_cache import cache_stats
 
     db_file = str(tmp_path / "cache.db")
-    sc._PENDING_LOOKUPS.clear()
+    _forget_lookup_counts(db_file)
     assert cache_stats(db_path=db_file)["hit_rate"] is None
     store_cache("ops", "What is the refund window?", "public", "30 days", db_path=db_file)
     for _ in range(3):
@@ -507,7 +517,7 @@ def test_lookup_outcomes_are_counted_and_survive_in_the_database(tmp_path: Path)
     assert stats["lookups"] == {"exact": 3, "miss": 1}
     assert stats["hit_rate"] == 0.75
     assert not sc._PENDING_LOOKUPS  # flushed: another process (make status) reads the same numbers
-    with closing(sqlite3.connect(db_file)) as conn:
+    with sc._open_db(db_file) as conn:
         assert conn.execute("SELECT SUM(n) FROM cache_lookups").fetchone()[0] == 4
 
 
@@ -516,12 +526,12 @@ def test_failed_lookups_are_counted_separately_and_old_counts_are_pruned(tmp_pat
     from rag_lab.retrieval.semantic_cache import cache_stats
 
     db_file = str(tmp_path / "cache.db")
-    sc._PENDING_LOOKUPS.clear()
+    _forget_lookup_counts(db_file)
     with sc._open_db(db_file) as conn:
         conn.execute("INSERT INTO cache_lookups VALUES ('2000-01-01', 'miss', 7)")
         conn.commit()
     sc.prune_cache(db_path=db_file)
-    with closing(sqlite3.connect(db_file)) as conn:
+    with sc._open_db(db_file) as conn:
         assert conn.execute("SELECT COUNT(*) FROM cache_lookups").fetchone()[0] == 0
 
     monkeypatch.setattr(sc, "_semantic_lookup", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
