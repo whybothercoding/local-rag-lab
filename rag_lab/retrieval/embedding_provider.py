@@ -15,7 +15,9 @@ and retrieval refuses to query across a mismatch.
 """
 from __future__ import annotations
 
+import collections
 import logging
+import threading
 from typing import Any
 from langchain_core.embeddings import Embeddings
 
@@ -26,6 +28,10 @@ from rag_lab.config import settings
 logger = logging.getLogger("embedding_provider")
 
 _FASTEMBED_CACHE: dict[str, Any] = {}
+# Recent question vectors, in memory only: a small LRU so the several embeddings of one question cost one model call.
+_QUERY_VECTORS: "collections.OrderedDict[tuple[str, str, str], tuple[float, ...]]" = collections.OrderedDict()
+_QUERY_VECTORS_LOCK = threading.Lock()
+_QUERY_VECTORS_MAX = 64
 
 PROVIDERS = ("fastembed",)
 # Collection metadata key recording which embedding model built a workspace's vectors.
@@ -96,10 +102,23 @@ class LocalFastEmbeddings(Embeddings):
         return [vec.tolist() for vec in vectors]
 
     def embed_query(self, text: str) -> list[float]:
+        # One question is embedded several times per turn (cache lookup, router, retrieval, cache store). The model
+        # is deterministic, so the vector is remembered, keyed by what determines it: model, prefix and text.
+        key = (self.model_name, settings.embedding_query_prefix, text)
+        with _QUERY_VECTORS_LOCK:
+            known = _QUERY_VECTORS.get(key)
+            if known is not None:
+                _QUERY_VECTORS.move_to_end(key)
+                return list(known)
         vectors = list(self.model.embed([settings.embedding_query_prefix + text]))
         if not vectors:
             return []
-        return [float(x) for x in vectors[0]]
+        vector = [float(x) for x in vectors[0]]
+        with _QUERY_VECTORS_LOCK:
+            _QUERY_VECTORS[key] = tuple(vector)
+            while len(_QUERY_VECTORS) > _QUERY_VECTORS_MAX:
+                _QUERY_VECTORS.popitem(last=False)
+        return vector
 
 
 def embedding_fingerprint(provider: str | None = None) -> str:
