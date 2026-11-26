@@ -127,7 +127,7 @@ Reading, including the weak parts:
 
 A floor of -6 would recover 12 of the 39 abstained cross-lingual questions of the slice above and roughly quadruple the cross-lingual false answers; -7 recovers 20 and makes it 47/134. Unanswerable and wrongly-abstained answerable questions overlap in the reranker's score, so no floor separates them: the gate stays at -4.5.
 
-The current column is itself a weakness: 32 of 335 unanswerable questions got an unrelated quoted passage that passed the relevance and groundedness checks (a verbatim quote is always entailed). This is the extractive answerer; whether a chat model declines these was not measured.
+The current column is itself a weakness: 32 of 335 unanswerable questions (15 of 67 in English to English) were answered with an unrelated quoted passage. The retrieval gate rated all 32 relevant: their best reranker scores (-4.5 to -1.5) are above the floor and in the range answerable questions score. Entailment does not catch it either, since a verbatim quote is always entailed. How the answer-level relevance grader judged them, and whether a chat model would decline them, was not measured; the cause is not yet investigated.
 
 ## GraphRAG ablation (experimental: no measured benefit)
 
