@@ -9,7 +9,7 @@ import re
 
 
 from rag_lab.lang import (
-    ARTICLE_NUMBERS, NUMBER_WORDS, STEM_SUFFIXES, STOPWORDS, fold, replace_compound_numbers, words,
+    ARTICLE_NUMBERS, NUMBER_WORDS, STEM_SUFFIXES, STOPWORDS, fold, is_no_info_sentence, replace_compound_numbers, words,
 )
 
 # Folded words in any script (see rag_lab.lang): kept under this name for the graders and the router.
@@ -87,7 +87,9 @@ _ABBREVIATION_END = re.compile(
     r")\.$"
 )
 _INITIAL_END = re.compile(r"(?:^|\b[A-ZÀ-ÖØ-Þ\u0391-\u03a9]\w*\.? )[A-ZÀ-ÖØ-Þ\u0391-\u03a9]\.$")
-_DOTTED_END = re.compile(r"\b(?:e\.g|i\.e|z\.B|d\.h|u\.a|U\.S|U\.K)\.$")
+_DOTTED_END = re.compile(r"\b(?:e\.g|i\.e|z\. ?B|d\. ?h|u\. ?a|U\.S|U\.K)\.$")
+# The spaced German forms are cut in their middle as well: "z." | "B." must become one before _DOTTED_END can see it.
+_SPACED_HALVES = ((re.compile(r"\bz\.$"), "B."), (re.compile(r"\bd\.$"), "h."), (re.compile(r"\bu\.$"), "a."))
 
 
 def _join_abbreviations(parts: list[str]) -> list[str]:
@@ -95,7 +97,8 @@ def _join_abbreviations(parts: list[str]) -> list[str]:
     joined: list[str] = []
     for part in parts:
         previous = joined[-1] if joined else ""
-        if _DOTTED_END.search(previous) or ((_ABBREVIATION_END.search(previous) or _INITIAL_END.search(previous)) and part[:1].isupper()):
+        halves = any(end.search(previous) and part.startswith(rest) for end, rest in _SPACED_HALVES)
+        if halves or _DOTTED_END.search(previous) or ((_ABBREVIATION_END.search(previous) or _INITIAL_END.search(previous)) and part[:1].isupper()):
             joined[-1] = f"{previous} {part}"
         else:
             joined.append(part)
@@ -105,6 +108,15 @@ def _join_abbreviations(parts: list[str]) -> list[str]:
 def split_prose(text: str) -> list[str]:
     """Sentences of one run of prose (no bullets, no line breaks)."""
     return _join_abbreviations([s.strip() for s in _SENTENCE_END.split(text) if s.strip()])
+
+
+def only_says_no_info(sentence: str) -> bool:
+    """True when every part of a sentence only says the documents lack something, so there is nothing to check.
+
+    Judged on the parts as cut at every full stop, not on the re-joined sentence: `_join_abbreviations` may glue a
+    real claim onto "... not mention Building C.", and that claim must still be checked against the sources.
+    """
+    return all(is_no_info_sentence(part) for part in _SENTENCE_END.split(sentence) if part.strip())
 
 
 def split_sentences(text: str) -> list[str]:

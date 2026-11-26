@@ -207,3 +207,22 @@ def test_split_sentences_keeps_names_and_abbreviations_whole():
     assert split_sentences("They were ancestral to the Y. These clades are extinct.") == [
         "They were ancestral to the Y.", "These clades are extinct."]
     assert split_sentences("J. R. R. Tolkien wrote it. Next.") == ["J. R. R. Tolkien wrote it.", "Next."]
+
+
+def test_a_claim_joined_onto_a_no_info_sentence_is_still_checked():
+    from rag_lab.pipeline.text import only_says_no_info, split_sentences
+
+    for answer in (
+        "The documents do not provide figures for the U.S. Employees there may work fully remotely.",
+        "The documents do not mention Building C. Staff may enter without a badge.",
+        "The documents do not name a Dr. Weber is on call every weekend.",
+    ):
+        assert not any(only_says_no_info(s) for s in split_sentences(answer)), answer
+    assert only_says_no_info("The documents do not mention the dress code.")
+
+
+def test_split_sentences_keeps_spaced_german_abbreviations_whole():
+    from rag_lab.pipeline.text import split_sentences
+
+    for text in ("Das gilt z. B. für Verträge.", "Er ist frei, d. h. ohne Auftrag.", "Betroffen sind u. a. Praktikanten."):
+        assert split_sentences(text) == [text]
