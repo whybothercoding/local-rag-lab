@@ -196,3 +196,48 @@ def test_sync_with_an_unknown_provider_reports_instead_of_raising(rollback_index
     result = ingest_workspace("default", str(rollback_index))
     assert not result.ok
     assert "Unknown EMBEDDING_PROVIDER" in result.error
+
+
+def test_a_question_is_embedded_once_and_the_vector_cannot_be_altered_by_a_caller(monkeypatch):
+    import numpy as np
+
+    from rag_lab.config import settings
+    from rag_lab.retrieval import embedding_provider as ep
+
+    calls: list[str] = []
+
+    class FakeModel:
+        def embed(self, texts):
+            calls.extend(texts)
+            return [np.array([float(len(t)), 1.0]) for t in texts]
+
+    monkeypatch.setattr(ep.LocalFastEmbeddings, "model", property(lambda self: FakeModel()))
+    ep._QUERY_VECTORS.clear()
+    embedder = ep.LocalFastEmbeddings(model_name="m1")
+    first = embedder.embed_query("What is the rollback SLA?")
+    first[0] = -1.0  # a caller that edits its copy must not corrupt the remembered vector
+    again = embedder.embed_query("What is the rollback SLA?")
+    assert len(calls) == 1 and again[0] > 0
+
+    monkeypatch.setattr(settings, "embedding_query_prefix", "query: ")  # another prefix is another vector
+    embedder.embed_query("What is the rollback SLA?")
+    ep.LocalFastEmbeddings(model_name="m2").embed_query("What is the rollback SLA?")  # and so is another model
+    assert len(calls) == 3
+    assert calls[1].startswith("query: ")
+
+
+def test_the_question_vector_memory_is_bounded(monkeypatch):
+    import numpy as np
+
+    from rag_lab.retrieval import embedding_provider as ep
+
+    class FakeModel:
+        def embed(self, texts):
+            return [np.array([1.0]) for _ in texts]
+
+    monkeypatch.setattr(ep.LocalFastEmbeddings, "model", property(lambda self: FakeModel()))
+    ep._QUERY_VECTORS.clear()
+    embedder = ep.LocalFastEmbeddings(model_name="m1")
+    for i in range(ep._QUERY_VECTORS_MAX + 20):
+        embedder.embed_query(f"question {i}")
+    assert len(ep._QUERY_VECTORS) == ep._QUERY_VECTORS_MAX
