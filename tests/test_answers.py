@@ -263,3 +263,30 @@ def test_auto_approve_grant_releases_answer_without_human_pause(rollback_index):
         assert "rollback sla is strictly under 5 minutes" in state.values.get("generation", "").lower()
     finally:
         set_grant("dave", "default", [])
+
+
+@pytest.mark.parametrize("model_works", [True, False])
+def test_an_extractive_fallback_answer_is_not_cached(rollback_index, monkeypatch, request, model_works):
+    """The cache fingerprint sees the setting, not the fallback: once the model is back, it must answer itself."""
+    from langchain_core.messages import AIMessage
+
+    from rag_lab.retrieval.semantic_cache import cache_stats
+    from rag_lab.security.access import set_grant
+
+    class Model:
+        def invoke(self, prompt):
+            if not model_works:
+                raise TimeoutError("model did not respond")
+            return AIMessage(content="Rollback SLA is strictly under 5 minutes.")
+
+    set_grant("carol", "default", ["query", "auto_approve"])
+    request.addfinalizer(lambda: set_grant("carol", "default", ["query"]))  # the seeded policy is shared
+    monkeypatch.setattr("rag_lab.pipeline.llm_provider.get_chat_llm", lambda *a, **k: Model())
+    engine = workflow.compile(checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": f"t-fallback-{model_works}"}}
+    for _ in engine.stream({"workspace_id": "default", "session_id": "s", "principal_token": token_for("carol"),
+                            "question": ROLLBACK_QUESTION, "history": []}, config=config):
+        pass
+    state = engine.get_state(config)
+    assert not state.next and "5 minutes" in state.values["generation"]  # released either way
+    assert cache_stats()["total_entries"] == (1 if model_works else 0)
