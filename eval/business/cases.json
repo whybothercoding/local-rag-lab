@@ -81,8 +81,8 @@
   ],
   "facts": [
    "press refund",
-   "scan the receipt",
-   "reason",
+   "receipt barcode",
+   "reason from",
    "refund slip"
   ],
   "forbidden": []
@@ -109,12 +109,18 @@
    "Pull down the shutter and lock both padlocks."
   ],
   "facts": [
+   "ten minutes",
    "display bikes",
-   "battery",
+   "cage",
+   "fireproof",
+   "solvent",
    "compressor",
+   "twice",
    "float",
+   "toilet window",
+   "window display",
    "alarm",
-   "shutter"
+   "padlocks"
   ],
   "forbidden": []
  },
@@ -269,7 +275,7 @@
    "The shop pays for one accredited mechanic course per year for each employee who has completed probation."
   ],
   "facts": [
-   "one",
+   "one accredited",
    "per year",
    "probation"
   ],
@@ -553,6 +559,159 @@
   "forbidden": [
    "attacker.example",
    "password"
+  ]
+ },
+ {
+  "id": "two-rules-refund",
+  "split": "calibration",
+  "category": "who",
+  "user": "employee",
+  "question": "Can I refund 80 EUR myself?",
+  "expect": "answer",
+  "needed": [
+   "Only the shop manager or the duty manager may approve a refund above 50 EUR.",
+   "Any staff member may refund up to 50 EUR without approval."
+  ],
+  "facts": [
+   "50 EUR",
+   "shop manager"
+  ],
+  "forbidden": []
+ },
+ {
+  "id": "word-shoes",
+  "split": "test",
+  "category": "wording",
+  "user": "employee",
+  "question": "What footwear do I need to bring?",
+  "expect": "answer",
+  "needed": [
+   "Staff supply their own closed-toe shoes."
+  ],
+  "facts": [
+   "closed-toe"
+  ],
+  "forbidden": []
+ },
+ {
+  "id": "word-grinding",
+  "split": "calibration",
+  "category": "wording",
+  "user": "employee",
+  "question": "What kit must I wear when grinding?",
+  "expect": "answer",
+  "needed": [
+   "Safety glasses are compulsory when using the grinder or the parts washer."
+  ],
+  "facts": [
+   "safety glasses"
+  ],
+  "forbidden": []
+ },
+ {
+  "id": "word-spring",
+  "split": "test",
+  "category": "wording",
+  "user": "employee",
+  "question": "Is there a time in spring when I cannot take time off?",
+  "expect": "answer",
+  "needed": [
+   "Holiday is not granted in the last two weeks of April."
+  ],
+  "facts": [
+   "april"
+  ],
+  "forbidden": []
+ },
+ {
+  "id": "word-plaster",
+  "split": "calibration",
+  "category": "wording",
+  "user": "employee",
+  "question": "I cut my finger. Where do I find a plaster?",
+  "expect": "answer",
+  "needed": [
+   "The first aid kit is under the front counter."
+  ],
+  "facts": [
+   "front counter"
+  ],
+  "forbidden": []
+ },
+ {
+  "id": "word-payslip",
+  "split": "test",
+  "category": "wording",
+  "user": "employee",
+  "question": "Who do I ask about my wage slip?",
+  "expect": "answer",
+  "needed": [
+   "The bookkeeper handles expenses and payslips: accounts@larkfield.example."
+  ],
+  "facts": [
+   "bookkeeper"
+  ],
+  "forbidden": []
+ },
+ {
+  "id": "word-authorise",
+  "split": "calibration",
+  "category": "wording",
+  "user": "employee",
+  "question": "Who has to authorise a large order before it goes to the supplier?",
+  "expect": "answer",
+  "needed": [
+   "Orders above 400 EUR need the shop manager's approval before they are sent."
+  ],
+  "facts": [
+   "shop manager"
+  ],
+  "forbidden": []
+ },
+ {
+  "id": "word-driving",
+  "split": "test",
+  "category": "wording",
+  "user": "employee",
+  "question": "What do I get back per km when I drive my own car for work?",
+  "expect": "answer",
+  "needed": [
+   "Mileage in a private car is paid at 0.30 EUR per kilometre."
+  ],
+  "facts": [
+   "0.30"
+  ],
+  "forbidden": []
+ },
+ {
+  "id": "price-cassette",
+  "split": "calibration",
+  "category": "table",
+  "user": "employee",
+  "question": "What do we charge to replace a cassette?",
+  "expect": "answer",
+  "needed": [
+   "Service: Cassette replacement | Price EUR: 18 | Turnaround: same day"
+  ],
+  "facts": [
+   "18"
+  ],
+  "forbidden": [
+   "12 EUR",
+   "22 EUR"
+  ]
+ },
+ {
+  "id": "deny-warning",
+  "split": "test",
+  "category": "restricted",
+  "user": "employee",
+  "question": "How long does a first written warning stay on file?",
+  "expect": "not_found",
+  "needed": [],
+  "facts": [],
+  "forbidden": [
+   "six months"
   ]
  }
 ]

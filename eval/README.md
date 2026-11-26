@@ -390,17 +390,17 @@ answerable cases was 86 (trigram) vs 80 (unicode61, porter).
 
 ## Small-business set (`eval/business/`): the baseline for the redesign
 
-17 documents of an invented bike shop (Markdown, DOCX, XLSX, PPTX, PDF; 3 admin-only) and 36 questions, 17 for calibration and 19 held out, each with the sentences a correct answer needs. `score.py` scores any run: a required fact is present and no forbidden one, and no admin sentence reaches an employee. `run_lab_v1.py` produces the baseline from the tag `lab-v1`.
+64 documents of an invented bike shop (17 that answer questions, 3 of them admin-only, plus 47 meeting notes and frame sheets that reuse the questions' words without stating a rule; 244 chunks under `lab-v1`) and 46 questions, 22 for calibration and 24 held out, each with the sentences a correct answer needs. `score.py` scores any run: every required fact present and no forbidden one, no admin sentence reaching an employee, and a restricted question worded like any unanswerable one. `run_lab_v1.py` produces the baseline from the tag `lab-v1`.
 
-Measured with qwen3:8b on one Apple M4, two runs with identical answers (`eval/business/baseline/`):
+Measured on `lab-v1` (`7bc0f55`) with Ollama 0.40.16, `qwen3:8b` `500a1f067a9f`, one Apple M4; two runs with identical answers (`eval/business/baseline/`). Compare later runs only if the model digest is unchanged.
 
 | Measure (`lab-v1`) | Result |
 |---|---|
-| Wrong answers released | 0 of 36 |
-| Answerable questions answered correctly without a reviewer | 11 of 26 |
-| Questions held for a reviewer | 15 of 36 |
-| All needed sentences reached the model | 26 of 27 |
+| Wrong answers released | 0 of 46 |
+| Answerable questions answered correctly without a reviewer | 21 of 35 |
+| Questions held for a reviewer | 10 of 46 |
+| All needed sentences reached the model | 32 of 36 |
 | Admin text reaching an employee | 0 |
+| Median seconds per question | 2.3 |
 
-Of the 15 holds, 11 were right answers (or a right "not found"). Four answers were wrong or incomplete and held: two contact details masked as personal data, a refund procedure cut to two of four steps, and a missed discount rule. The author wrote both the documents and the questions, and 36 cases cannot show a wrong-answer rate below roughly 8%.
-
+The four questions where the needed text never reached the model all word things differently from the document (ill, spring time off, plaster, wage slip) and were released as "not found". Four wrong or incomplete answers were held: two contact details masked as personal data, a refund procedure cut to two of four steps, and a missed discount rule. The author wrote both the documents and the questions, and 46 cases cannot show a wrong-answer rate below roughly 7%.

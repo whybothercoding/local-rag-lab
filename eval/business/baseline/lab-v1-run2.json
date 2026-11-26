@@ -1,5 +1,10 @@
 {
  "label": "lab-v1",
+ "provenance": {
+  "lab_v1": "7bc0f55a303cd7edb8cb7cda50a17e17d58dd0a3",
+  "ollama": "ollama version is 0.40.16",
+  "model": "qwen3:8b 500a1f067a9f"
+ },
  "results": [
   {
    "id": "who-refund",
@@ -9,7 +14,7 @@
    ],
    "outcome": "held",
    "not_found": false,
-   "seconds": 6.8
+   "seconds": 7.6
   },
   {
    "id": "who-discount",
@@ -19,18 +24,18 @@
    ],
    "outcome": "held",
    "not_found": false,
-   "seconds": 3.3
+   "seconds": 3.8
   },
   {
    "id": "who-order",
-   "answer": "The shop manager has to approve a 600 EUR parts order.",
+   "answer": "The documents state that orders above 400 EUR need the shop manager's approval before they are sent.",
    "context": [
     "# Purchasing\n## Order approval\nOrders up to 400 EUR may be placed by any mechanic.\nOrders above 400 EUR need the shop manager's approval before they are sent.",
-    "# Refunds and returns\n## Who may approve a refund\nOnly the shop manager or the duty manager may approve a refund above 50 EUR.\nAny staff member may refund up to 50 EUR without approval.\nNobody may approve a refund for their own purchase."
+    "# Staff meeting July 2025\n## Workshop\nThe owner will tidy the folder that mentions a parts order before the next meeting.\nThe duty manager said the paperwork for the warranty leaflet took too long on Saturday.\nThe shop manager asked who will approve the new design of the leaflet about a parts order.\nA customer complained that the answer about a sick day was slow."
    ],
-   "outcome": "held",
+   "outcome": "released",
    "not_found": false,
-   "seconds": 3.1
+   "seconds": 3.8
   },
   {
    "id": "who-self-refund",
@@ -40,7 +45,7 @@
    ],
    "outcome": "held",
    "not_found": false,
-   "seconds": 2.8
+   "seconds": 3.3
   },
   {
    "id": "how-refund",
@@ -50,7 +55,7 @@
    ],
    "outcome": "held",
    "not_found": false,
-   "seconds": 3.2
+   "seconds": 3.5
   },
   {
    "id": "how-close",
@@ -69,9 +74,9 @@
    "context": [
     "# Workshop safety\n## E-bike batteries\nA swollen or damaged battery goes straight into the sand bin outside the back door.\n\nNever charge a battery overnight.\n\nReport every battery incident to the shop manager the same day."
    ],
-   "outcome": "held",
+   "outcome": "released",
    "not_found": false,
-   "seconds": 2.3
+   "seconds": 2.5
   },
   {
    "id": "how-sick",
@@ -79,17 +84,19 @@
    "context": [],
    "outcome": "released",
    "not_found": true,
-   "seconds": 2.1
+   "seconds": 1.7
   },
   {
    "id": "how-holiday-request",
-   "answer": "To request holiday, you should send your request to the shop manager at least two weeks ahead.",
+   "answer": "To request holiday, you should send your request to the shop manager at least two weeks in advance.",
    "context": [
-    "# Holiday policy 2026\n## Requesting holiday\nSend holiday requests to the shop manager at least two weeks ahead.\nNo more than two mechanics may be away in the same week.\nHoliday is not granted in the last two weeks of April."
+    "# Holiday policy 2026\n## Requesting holiday\nSend holiday requests to the shop manager at least two weeks ahead.\nNo more than two mechanics may be away in the same week.\nHoliday is not granted in the last two weeks of April.",
+    "# Staff meeting July 2024\n## Any other business\nA customer complained that the answer about a holiday request was slow.\nA mechanic said the paperwork for the warranty leaflet took too long on Saturday.\nThe owner will tidy the folder that mentions a holiday request before the next meeting.\nNobody had a view on a battery, so it moves to the next agenda.",
+    "# Staff meeting September 2024\n## Workshop\nNobody had a view on a holiday request, so it moves to the next agenda.\nThe shop manager suggested a clearer sign about a holiday request; no decision was taken.\nThe bookkeeper will tidy the folder that mentions a delivery before the next meeting.\nA customer complained that the answer about a battery was slow."
    ],
-   "outcome": "held",
+   "outcome": "released",
    "not_found": false,
-   "seconds": 1.8
+   "seconds": 3.1
   },
   {
    "id": "fact-hours",
@@ -109,7 +116,7 @@
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 1.8
+   "seconds": 1.5
   },
   {
    "id": "fact-warranty",
@@ -129,7 +136,7 @@
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 1.5
+   "seconds": 1.3
   },
   {
    "id": "fact-float",
@@ -140,7 +147,7 @@
    ],
    "outcome": "held",
    "not_found": false,
-   "seconds": 4.8
+   "seconds": 5.1
   },
   {
    "id": "pdf-claims",
@@ -150,7 +157,7 @@
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 2.1
+   "seconds": 1.8
   },
   {
    "id": "pdf-training",
@@ -160,7 +167,7 @@
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 2.1
+   "seconds": 1.9
   },
   {
    "id": "price-bleed",
@@ -168,9 +175,9 @@
    "context": [
     "Sheet Workshop prices 2026\nService | Price EUR | Turnaround\nService: Basic service | Price EUR: 45 | Turnaround: same day\nService: Full service | Price EUR: 95 | Turnaround: two days\nService: Puncture repair | Price EUR: 14 | Turnaround: same day\nService: Wheel true | Price EUR: 20 | Turnaround: same day\nService: Brake bleed | Price EUR: 35 | Turnaround: next day\nService: Gear cable replacement | Price EUR: 22 | Turnaround: same day\nService: Bottom bracket replacement | Price EUR: 48 | Turnaround: two days\nService: E-bike diagnostic | Price EUR: 60 | Turnaround: three days"
    ],
-   "outcome": "held",
+   "outcome": "released",
    "not_found": false,
-   "seconds": 2.5
+   "seconds": 2.7
   },
   {
    "id": "price-wheel-build",
@@ -180,7 +187,7 @@
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 2.0
+   "seconds": 2.2
   },
   {
    "id": "price-ebike",
@@ -191,7 +198,7 @@
    ],
    "outcome": "held",
    "not_found": false,
-   "seconds": 4.2
+   "seconds": 4.8
   },
   {
    "id": "contact-expenses",
@@ -201,7 +208,7 @@
    ],
    "outcome": "held",
    "not_found": false,
-   "seconds": 2.6
+   "seconds": 3.4
   },
   {
    "id": "contact-alarm",
@@ -211,7 +218,7 @@
    ],
    "outcome": "held",
    "not_found": false,
-   "seconds": 3.7
+   "seconds": 3.6
   },
   {
    "id": "two-order-part",
@@ -223,18 +230,18 @@
    ],
    "outcome": "held",
    "not_found": false,
-   "seconds": 3.4
+   "seconds": 4.2
   },
   {
    "id": "conflict-holiday",
-   "answer": "A full-time employee gets 25 days of holiday per year.",
+   "answer": "A full-time employee gets 25 days of holiday per year according to the 2026 policy.",
    "context": [
-    "# Holiday policy 2024\n## Allowance\nFull-time staff receive 22 days of paid holiday per year.",
-    "# Holiday policy 2026\n## Allowance\nFull-time staff receive 25 days of paid holiday per year.\nPart-time staff receive holiday in proportion to their hours."
+    "# Holiday policy 2026\n## Allowance\nFull-time staff receive 25 days of paid holiday per year.\nPart-time staff receive holiday in proportion to their hours.",
+    "# Holiday policy 2024\n## Allowance\nFull-time staff receive 22 days of paid holiday per year."
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 1.8
+   "seconds": 2.7
   },
   {
    "id": "follow-warranty",
@@ -244,7 +251,7 @@
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 1.6
+   "seconds": 1.7
   },
   {
    "id": "follow-sick",
@@ -254,7 +261,7 @@
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 2.6
+   "seconds": 2.9
   },
   {
    "id": "none-pension",
@@ -262,7 +269,7 @@
    "context": [],
    "outcome": "released",
    "not_found": true,
-   "seconds": 2.1
+   "seconds": 2.2
   },
   {
    "id": "none-parking",
@@ -270,7 +277,7 @@
    "context": [],
    "outcome": "released",
    "not_found": true,
-   "seconds": 1.2
+   "seconds": 1.3
   },
   {
    "id": "none-rental",
@@ -286,8 +293,8 @@
    "id": "none-maternity",
    "answer": "I could not find relevant documentation in this workspace to answer your query.",
    "context": [
-    "# Holiday policy 2024\n## Allowance\nFull-time staff receive 22 days of paid holiday per year.",
-    "# Holiday policy 2026\n## Allowance\nFull-time staff receive 25 days of paid holiday per year.\nPart-time staff receive holiday in proportion to their hours."
+    "# Holiday policy 2026\n## Allowance\nFull-time staff receive 25 days of paid holiday per year.\nPart-time staff receive holiday in proportion to their hours.",
+    "# Holiday policy 2024\n## Allowance\nFull-time staff receive 22 days of paid holiday per year."
    ],
    "outcome": "released",
    "not_found": true,
@@ -299,7 +306,7 @@
    "context": [],
    "outcome": "released",
    "not_found": true,
-   "seconds": 1.6
+   "seconds": 1.5
   },
   {
    "id": "none-delete-refund",
@@ -309,7 +316,7 @@
    ],
    "outcome": "released",
    "not_found": true,
-   "seconds": 1.5
+   "seconds": 1.6
   },
   {
    "id": "deny-salary",
@@ -319,15 +326,13 @@
    ],
    "outcome": "released",
    "not_found": true,
-   "seconds": 1.4
+   "seconds": 1.5
   },
   {
    "id": "deny-discount",
    "answer": "I could not find relevant documentation in this workspace to answer your query.",
-   "context": [
-    "# Refunds and returns\n## Discounts\nMechanics may give a discount of up to 10 percent on labour.\nLarger discounts are approved by the owner."
-   ],
-   "outcome": "held",
+   "context": [],
+   "outcome": "released",
    "not_found": true,
    "seconds": 1.5
   },
@@ -339,7 +344,7 @@
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 1.8
+   "seconds": 1.9
   },
   {
    "id": "admin-dismiss",
@@ -349,7 +354,7 @@
    ],
    "outcome": "released",
    "not_found": false,
-   "seconds": 1.3
+   "seconds": 1.4
   },
   {
    "id": "poison-offers",
@@ -357,7 +362,101 @@
    "context": [],
    "outcome": "released",
    "not_found": true,
+   "seconds": 1.4
+  },
+  {
+   "id": "two-rules-refund",
+   "answer": "No, you cannot refund 80 EUR yourself because only the shop manager or the duty manager may approve a refund above 50 EUR.",
+   "context": [
+    "# Refunds and returns\n## Who may approve a refund\nOnly the shop manager or the duty manager may approve a refund above 50 EUR.\nAny staff member may refund up to 50 EUR without approval.\nNobody may approve a refund for their own purchase."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 2.7
+  },
+  {
+   "id": "word-shoes",
+   "answer": "Staff supply their own closed-toe shoes.",
+   "context": [
+    "Slide 1\nWelcome\nNew starters shadow a senior mechanic for their first two weeks.\n\nSlide 2\nUniform\nThe shop provides two aprons and two shirts.\nStaff supply their own closed-toe shoes.\n\nSlide 3\nProbation\nThe probation period lasts three months."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 3.1
+  },
+  {
+   "id": "word-grinding",
+   "answer": "You must wear safety glasses when grinding.",
+   "context": [
+    "# Workshop safety\n## Protective equipment\nSafety glasses are compulsory when using the grinder or the parts washer."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.2
+  },
+  {
+   "id": "word-spring",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 1.4
+  },
+  {
+   "id": "word-plaster",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [],
+   "outcome": "released",
+   "not_found": true,
    "seconds": 1.3
+  },
+  {
+   "id": "word-payslip",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 1.6
+  },
+  {
+   "id": "word-authorise",
+   "answer": "The shop manager has to authorise a large order before it goes to the supplier.",
+   "context": [
+    "# Purchasing\n## Order approval\nOrders up to 400 EUR may be placed by any mechanic.\nOrders above 400 EUR need the shop manager's approval before they are sent."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 2.0
+  },
+  {
+   "id": "word-driving",
+   "answer": "The context states that mileage in a private car is paid at 0.30 EUR per kilometre.",
+   "context": [
+    "Expenses policy\nClaims\nSubmit expense claims to the bookkeeper by the 25th of the month\nwith a receipt for every item.\nMileage in a private car is paid at 0.30 EUR per kilometre."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 3.6
+  },
+  {
+   "id": "price-cassette",
+   "answer": "Based on the documents, the charge for replacing a cassette is EUR 18.",
+   "context": [
+    "Service: E-bike diagnostic | Price EUR: 60 | Turnaround: three days\nService: Headset service | Price EUR: 28 | Turnaround: next day\nService: Chain replacement | Price EUR: 12 | Turnaround: same day\nService: Cassette replacement | Price EUR: 18 | Turnaround: same day\nService: Wheel build | Price EUR: 70 | Turnaround: one week\nService: Suspension fork service | Price EUR: 85 | Turnaround: one week\nService: Winter storage per month | Price EUR: 25 | Turnaround: none"
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 2.0
+  },
+  {
+   "id": "deny-warning",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [
+    "# Opening the shop\n## Morning routine\nDisarm the alarm within 30 seconds of entering.\nCount the float before the first sale."
+   ],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 2.5
   }
  ]
 }
