@@ -42,7 +42,7 @@ services:
 
   # --- Scaling options. Each is a profile: 'make up' starts none of them, 'make scale-up SERVICE=<name>' starts one.
   # They bind to loopback; put them behind a TLS proxy or a private network before reaching them from another host.
-  # Setup, trade-offs and what each does not solve: docs/scaling.md.
+  # Setup, trade-offs and what each does not solve: README.md, Scaling.
 
   # Vector store: VECTOR_STORE=qdrant. An empty QDRANT_API_KEY means no authentication (loopback only); set one
   # before exposing the port.

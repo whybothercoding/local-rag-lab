@@ -14,7 +14,7 @@ Chroma's `1 - distance`.
 
 No ANN index is created. The column has no fixed dimension (the model can change), HNSW needs one, and an exact scan of
 a workspace's rows is what Chroma's results are compared with. For workspaces beyond a few hundred thousand chunks add an
-HNSW index on the cast column yourself (docs/scaling.md). There is no unfiltered fallback: a failing filter makes dense
+HNSW index on the cast column yourself (README.md, Scaling). There is no unfiltered fallback: a failing filter makes dense
 retrieval unavailable (labelled) instead of asking for everything.
 """
 from __future__ import annotations

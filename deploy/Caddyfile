@@ -1,4 +1,4 @@
-# LAN TLS for the Streamlit UI (compose profile "caddy"; see docs/lan-tls.md). Off by default.
+# LAN TLS for the Streamlit UI (compose profile "caddy"; see README.md, LAN HTTPS). Off by default.
 {
 	# No public ACME and no internet: certificates come from Caddy's own local CA.
 	local_certs
