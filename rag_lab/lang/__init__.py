@@ -71,8 +71,12 @@ def replace_compound_numbers(text: str) -> str:
 # Words that are both the number one and an article ("un", "μια"); counting them as a stated "1" would
 # make every French or Greek answer look like it invents a number.
 ARTICLE_NUMBERS: frozenset[str] = _folded_set("article_numbers")
+# The words that vote in detect_language. "detect_words" only vote: they are too short and common to be stopwords
+# for keyword matching, but without them "Is the text encrypted on disk?" was French, on the strength of "on".
 STOPWORDS_BY_LANG: dict[str, frozenset[str]] = {
-    lang: frozenset(fold(w) for key in ("stopwords", "negations", "chitchat_words") for w in _load(lang)[key])
+    lang: frozenset(
+        fold(w) for key in ("stopwords", "negations", "chitchat_words", "detect_words") for w in _load(lang).get(key, [])
+    )
     for lang in LANGUAGES
 }
 _GREEK = re.compile(r"[\u0370-\u03ff\u1f00-\u1fff]")

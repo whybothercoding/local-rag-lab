@@ -234,3 +234,17 @@ def test_french_compound_numerals_do_not_leak_their_parts_as_separate_figures():
     assert _unsupported_numbers("Il faut soixante-dix jours.", ["Le délai est de 70 jours."], "") == set()
     assert _unsupported_numbers("Es sind zweiundzwanzig Tage.", ["Die Frist beträgt 22 Tage."], "") == set()
     assert _unsupported_numbers("Il faut soixante-dix jours.", ["Le délai est de 60 jours."], "") == {"70"}
+
+
+@pytest.mark.parametrize("text, lang", [
+    ("Is the chunk text encrypted on disk?", "en"),  # "on" is a French pronoun and was the only vote
+    ("Is there a limit on uploads?", "en"),
+    ("Are the logs kept on disk?", "en"),
+    ("Can it be turned on?", "en"),
+    ("On doit signer quand ?", "fr"),
+    ("Y a-t-il un parking ?", "fr"),
+])
+def test_english_function_words_outvote_a_shared_one(text, lang):
+    from rag_lab.lang import detect_language
+
+    assert detect_language(text) == lang
