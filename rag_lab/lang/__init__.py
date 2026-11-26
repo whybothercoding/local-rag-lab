@@ -111,6 +111,15 @@ def same_word(a: str, b: str) -> bool:
 NO_INFO_MARKERS: tuple[str, ...] = tuple(sorted({fold(m) for lang in LANGUAGES for m in _load(lang)["no_info_markers"]}))
 
 
+# What a refusal talks about ("the documents", "the context"), as opposed to a claim about the subject itself.
+SOURCE_WORDS: tuple[str, ...] = tuple(sorted({fold(w) for lang in LANGUAGES for w in _load(lang)["source_words"]}))
+
+
+def names_the_sources(sentence: str) -> bool:
+    folded = fold(sentence)
+    return any(word in folded for word in SOURCE_WORDS)
+
+
 _ATTRIBUTION = re.compile(
     "^(?:" + "|".join(re.escape(fold(x)) for lang in LANGUAGES for x in _load(lang)["attribution_prefixes"]) + r")\s*,?\s*",
 )

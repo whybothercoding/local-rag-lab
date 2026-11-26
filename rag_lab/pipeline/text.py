@@ -9,7 +9,8 @@ import re
 
 
 from rag_lab.lang import (
-    ARTICLE_NUMBERS, NUMBER_WORDS, STEM_SUFFIXES, STOPWORDS, fold, is_no_info_sentence, replace_compound_numbers, words,
+    ARTICLE_NUMBERS, NUMBER_WORDS, STEM_SUFFIXES, STOPWORDS, fold, is_no_info_sentence, names_the_sources,
+    replace_compound_numbers, words,
 )
 
 # Folded words in any script (see rag_lab.lang): kept under this name for the graders and the router.
@@ -117,6 +118,16 @@ def only_says_no_info(sentence: str) -> bool:
     real claim onto "... not mention Building C.", and that claim must still be checked against the sources.
     """
     return all(is_no_info_sentence(part) for part in _SENTENCE_END.split(sentence) if part.strip())
+
+
+def is_refusal(answer: str) -> bool:
+    """True when a whole answer only says the documents lack the information, in the model's own words.
+
+    Every sentence must say something is missing *and* name the sources: "The warranty does not provide coverage
+    for water damage" is a claim, "The documents do not mention a warranty" is a refusal.
+    """
+    sentences = split_sentences(answer)
+    return bool(sentences) and all(only_says_no_info(s) and names_the_sources(s) for s in sentences)
 
 
 def split_sentences(text: str) -> list[str]:

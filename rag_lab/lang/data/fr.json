@@ -151,6 +151,12 @@
     "pas précisé",
     "pas trouvé"
   ],
+  "source_words": [
+    "document",
+    "texte",
+    "source",
+    "contexte"
+  ],
   "attribution_prefixes": [
     "selon les documents",
     "selon le document",
