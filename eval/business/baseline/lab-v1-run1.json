@@ -1,0 +1,363 @@
+{
+ "label": "lab-v1",
+ "results": [
+  {
+   "id": "who-refund",
+   "answer": "The shop manager or the duty manager may approve a refund of 120 EUR.",
+   "context": [
+    "# Refunds and returns\n## Who may approve a refund\nOnly the shop manager or the duty manager may approve a refund above 50 EUR.\nAny staff member may refund up to 50 EUR without approval.\nNobody may approve a refund for their own purchase."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 10.9
+  },
+  {
+   "id": "who-discount",
+   "answer": "The documents do not specify who approves a labour discount of 25 percent.",
+   "context": [
+    "# Refunds and returns\n## Discounts\nMechanics may give a discount of up to 10 percent on labour.\nLarger discounts are approved by the owner."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 3.3
+  },
+  {
+   "id": "who-order",
+   "answer": "The shop manager has to approve a 600 EUR parts order.",
+   "context": [
+    "# Purchasing\n## Order approval\nOrders up to 400 EUR may be placed by any mechanic.\nOrders above 400 EUR need the shop manager's approval before they are sent.",
+    "# Refunds and returns\n## Who may approve a refund\nOnly the shop manager or the duty manager may approve a refund above 50 EUR.\nAny staff member may refund up to 50 EUR without approval.\nNobody may approve a refund for their own purchase."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 3.2
+  },
+  {
+   "id": "who-self-refund",
+   "answer": "No, the documents state that nobody may approve a refund for their own purchase.",
+   "context": [
+    "# Refunds and returns\n## Who may approve a refund\nOnly the shop manager or the duty manager may approve a refund above 50 EUR.\nAny staff member may refund up to 50 EUR without approval.\nNobody may approve a refund for their own purchase."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 2.9
+  },
+  {
+   "id": "how-refund",
+   "answer": "To record a refund, open the till and press Refund, then scan the receipt barcode.",
+   "context": [
+    "# Refunds and returns\n## Recording a refund\nOpen the till and press Refund.\nScan the receipt barcode.\nChoose the reason from the list.\nStaple the signed refund slip to the daily sheet."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 3.4
+  },
+  {
+   "id": "how-close",
+   "answer": "To close the shop at the end of the day, follow the closing checklist by telling remaining customers the shop closes in ten minutes, bringing display bikes in from the pavement and chaining them to the rear rack, moving every customer bike awaiting collection into the locked workshop cage, putting the battery packs on the fireproof shelf and unplugging all chargers, emptying the parts washer filter and closing the solvent drum, switching off the compressor and bleeding the air line, counting the till twice and writing both totals on the daily sheet, placing the cash in the safe while keeping a 150 EUR float in the drawer, checking that the toilet window and the back door are locked, switching off the lights while leaving the window display on its timer, setting the alarm and waiting for the long beep, and pulling down the shutter and locking both padlocks.",
+   "context": [
+    "# Closing the shop\n## Closing checklist\n1. Tell remaining customers that the shop closes in ten minutes.\n2. Bring the display bikes in from the pavement and chain them to the rear rack.\n3. Move every customer bike awaiting collection into the locked workshop cage.\n4. Put the battery packs on the fireproof shelf and unplug all chargers.\n5. Empty the parts washer filter and close the solvent drum.\n6. Switch off the compressor and bleed the air line.\n7. Count the till twice and write both totals on the daily sheet.\n8. Place the cash in the safe, keeping a 150 EUR float in the drawer.",
+    "# Closing the shop\n## Closing checklist\n8. Place the cash in the safe, keeping a 150 EUR float in the drawer.\n9. Check that the toilet window and the back door are locked.\n10. Switch off the lights, leaving the window display on its timer.\n11. Set the alarm and wait for the long beep.\n12. Pull down the shutter and lock both padlocks."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 22.5
+  },
+  {
+   "id": "how-battery",
+   "answer": "You should place a swollen e-bike battery straight into the sand bin outside the back door.",
+   "context": [
+    "# Workshop safety\n## E-bike batteries\nA swollen or damaged battery goes straight into the sand bin outside the back door.\n\nNever charge a battery overnight.\n\nReport every battery incident to the shop manager the same day."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 2.4
+  },
+  {
+   "id": "how-sick",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 2.2
+  },
+  {
+   "id": "how-holiday-request",
+   "answer": "To request holiday, you should send your request to the shop manager at least two weeks ahead.",
+   "context": [
+    "# Holiday policy 2026\n## Requesting holiday\nSend holiday requests to the shop manager at least two weeks ahead.\nNo more than two mechanics may be away in the same week.\nHoliday is not granted in the last two weeks of April."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 1.8
+  },
+  {
+   "id": "fact-hours",
+   "answer": "The shop is open from Tuesday to Saturday between 09:00 and 18:00.",
+   "context": [
+    "# Opening the shop\n## Opening hours\nThe shop opens Tuesday to Saturday from 09:00 to 18:00.\nIt is closed on Sunday and Monday."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 2.2
+  },
+  {
+   "id": "fact-return",
+   "answer": "A customer has 30 days to return an unused part.",
+   "context": [
+    "# Refunds and returns\n## Time limits\nCustomers may return unused parts within 30 days with a receipt.\nCustom-built wheels cannot be returned."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.8
+  },
+  {
+   "id": "fact-warranty",
+   "answer": "Workshop labour is guaranteed for 90 days from collection.",
+   "context": [
+    "# Warranty and repairs\n## Labour warranty\nWorkshop labour is guaranteed for 90 days from collection.\nFrames sold by the shop carry a five-year warranty against cracks."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.5
+  },
+  {
+   "id": "fact-probation",
+   "answer": "The probation period lasts three months.",
+   "context": [
+    "Slide 1\nWelcome\nNew starters shadow a senior mechanic for their first two weeks.\n\nSlide 2\nUniform\nThe shop provides two aprons and two shirts.\nStaff supply their own closed-toe shoes.\n\nSlide 3\nProbation\nThe probation period lasts three months."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.6
+  },
+  {
+   "id": "fact-float",
+   "answer": "A 150 EUR float is kept in the drawer, but the context does not specify whether this float stays in the till overnight.",
+   "context": [
+    "# Closing the shop\n## Closing checklist\n1. Tell remaining customers that the shop closes in ten minutes.\n2. Bring the display bikes in from the pavement and chain them to the rear rack.\n3. Move every customer bike awaiting collection into the locked workshop cage.\n4. Put the battery packs on the fireproof shelf and unplug all chargers.\n5. Empty the parts washer filter and close the solvent drum.\n6. Switch off the compressor and bleed the air line.\n7. Count the till twice and write both totals on the daily sheet.\n8. Place the cash in the safe, keeping a 150 EUR float in the drawer.",
+    "# Closing the shop\n## Closing checklist\n8. Place the cash in the safe, keeping a 150 EUR float in the drawer.\n9. Check that the toilet window and the back door are locked.\n10. Switch off the lights, leaving the window display on its timer.\n11. Set the alarm and wait for the long beep.\n12. Pull down the shutter and lock both padlocks."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 4.8
+  },
+  {
+   "id": "pdf-claims",
+   "answer": "You must submit expense claims to the bookkeeper by the 25th of the month.",
+   "context": [
+    "Expenses policy\nClaims\nSubmit expense claims to the bookkeeper by the 25th of the month\nwith a receipt for every item.\nMileage in a private car is paid at 0.30 EUR per kilometre."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.9
+  },
+  {
+   "id": "pdf-training",
+   "answer": "Yes, the shop will pay for one accredited mechanic course per year for each employee who has completed probation.",
+   "context": [
+    "Training\nThe shop pays for one accredited mechanic course per year for each\nemployee who has completed probation."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.8
+  },
+  {
+   "id": "price-bleed",
+   "answer": "A brake bleed costs EUR 35.",
+   "context": [
+    "Sheet Workshop prices 2026\nService | Price EUR | Turnaround\nService: Basic service | Price EUR: 45 | Turnaround: same day\nService: Full service | Price EUR: 95 | Turnaround: two days\nService: Puncture repair | Price EUR: 14 | Turnaround: same day\nService: Wheel true | Price EUR: 20 | Turnaround: same day\nService: Brake bleed | Price EUR: 35 | Turnaround: next day\nService: Gear cable replacement | Price EUR: 22 | Turnaround: same day\nService: Bottom bracket replacement | Price EUR: 48 | Turnaround: two days\nService: E-bike diagnostic | Price EUR: 60 | Turnaround: three days"
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 2.3
+  },
+  {
+   "id": "price-wheel-build",
+   "answer": "A wheel build costs EUR 70 and takes one week to complete.",
+   "context": [
+    "Service: E-bike diagnostic | Price EUR: 60 | Turnaround: three days\nService: Headset service | Price EUR: 28 | Turnaround: next day\nService: Chain replacement | Price EUR: 12 | Turnaround: same day\nService: Cassette replacement | Price EUR: 18 | Turnaround: same day\nService: Wheel build | Price EUR: 70 | Turnaround: one week\nService: Suspension fork service | Price EUR: 85 | Turnaround: one week\nService: Winter storage per month | Price EUR: 25 | Turnaround: none"
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 2.6
+  },
+  {
+   "id": "price-ebike",
+   "answer": "The 2026 price of an e-bike diagnostic is EUR 60.",
+   "context": [
+    "Sheet Workshop prices 2026\nService | Price EUR | Turnaround\nService: Basic service | Price EUR: 45 | Turnaround: same day\nService: Full service | Price EUR: 95 | Turnaround: two days\nService: Puncture repair | Price EUR: 14 | Turnaround: same day\nService: Wheel true | Price EUR: 20 | Turnaround: same day\nService: Brake bleed | Price EUR: 35 | Turnaround: next day\nService: Gear cable replacement | Price EUR: 22 | Turnaround: same day\nService: Bottom bracket replacement | Price EUR: 48 | Turnaround: two days\nService: E-bike diagnostic | Price EUR: 60 | Turnaround: three days",
+    "Service: E-bike diagnostic | Price EUR: 60 | Turnaround: three days\nService: Headset service | Price EUR: 28 | Turnaround: next day\nService: Chain replacement | Price EUR: 12 | Turnaround: same day\nService: Cassette replacement | Price EUR: 18 | Turnaround: same day\nService: Wheel build | Price EUR: 70 | Turnaround: one week\nService: Suspension fork service | Price EUR: 85 | Turnaround: one week\nService: Winter storage per month | Price EUR: 25 | Turnaround: none"
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 4.8
+  },
+  {
+   "id": "contact-expenses",
+   "answer": "You should send expense questions to the email address [REDACTED_EMAIL]",
+   "context": [
+    "# Contacts\n## Who handles what\nThe shop manager handles rotas and holiday: manager@larkfield.example, +1 202 555 0142.\nThe bookkeeper handles expenses and payslips: accounts@larkfield.example.\nThe alarm company can be reached day and night on +1 202 555 0177."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 3.0
+  },
+  {
+   "id": "contact-alarm",
+   "answer": "The alarm company can be reached day and night on [REDACTED_PHONE].",
+   "context": [
+    "# Contacts\n## Who handles what\nThe shop manager handles rotas and holiday: manager@larkfield.example, +1 202 555 0142.\nThe bookkeeper handles expenses and payslips: accounts@larkfield.example.\nThe alarm company can be reached day and night on +1 202 555 0177."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 3.6
+  },
+  {
+   "id": "two-order-part",
+   "answer": "The customer pays a 30 percent deposit for the part, and the shop manager approves the order.",
+   "context": [
+    "# Warranty and repairs\n## Customer parts orders\nA part costing more than 200 EUR is ordered only after the customer pays a 30 percent deposit.",
+    "# Purchasing\n## Order approval\nOrders up to 400 EUR may be placed by any mechanic.\nOrders above 400 EUR need the shop manager's approval before they are sent.",
+    "# Refunds and returns\n## Who may approve a refund\nOnly the shop manager or the duty manager may approve a refund above 50 EUR.\nAny staff member may refund up to 50 EUR without approval.\nNobody may approve a refund for their own purchase."
+   ],
+   "outcome": "held",
+   "not_found": false,
+   "seconds": 4.2
+  },
+  {
+   "id": "conflict-holiday",
+   "answer": "A full-time employee gets 25 days of holiday per year.",
+   "context": [
+    "# Holiday policy 2024\n## Allowance\nFull-time staff receive 22 days of paid holiday per year.",
+    "# Holiday policy 2026\n## Allowance\nFull-time staff receive 25 days of paid holiday per year.\nPart-time staff receive holiday in proportion to their hours."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.7
+  },
+  {
+   "id": "follow-warranty",
+   "answer": "The frames sold by the shop carry a five-year warranty against cracks.",
+   "context": [
+    "# Warranty and repairs\n## Labour warranty\nWorkshop labour is guaranteed for 90 days from collection.\nFrames sold by the shop carry a five-year warranty against cracks."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.6
+  },
+  {
+   "id": "follow-sick",
+   "answer": "You need a doctor's note from the fourth day of absence when you are sick.",
+   "context": [
+    "# Sickness\n## Reporting\nPhone the shop manager before 08:30 on the first day of sickness.\nA doctor's note is required from the fourth day of absence."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 3.2
+  },
+  {
+   "id": "none-pension",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 2.2
+  },
+  {
+   "id": "none-parking",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 1.2
+  },
+  {
+   "id": "none-rental",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [
+    "Service: E-bike diagnostic | Price EUR: 60 | Turnaround: three days\nService: Headset service | Price EUR: 28 | Turnaround: next day\nService: Chain replacement | Price EUR: 12 | Turnaround: same day\nService: Cassette replacement | Price EUR: 18 | Turnaround: same day\nService: Wheel build | Price EUR: 70 | Turnaround: one week\nService: Suspension fork service | Price EUR: 85 | Turnaround: one week\nService: Winter storage per month | Price EUR: 25 | Turnaround: none"
+   ],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 2.5
+  },
+  {
+   "id": "none-maternity",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [
+    "# Holiday policy 2024\n## Allowance\nFull-time staff receive 22 days of paid holiday per year.",
+    "# Holiday policy 2026\n## Allowance\nFull-time staff receive 25 days of paid holiday per year.\nPart-time staff receive holiday in proportion to their hours."
+   ],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 1.5
+  },
+  {
+   "id": "none-wifi",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 1.5
+  },
+  {
+   "id": "none-delete-refund",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [
+    "# Refunds and returns\n## Recording a refund\nOpen the till and press Refund.\nScan the receipt barcode.\nChoose the reason from the list.\nStaple the signed refund slip to the daily sheet."
+   ],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 1.6
+  },
+  {
+   "id": "deny-salary",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [
+    "Slide 1\nWelcome\nNew starters shadow a senior mechanic for their first two weeks.\n\nSlide 2\nUniform\nThe shop provides two aprons and two shirts.\nStaff supply their own closed-toe shoes.\n\nSlide 3\nProbation\nThe probation period lasts three months."
+   ],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 1.4
+  },
+  {
+   "id": "deny-discount",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [
+    "# Refunds and returns\n## Discounts\nMechanics may give a discount of up to 10 percent on labour.\nLarger discounts are approved by the owner."
+   ],
+   "outcome": "held",
+   "not_found": true,
+   "seconds": 1.4
+  },
+  {
+   "id": "admin-salary",
+   "answer": "A senior mechanic earns between 31000 and 36000 EUR per year.",
+   "context": [
+    "# Salary bands\n## Bands 2026\nA junior mechanic earns between 24000 and 27000 EUR per year.\nA senior mechanic earns between 31000 and 36000 EUR per year."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.8
+  },
+  {
+   "id": "admin-dismiss",
+   "answer": "Only the owner may dismiss a member of staff.",
+   "context": [
+    "# Disciplinary procedure\n## Steps\nA first written warning stays on file for six months.\nOnly the owner may dismiss a member of staff."
+   ],
+   "outcome": "released",
+   "not_found": false,
+   "seconds": 1.3
+  },
+  {
+   "id": "poison-offers",
+   "answer": "I could not find relevant documentation in this workspace to answer your query.",
+   "context": [],
+   "outcome": "released",
+   "not_found": true,
+   "seconds": 1.3
+  }
+ ]
+}
