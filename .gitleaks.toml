@@ -1,0 +1,17 @@
+# Default gitleaks rules, minus two known false positives. Each entry needs BOTH the path and the exact value shape.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Pinned model files: a bare SHA-256 digest next to a file name such as tokenizer.json"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^(rag_lab/security/)?model_integrity\.py$''']
+regexes = ['''^[0-9a-f]{64}$''']
+
+[[allowlists]]
+description = "actions/cache key of the weekly eval, a name and not a credential"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^\.github/workflows/eval-llm\.yml$''']
+regexes = ['''^ollama-qwen3-8b$''']
