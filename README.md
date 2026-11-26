@@ -9,7 +9,7 @@ A local, offline retrieval-augmented generation pipeline (LangGraph) that checks
 ## What it does
 
 - **Self-correcting pipeline:** guardrail, cache, router, hybrid retrieval (dense + SQLite FTS5/BM25, reranker), relevance and groundedness grading, query rewriting and regeneration with bounded retries, then release or human review. Follow-ups are rewritten into standalone questions from released turns only.
-- **Sealed semantic cache:** released answers are reused only within the same workspace and index version, and never above the reader's clearance (AES-256-GCM).
+- **Sealed semantic cache:** released answers (not the extractive stand-in for an unavailable model) are reused only within the same workspace and index version, and never above the reader's clearance (AES-256-GCM).
 - **Documents:** Markdown, text, PDF (cited by page), DOCX, XLSX and other office formats; table rows keep their column names.
 - **Graph retrieval:** experimental and off by default (`ENABLE_GRAPH_RAG=1`); no measured benefit.
 - **Grounding by sentence:** figures absent from the sources are rejected first, then each answer sentence must be entailed by a source sentence (pinned fp32 multilingual NLI model).

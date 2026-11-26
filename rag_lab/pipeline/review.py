@@ -133,8 +133,10 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
         q = state.get("original_question") or state.get("sanitized_question", "")
         clearance = get_user_clearance(principal) if principal else "public"
         cites = list(state.get("citations", []))
-        # An abstention is not an answer worth remembering: the next question may find the documents.
-        if not abstained:
+        # An abstention is not an answer worth remembering: the next question may find the documents. Neither is
+        # the extractive stand-in for an unavailable model: the cache fingerprint sees the setting ("auto"), not the
+        # fallback, so it would keep being served after the model is back.
+        if not abstained and not state.get("telemetry", {}).get("generation_fallback"):
             store_cache(
                 workspace_id=ws_id,
                 query=q,
