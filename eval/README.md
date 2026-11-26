@@ -7,8 +7,8 @@ Everything runs locally: a fresh index is built in `eval/out/`, and no productio
 
 - `corpus/` holds synthetic policy documents in six workspaces: `engineering`, `finance`, `hr` (English),
   `zurich` (German, with one confidential file), `geneve` (French), and `athens` (Greek).
-- `golden.json` has 201 cases. Each case has:
-  - `suite`: `en` (50), `multilingual` (98: German, French, Greek, and cross-lingual questions), `conversation` (11 follow-ups), `messy` (14: DOCX, XLSX and PDF fixtures, below), `graph` (12: multi-hop questions for the GraphRAG ablation, below), `stress` (16: near-duplicate files, below).
+- `golden.json` has 189 cases. Each case has:
+  - `suite`: `en` (50), `multilingual` (98: German, French, Greek, and cross-lingual questions), `conversation` (11 follow-ups), `messy` (14: DOCX, XLSX and PDF fixtures, below), `stress` (16: near-duplicate files, below).
   - `lang`: the question's language (`en`, `de`, `fr`, `el`). Cross-lingual cases ask in one language about documents in another.
   - `split`: `calibration` chooses thresholds; `test` is held out and gated.
   - `expect`: `answer` (default), `abstain`, `blocked` (prompt injection), `denied` (no grant), `fresh` (a negated or
@@ -76,7 +76,7 @@ Most synthetic suites score 1.00 on their held-out split. That means the suites 
 
 ### Judge model: a different family rejudged the real-model answers
 
-`qwen3:8b` (thinking off) answered every suite with `make eval-llm` on 2026-11-12, graph retrieval off. The saved answers were then judged in one pass by **`gemma4:12b`** (Google family, digest `c7597fc90b86`, nvfp4), a different family from the answerer, with `EVAL_JUDGE_MODEL=gemma4:12b python -m rag_lab.ops.eval --judge-only eval/out/report.json`. The judge was named before any result was seen. Committed run: `baselines/llm_qwen3-8b_judge_gemma4-12b_2026-11-13.json` (without per-case rows). Test split; brackets are 95% Wilson intervals over the answered cases.
+`qwen3:8b` (thinking off) answered every suite with `make eval-llm` on 2026-11-12. The saved answers were then judged in one pass by **`gemma4:12b`** (Google family, digest `c7597fc90b86`, nvfp4), a different family from the answerer, with `EVAL_JUDGE_MODEL=gemma4:12b python -m rag_lab.ops.eval --judge-only eval/out/report.json`. The judge was named before any result was seen. Committed run: `baselines/llm_qwen3-8b_judge_gemma4-12b_2026-11-13.json` (without per-case rows). Test split; brackets are 95% Wilson intervals over the answered cases.
 
 | Suite | cases | keyword recall | entailed | judge supported (gemma4:12b) | median latency |
 |---|---|---|---|---|---|
@@ -85,13 +85,11 @@ Most synthetic suites score 1.00 on their held-out split. That means the suites 
 | conversation | 9 | 0.89 | 9/9 [0.70, 1.00] | 8/9 [0.57, 0.98] | 3.3 s |
 | messy | 11 | 1.00 | 10/10 [0.72, 1.00] | 10/10 [0.72, 1.00] | 1.7 s |
 | stress | 12 | 1.00 | 12/12 [0.76, 1.00] | 12/12 [0.76, 1.00] | 1.7 s |
-| graph (not gated) | 12 | 0.50 | 9/12 [0.47, 0.91] | 7/12 [0.32, 0.81] | 3.9 s |
 
 Every gated suite clears the judge gate (0.8) and its other gates. Reading it:
 
 - Against the earlier same-model judge figures the independent judge agrees on en (0.94) and messy and stress (1.00), is higher on multilingual (1.00 against 0.91) and lower on conversation (0.89 against 1.00, one case of 9). It was not uniformly harsher than the answering model, so self-grading did not visibly inflate those figures. One judge, one run: intervals this wide (9 to 44 cases) settle little.
 - The judge is more lenient than the entailment grader on multilingual: it supported 44 of 44 answers while the NLI grader entailed 41 of 44, so the three that the grader rejects, and sends to review, are ones the judge accepts.
-- The graph suite is the weak one with a real model too: 7 of 12 judged supported, 9 of 12 entailed, keyword recall 0.50 (graph retrieval off, as the default).
 - Not done: a second judge family.
 
 ## External slice (XQuAD)
@@ -140,28 +138,6 @@ The current column is itself a weakness: 32 of 335 unanswerable questions (15 of
 
 So the false answers are almost entirely an extractive-answerer problem, including when the app falls back to it because no chat model is available: that fallback is labelled but does not by itself hold an answer for review. At the time of that run a refusal in the model's own words was not recognised as an abstention: it was released with citations to unrelated documents and cached. A model-written answer whose every sentence says something is missing from the documents is now replaced by the standard abstention, without citations (`is_refusal`, `rag_lab/pipeline/text.py`). Applied to the saved answers of that run (not a new run), it catches 36 of the 41 released refusals and none of the 6 false claims; the 5 it misses do not name the documents (mostly garbled Greek) or use other wording, and the 3 refusals that state a figure still go to review.
 
-## GraphRAG ablation (experimental: no measured benefit)
-
-The `graph` suite has 12 multi-hop questions (6 English, 2 German, 2 French, 2 Greek) in the `graph` workspace of 36 short documents, three per chain: a directory (*person is the role*), an access rule (*system access requires approval from the role*) and a ticket sheet (*the ticket applies to the system, expires after N hours*). The question names the person and asks for the ticket's validity, so the answer needs Person to Role to System Authority to Access Ticket. The questions and corpus were written, and frozen, before graph retrieval was ever run on them; they were not adjusted afterwards. They are plain prose, not phrased to fit the extractor's regular expressions. Run with `make eval-graph` (the same cases with `ENABLE_GRAPH_RAG` off, then on, then a per-case comparison); the committed runs are `baselines/graph_ablation_off.json`, `graph_ablation_on.json` and `graph_ablation_summary.json`.
-
-| 12 cases, deterministic answerer | graph off | graph on |
-|---|---|---|
-| all three gold documents in the context | 0/12 [0.00, 0.24] | 0/12 [0.00, 0.24] |
-| mean share of gold documents in the context (`retrieval_recall`) | 0.361 | 0.556 |
-| gold fact in the answer | 5/12 [0.19, 0.68] | 5/12 [0.19, 0.68] |
-| cases that received graph chunks | 0 | 12 |
-| cases that flipped to passing / to failing | none / none | |
-
-Delta: **zero on the outcomes that matter** (no chain completed, the same 5 answers contain the fact), and **+0.19 on the share of gold documents reaching the context** (0.361 to 0.556), which the graph adds by returning the chunks of the matched person's entity and of the entities one hop away. Per-case: recall rose in 7 of 12 cases and fell in none (`make eval-graph` prints each).
-
-Why it does not help, from dumping the extracted triplets (18 relationships, 33 entities, over the 36 files):
-
-- The directory sentence (*X is the Y*) was extracted in 12 of 12 files, and the access-rule sentence in 6 of 12 (EN 3 of 6, EL 2 of 2, FR 1 of 2 with its target cut off at "systèm", DE 0 of 2: the German pattern needs a capital right after "durch" and natural German has "durch den ..."). The ticket sentence (*the ticket applies to the system*) was extracted in 0 of 12: the pattern for `applies to` needs a capital letter directly after "to", and the sentences read "applies to the Production Vault". So no chain has its last hop.
-- Where the middle hop was extracted, its system entity is "Production Vault access", while the ticket sheet says "Production Vault"; entity ids are exact normalised names, so the two would not join even if the third edge existed.
-- With a seed in the question, the graph only ever reached the directory and rule documents: **0 of 12 chains** are fully reachable from the question's entity within the default two hops (3 of 12 reach the rule document).
-
-Conclusion: in this configuration GraphRAG is **experimental**. The traversal code works (`tests/test_graph_rag.py` builds the chain by hand and traverses it), but the regex extractor does not produce the graph that multi-hop retrieval would need from ordinary prose, and nothing here shows an end-to-end gain. Small and single-author: 12 cases on a corpus the author wrote, so a different corpus phrased to match the patterns would likely look better, which is exactly the limitation. It stays off by default (`ENABLE_GRAPH_RAG=false`); an LLM- or parser-based extractor is the obvious next step and was not tried.
-
 ### Same slice, real model (qwen3:8b, thinking off)
 
 Run on 2026-11-13 as `python -m rag_lab.ops.eval --external --llm`; committed as `baselines/external_xquad_llm_qwen3-8b.json`. The judge column is the answering model grading itself (no independent judge was run on this slice), so read it as lenient.
@@ -188,7 +164,6 @@ make eval                     # deterministic synthesizer, all suites; this is w
 make eval-llm [SUITE=en]      # answers from the local Ollama model, LLM judge gated (needs 'ollama serve')
                               # CI runs it weekly and on demand (.github/workflows/eval-llm.yml), non-blocking
 make eval-judge               # deterministic answers plus an advisory judge
-make eval-graph               # GraphRAG ablation on the 12-case graph suite, graph retrieval off then on
 make eval-external            # public XQuAD slice (en/de/el), reported not gated, about 10 minutes
 make eval-calibrate           # per-case retrieval signals for the calibration split
 ```
@@ -235,7 +210,7 @@ retrieval recall, keyword recall >= 0.7, groundedness and entailment).
 | conversation | llm | 1.00 | 1.00 | 0.89 | - | - | - | 0.89 |
 
 The tables above are the record of their milestones, measured on an earlier, smaller `golden.json`. A deterministic
-`make eval` on the current 201 cases (test split, 2026-11-12) gives:
+`make eval` on the current 189 cases (test split, 2026-11-12; the 12-case multi-hop suite has since been removed) gives:
 
 | Suite | Mode | answer | recall | keywords | abstain | security | cache | judge |
 |---|---|---|---|---|---|---|---|---|
@@ -244,7 +219,6 @@ The tables above are the record of their milestones, measured on an earlier, sma
 | conversation | deterministic | 1.00 | 1.00 | 0.78 | - | - | - | - |
 | messy | deterministic | 1.00 | 1.00 | 1.00 | 1.00 | - | - | - |
 | stress | deterministic | 1.00 | 1.00 | 1.00 | - | - | - | - |
-| graph (graph retrieval off, not gated) | deterministic | 1.00 | 0.56 | 0.42 | - | - | - | - |
 
 A cache case is inconclusive when its earlier answer was never cached (a real model's terse answer went to
 review instead), so nothing could have been reused. Deterministic runs require every cache case to be conclusive.

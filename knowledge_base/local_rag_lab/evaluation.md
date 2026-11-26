@@ -1,6 +1,6 @@
 # Evaluation and measured findings
 
-`make eval` runs the real LangGraph pipeline over a fixed synthetic corpus and a golden set of 201 cases, then gates on the results. CI enforces the gates.
+`make eval` runs the real LangGraph pipeline over a fixed synthetic corpus and a golden set of 189 cases, then gates on the results. CI enforces the gates.
 The corpus has six workspaces: engineering, finance, hr (English), zurich (German), geneve (French) and athens (Greek).
 The suites are en, multilingual, conversation, messy (DOCX, XLSX and PDF), graph (multi-hop) and stress (near-duplicate files).
 Each case is either `calibration`, which chooses thresholds, or `test`, which is held out and gated.
@@ -22,6 +22,5 @@ The author wrote both the corpus and the questions. The gated run uses a determi
 
 ## Other eval commands
 
-`make eval-graph` runs the GraphRAG ablation, with graph retrieval off and then on.
 `make eval-judge` adds an LLM-as-judge from local Ollama.
 `make eval-calibrate` prints retrieval calibration signals.

@@ -249,26 +249,6 @@ def test_a_malformed_clearance_marker_fails_closed_for_the_whole_folder(tmp_path
     assert cache == {}
 
 
-def test_a_failed_graph_delete_during_a_purge_is_logged_not_swallowed(storage, monkeypatch, caplog):
-    """A purge that cannot delete the knowledge graph must say so: silently leaving it behind
-    contradicts the rule that degradation is never silent."""
-    import logging
-
-    ws_dir = storage / "ops"
-    ws_dir.mkdir()
-    (ws_dir / "a.md").write_text("# Ops\nThe deploy window is Tuesday evening.")
-    assert ingest_workspace("ops", str(ws_dir)).ok
-    monkeypatch.setattr(settings, "cache_db_path", str(storage.parent / "cache.db"))
-
-    def boom(ws_id):
-        raise RuntimeError("graph store locked")
-
-    monkeypatch.setattr("rag_lab.retrieval.graph_store.delete_workspace_graph", boom)
-    with caplog.at_level(logging.WARNING, logger="ingest"):
-        import rag_lab.ingestion.ingest as ing
-        ing._clear_index("ops")
-    assert any("Knowledge graph" in record.message for record in caplog.records)
-
 
 def test_a_workspace_literally_named_all_is_reserved(storage):
     """"all" is the everywhere-sentinel in grants and the UI: a workspace of that name would be
