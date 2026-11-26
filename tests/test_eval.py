@@ -328,6 +328,18 @@ def test_binary_counts_use_only_yes_no_outcomes():
     assert "keyword_recall" not in counts and "retrieval_recall" not in counts
 
 
+def test_unanswerable_slice_only_asks_for_abstention_and_covers_both_cross_lingual_pairs():
+    external = ROOT / "eval" / "external"
+    cases = json.loads((external / "unanswerable.json").read_text(encoding="utf-8"))
+    assert {c["expect"] for c in cases} == {"abstain"} and {c["suite"] for c in cases} == {"external"}
+    assert len({c["id"] for c in cases}) == len(cases)
+    pairs = {(c["split"], c["lang"], c["workspace"][-2:]) for c in cases}
+    wanted = {("en", "en"), ("de", "de"), ("el", "el"), ("de", "en"), ("el", "en")}
+    assert pairs == {(split, *pair) for split in ("calibration", "test") for pair in wanted}
+    answerable = {c["question"] for c in json.loads((external / "cases.json").read_text(encoding="utf-8"))}
+    assert not answerable & {c["question"] for c in cases}, "a question cannot be both answerable and unanswerable"
+
+
 def test_external_slice_is_self_consistent_and_carries_its_licence():
     """Every case points at a committed document; the share-alike licence travels with the data."""
     external = ROOT / "eval" / "external"

@@ -42,6 +42,7 @@ from rag_lab.ops.eval_metrics import (  # pure functions: importing them loads n
     page_accuracy,
     summarize,
     binary_counts,
+    wilson_interval,
 )
 
 
@@ -327,6 +328,38 @@ def run_case(engine, case: dict, judge_llm=None) -> dict:
     return result
 
 
+def unanswerable_summary(rows: list[dict]) -> dict:
+    """Per split and question->document language pair: how many unanswerable questions were abstained, and the
+    cross-encoder score of the best passage for the abstained and the wrongly answered ones (the gate's input)."""
+    summary: dict = {}
+    for split in ("calibration", "test"):
+        for pair in sorted({f"{r['lang']}->{r['workspace'][-2:]}" for r in rows}):
+            group = [r for r in rows if r["split"] == split and f"{r['lang']}->{r['workspace'][-2:]}" == pair]
+            if not group:
+                continue
+            scores = lambda rs: [r["best_rerank_score"] for r in rs if r["best_rerank_score"] is not None]  # noqa: E731
+            abstained = [r for r in group if r["abstained"]]
+            answered = [r for r in group if not r["abstained"]]
+            k = len(abstained)
+            low, high = wilson_interval(k, len(group))
+            summary[f"{split} {pair}"] = {
+                "n": len(group), "abstained": k, "ci95": [round(low, 3), round(high, 3)],
+                "abstained_scores": [min(scores(abstained), default=None), max(scores(abstained), default=None)],
+                "answered_scores": [min(scores(answered), default=None), max(scores(answered), default=None)],
+                "answered_ids": [r["id"] for r in answered],
+            }
+    return summary
+
+
+def print_unanswerable(summary: dict) -> None:
+    print(f"\n{'split pair':<22}{'abstained':>12}{'95% CI':>16}  best rerank score: abstained | wrongly answered")
+    for name, row in summary.items():
+        def span(scores):
+            return "-" if scores[0] is None else f"{scores[0]:.1f}..{scores[1]:.1f}"
+        print(f"{name:<22}{row['abstained']:>6}/{row['n']:<5}[{row['ci95'][0]:.2f}, {row['ci95'][1]:.2f}]  "
+              f"{span(row['abstained_scores'])} | {span(row['answered_scores'])}")
+
+
 def print_calibration(results: list[dict]) -> None:
     print(f"\n{'case':<28}{'lang':<5}{'expect':<9}{'similarity':>11}{'coverage':>10}{'relevant':>10}  note")
     print("-" * 81)
@@ -462,6 +495,9 @@ def main() -> int:
                              "loads once instead of swapping with the answering model on every case)")
     parser.add_argument("--external", action="store_true",
                         help="Run the public XQuAD slice in eval/external/ instead of golden.json (reported, not gated)")
+    parser.add_argument("--unanswerable", action="store_true",
+                        help="With the external slice: run its unanswerable questions (eval/external/unanswerable.json); "
+                             "every one must be abstained. Implies --external; reported, not gated")
     parser.add_argument("--graph-rag", choices=("on", "off"), default="off",
                         help="Graph-augmented retrieval for this run (default off, as in CI)")
     parser.add_argument("--compare", nargs=2, type=Path, metavar=("OFF_REPORT", "ON_REPORT"),
@@ -476,7 +512,8 @@ def main() -> int:
     if args.compare:
         return compare_reports(*args.compare)
 
-    out_dir = OUT_DIR / "external" if args.external else OUT_DIR
+    args.external = args.external or args.unanswerable
+    out_dir = OUT_DIR / "external-unanswerable" if args.unanswerable else OUT_DIR / "external" if args.external else OUT_DIR
     redirect_stores(out_dir, args.llm, graph_rag=args.graph_rag == "on")
     from langchain_core.language_models import BaseChatModel
     from langgraph.checkpoint.memory import MemorySaver
@@ -506,7 +543,8 @@ def main() -> int:
 
     seed_policy()
     build_indices(EXTERNAL_DIR / "corpus" if args.external else CORPUS_DIR)
-    cases = json.loads((EXTERNAL_DIR / "cases.json" if args.external else GOLDEN_PATH).read_text(encoding="utf-8"))
+    case_file = EXTERNAL_DIR / "unanswerable.json" if args.unanswerable else EXTERNAL_DIR / "cases.json" if args.external else GOLDEN_PATH
+    cases = json.loads(case_file.read_text(encoding="utf-8"))
     if args.suite:
         cases = [c for c in cases if c.get("suite", "en") in args.suite]
 
@@ -535,7 +573,10 @@ def main() -> int:
             "calibration": cal_summary, "test": test_summary, "thresholds": gates, "failures": failures,
             "test_counts": binary_counts(test),
         }
-        if args.external:
+        if args.unanswerable:
+            report["suites"][suite]["by_split_pair"] = unanswerable_summary(rows)
+            print_unanswerable(report["suites"][suite]["by_split_pair"])
+        elif args.external:
             # Question language -> document language, so cross-lingual cases (de -> en) stay apart from monolingual ones.
             report["suites"][suite]["by_pair"] = {
                 pair: {"summary": summarize(group), "counts": binary_counts(group)}
@@ -543,7 +584,9 @@ def main() -> int:
                 for group in [[r for r in test if f"{r['lang']}->{r['workspace'][-2:]}" == pair]]
             }
         status = "gated" if gates is not None else "reported, not gated yet"
-        if args.external:
+        if args.unanswerable:
+            pass
+        elif args.external:
             print(f"\nSUITE {suite.upper()}: {len(test)} cases ({status})")
             for pair, group in report["suites"][suite]["by_pair"].items():
                 print(f"\n[{pair}] answer_rate={group['summary']['answer_rate']} "

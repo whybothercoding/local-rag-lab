@@ -1,0 +1,3017 @@
+[
+ {
+  "id": "xu-en-en-0091ebb7",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What year did Tesla die? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0091ebb7",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "In welchem Jahr starb Tesla? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0091ebb7",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποια χρονιά πέθανε ο Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0091ebb7",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "In welchem Jahr starb Tesla? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0091ebb7",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποια χρονιά πέθανε ο Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0091ebb8",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What was named \"The Tesla\" in his honor?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0091ebb8",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Was wurde zu seinen Ehren „die Tesla-Einheit“ genannt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0091ebb8",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Τι ονομάστηκε «Τέσλα» προς τιμήν του;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0091ebb8",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Was wurde zu seinen Ehren „die Tesla-Einheit“ genannt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0091ebb8",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Τι ονομάστηκε «Τέσλα» προς τιμήν του;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0091ebb9",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Where did Tesla live for much of his life?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0091ebb9",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wo lebte Tesla den größten Teil seines Lebens?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0091ebb9",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πού έζησε ο Τέσλα για μεγάλο μέρος της ζωής του;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0091ebb9",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wo lebte Tesla den größten Teil seines Lebens?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0091ebb9",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πού έζησε ο Τέσλα για μεγάλο μέρος της ζωής του;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0091ebba",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What was Tesla's reputation in popular culture?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0091ebba",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welchen Ruf hatte Tesla in der Populärkultur?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0091ebba",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποια ήταν η φήμη του Τέσλα στη λαϊκή κουλτούρα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0091ebba",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welchen Ruf hatte Tesla in der Populärkultur?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0091ebba",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποια ήταν η φήμη του Τέσλα στη λαϊκή κουλτούρα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e6cb",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "How did Tesla finance his work?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e6cb",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wie finanzierte Tesla seine Arbeit?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e6cb",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πώς χρηματοδοτούσε ο Τέσλα τη δουλειά του;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e6cb",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wie finanzierte Tesla seine Arbeit?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e6cb",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πώς χρηματοδοτούσε ο Τέσλα τη δουλειά του;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e6cc",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What year did Tesla die?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e6cc",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "In welchem Jahr starb Tesla?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e6cc",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποια χρονιά πέθανε ο Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e6cc",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "In welchem Jahr starb Tesla?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e6cc",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποια χρονιά πέθανε ο Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e6cd",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What did the General Conference on Weights and Measures name after Tesla in 1960?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e6cd",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Was benannte die Generalkonferenz für Maß und Gewicht 1960 nach Tesla?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e6cd",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Σε τι έδωσε το όνομα του Τέσλα το 1960 η Γενική Διάσκεψη Μέτρων και Σταθμών;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e6cd",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Was benannte die Generalkonferenz für Maß und Gewicht 1960 nach Tesla?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e6cd",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Σε τι έδωσε το όνομα του Τέσλα το 1960 η Γενική Διάσκεψη Μέτρων και Σταθμών;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e6ce",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "When did people once again start to show an interest in Tesla?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e6ce",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Seit wann haben die Menschen wieder damit begonnen, sich für Tesla zu interessieren?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e6ce",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πότε άρχισε ο κόσμος να δείχνει ξανά ενδιαφέρον για τον Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e6ce",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Seit wann haben die Menschen wieder damit begonnen, sich für Tesla zu interessieren?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e6ce",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πότε άρχισε ο κόσμος να δείχνει ξανά ενδιαφέρον για τον Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e6cf",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Other than his scientific achievements what was Tesla famous for?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e6cf",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wofür war Tesla, abgesehen von seinen wissenschaftlichen Leistungen, berühmt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e6cf",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Εκτός από τα επιστημονικά του επιτεύγματα, για ποιο λόγο ήταν διάσημος ο Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e6cf",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wofür war Tesla, abgesehen von seinen wissenschaftlichen Leistungen, berühmt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e6cf",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Εκτός από τα επιστημονικά του επιτεύγματα, για ποιο λόγο ήταν διάσημος ο Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e021",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who did Tesla partner with in 1886?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e021",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Mit wem verbündete sich Tesla 1886?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e021",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Με ποιον συνεργάστηκε ο Τέσλα το 1886;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e021",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Mit wem verbündete sich Tesla 1886?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e021",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Με ποιον συνεργάστηκε ο Τέσλα το 1886;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e022",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What did lane and vail finance?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e022",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Was finanzierten Lane und Vail?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e022",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Τι χρηματοδότησαν οι Λέιν και Βέιλ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e022",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Was finanzierten Lane und Vail?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e022",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Τι χρηματοδότησαν οι Λέιν και Βέιλ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e023",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What did Tesla Electric Light & Manufacturing do?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e023",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "In welchem Bereich war Tesla Electric Light & Manufacturing tätig?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e023",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Τι έκανε το Tesla Electric Light & Manufacturing;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e023",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "In welchem Bereich war Tesla Electric Light & Manufacturing tätig?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e023",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Τι έκανε το Tesla Electric Light & Manufacturing;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e024",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What did Tesla first receive after starting his company?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e024",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Was erhielt Tesla nach der Gründung seines Unternehmens zum ersten Mal?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e024",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Τι έλαβε πρώτα ο Τέσλα μετά την έναρξη της εταιρείας του;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e024",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Was erhielt Tesla nach der Gründung seines Unternehmens zum ersten Mal?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e024",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Τι έλαβε πρώτα ο Τέσλα μετά την έναρξη της εταιρείας του;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e025",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What was produced at tesla's company? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e025",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Was wurde in Teslas Firma produziert? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e025",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Τι παρήγαγε η εταιρεία του Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e025",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Was wurde in Teslas Firma produziert? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e025",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Τι παρήγαγε η εταιρεία του Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-001ac420",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What were the names of Tesla's new partners?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-001ac420",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wie hießen die neuen Partner von Tesla?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-001ac420",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποια ήταν τα ονόματα των νέων συνεργατών του Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-001ac420",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wie hießen die neuen Partner von Tesla?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-001ac420",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποια ήταν τα ονόματα των νέων συνεργατών του Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-001ac421",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "When did the partnership between Tesla, Lane and Vail form?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-001ac421",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wann entstand die Partnerschaft zwischen Tesla, Lane und Vail?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-001ac421",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πότε έγινε η συνεργασία μεταξύ Τέσλα, Λέιν και Βέιλ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-001ac421",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wann entstand die Partnerschaft zwischen Tesla, Lane und Vail?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-001ac421",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πότε έγινε η συνεργασία μεταξύ Τέσλα, Λέιν και Βέιλ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-001ac422",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What was the name of the company the businessmen financed? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-001ac422",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wie hieß das Unternehmen, das die Geschäftsleute finanzierten? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-001ac422",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιο ήταν το όνομα της εταιρείας που χρηματοδότησαν οι επιχειρηματίες;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-001ac422",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wie hieß das Unternehmen, das die Geschäftsleute finanzierten? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-001ac422",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιο ήταν το όνομα της εταιρείας που χρηματοδότησαν οι επιχειρηματίες;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-001ac423",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What did Tesla Electric Light & Manufacturing do?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-001ac423",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "In welchem Bereich war Tesla Electric Light & Manufacturing tätig?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-001ac423",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Τι έκανε το Tesla Electric Light & Manufacturing;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-001ac423",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "In welchem Bereich war Tesla Electric Light & Manufacturing tätig?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-001ac423",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Τι έκανε το Tesla Electric Light & Manufacturing;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-001ac424",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who designed the illumination systems that Tesla Electric Light & Manufacturing installed?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-001ac424",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wer entwarf die Beleuchtungssysteme, die Tesla Electric Light & Manufacturing installierte?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-001ac424",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος σχεδίασε τα συστήματα φωτισμού που εγκατέστησε η Tesla Electric Light & Manufacturing;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-001ac424",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wer entwarf die Beleuchtungssysteme, die Tesla Electric Light & Manufacturing installierte?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-001ac424",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος σχεδίασε τα συστήματα φωτισμού που εγκατέστησε η Tesla Electric Light & Manufacturing;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e877",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "When did Tesla attain his electrical transmitter patent?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e877",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wann erhielt Tesla das Patent für einen elektrischen Transmitter?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e877",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πότε απέκτησε ο Τέσλα το δίπλωμα ευρεσιτεχνίας για τον ηλεκτρικό πομπό;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e877",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wann erhielt Tesla das Patent für einen elektrischen Transmitter?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e877",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πότε απέκτησε ο Τέσλα το δίπλωμα ευρεσιτεχνίας για τον ηλεκτρικό πομπό;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e878",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who first sent radio waves across the Atlantic?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e878",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wer schickte zuerst Funkwellen über den Atlantik?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e878",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος έστειλε για πρώτη φορά ραδιοκύματα πέρα από τον Ατλαντικό;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e878",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wer schickte zuerst Funkwellen über den Atlantik?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e878",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος έστειλε για πρώτη φορά ραδιοκύματα πέρα από τον Ατλαντικό;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e87a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "When were Tesla's patents restored?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e87a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wann wurden die Patente von Tesla wiederhergestellt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e87a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πότε αποκαταστάθηκαν οι πατέντες του Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e87a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wann wurden die Patente von Tesla wiederhergestellt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e87a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πότε αποκαταστάθηκαν οι πατέντες του Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0058e87b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "A decision made by what entity restored Tesla's patents?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0058e87b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Von welcher Institution stammt die Entscheidung, Teslas Patente wiederherzustellen?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0058e87b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Η απόφαση ποιας οντότητας αποκατέστησε τα διπλώματα ευρεσιτεχνίας του Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0058e87b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Von welcher Institution stammt die Entscheidung, Teslas Patente wiederherzustellen?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0058e87b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Η απόφαση ποιας οντότητας αποκατέστησε τα διπλώματα ευρεσιτεχνίας του Τέσλα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00c674b4",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who received a bid in 1915?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00c674b4",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wer erhielt 1915 eine Nominierung?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00c674b4",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος έλαβε μια υποψηφιότητα το 1915;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00c674b4",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wer erhielt 1915 eine Nominierung?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00c674b4",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος έλαβε μια υποψηφιότητα το 1915;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00c674b5",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "In what year did Tesla receive a Nobel Prize bid?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00c674b5",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "In welchem Jahr erhielt Tesla eine Nominierung für den Nobelpreis?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00c674b5",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποια χρονιά πήρε ο Τέσλα βραβείο Νόμπελ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00c674b5",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "In welchem Jahr erhielt Tesla eine Nominierung für den Nobelpreis?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00c674b5",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποια χρονιά πήρε ο Τέσλα βραβείο Νόμπελ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00422c66",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What article was published in 1937?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00422c66",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welcher Artikel wurde 1937 veröffentlicht?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00422c66",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιο άρθρο δημοσιεύθηκε το 1937;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00422c66",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welcher Artikel wurde 1937 veröffentlicht?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00422c66",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιο άρθρο δημοσιεύθηκε το 1937;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e17391",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "When did Luther's writings to spread to France, England and Italy?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e17391",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wann verbreiteten sich Luthers Schriften nach Frankreich, England und Italien?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e17391",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πότε τα γραπτά του Λούθερ εξαπλώθηκαν στη Γαλλία, την Αγγλία και την Ιταλία;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e17391",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wann verbreiteten sich Luthers Schriften nach Frankreich, England und Italien?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e17391",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πότε τα γραπτά του Λούθερ εξαπλώθηκαν στη Γαλλία, την Αγγλία και την Ιταλία;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e17394",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "When were some of Luther's best-known works published?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e17394",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wann wurden einige der bekanntesten Werke Luthers veröffentlicht?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e17394",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πότε δημοσιεύθηκαν κάποια από τα πιο γνωστά έργα του Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e17394",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wann wurden einige der bekanntesten Werke Luthers veröffentlicht?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e17394",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πότε δημοσιεύθηκαν κάποια από τα πιο γνωστά έργα του Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e17395",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Besides publishing To the Christian Nobility of the German Nation and On the Babylonian Captivity of the Church, what other work did Luther produce in 1520?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e17395",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welches andere Werk gab Luther neben An den christlichen Adel deutscher Nation und Von der babylonischen Gefangenschaft der Kirche im Jahr 1520 heraus?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e17395",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Εκτός από τη δημοσίευση του έργου «για χριστιανική αριστοκρατία του γερμανικού έθνους» και του έργου «για την αιχμαλωσία της εκκλησίας της Βαβυλώνας», ποια άλλη δουλειά έκανε ο Λούθερ το 1520;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e17395",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welches andere Werk gab Luther neben An den christlichen Adel deutscher Nation und Von der babylonischen Gefangenschaft der Kirche im Jahr 1520 heraus?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e17395",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Εκτός από τη δημοσίευση του έργου «για χριστιανική αριστοκρατία του γερμανικού έθνους» και του έργου «για την αιχμαλωσία της εκκλησίας της Βαβυλώνας», ποια άλλη δουλειά έκανε ο Λούθερ το 1520;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00625f71",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "When did Luther broaden his attacks to include core Church doctrines?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00625f71",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wann weitete Luther seine Angriffe auf kirchliche Kerndoktrinen aus?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00625f71",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πότε ο Λούθερ διεύρυνε τις επιθέσεις του για να συμπεριλάβει τα βασικά δόγματα της Εκκλησίας;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00625f71",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wann weitete Luther seine Angriffe auf kirchliche Kerndoktrinen aus?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00625f71",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πότε ο Λούθερ διεύρυνε τις επιθέσεις του για να συμπεριλάβει τα βασικά δόγματα της Εκκλησίας;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00625f72",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "How did Luther describe the mass that was viewed as sacrifice?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00625f72",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wie beschrieb Luther die Messe, die als Opfer angesehen wurde?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00625f72",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πώς περιέγραψε ο Λούθερ τη λειτουργία που θεωρήθηκε ως θυσία;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00625f72",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wie beschrieb Luther die Messe, die als Opfer angesehen wurde?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00625f72",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πώς περιέγραψε ο Λούθερ τη λειτουργία που θεωρήθηκε ως θυσία;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00625f73",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What did Luther call the mass instead of sacrifice?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00625f73",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wie nannte Luther die Messe anstelle von Opfer?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00625f73",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πως ο Λούθερ  ονόμασε τη λειτουργία αντί για θυσία;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00625f73",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wie nannte Luther die Messe anstelle von Opfer?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00625f73",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πως ο Λούθερ  ονόμασε τη λειτουργία αντί για θυσία;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00625f74",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "After rejecting compulsory confession, what did Luther call for?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00625f74",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Was forderte Luther, nachdem er die obligatorische Beichte abgelehnt hatte?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00625f74",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Μετά την απόρριψη της υποχρεωτικής εξομολόγησης, τι ζήτησε ο Λούθερ ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00625f74",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Was forderte Luther, nachdem er die obligatorische Beichte abgelehnt hatte?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00625f74",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Μετά την απόρριψη της υποχρεωτικής εξομολόγησης, τι ζήτησε ο Λούθερ ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00625f75",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What did Luther tell monks and nuns about their vows?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00625f75",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Was erklärte Luther Mönchen und Nonnen über ihr Gelübde?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00625f75",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Τι είπε ο Λούθερ στους μοναχούς και τις καλόγριες για τους όρκους τους;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00625f75",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Was erklärte Luther Mönchen und Nonnen über ihr Gelübde?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00625f75",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Τι είπε ο Λούθερ στους μοναχούς και τις καλόγριες για τους όρκους τους;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00626067",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "At the time of Martin Luther what was in demand?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00626067",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Was war zur Zeit Martin Luthers gefragt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00626067",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Την εποχή του Μάρτιν Λούθερ, τι είχε ζήτηση;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00626067",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Was war zur Zeit Martin Luthers gefragt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00626067",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Την εποχή του Μάρτιν Λούθερ, τι είχε ζήτηση;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00626069",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What did the popularity of Luther's translation contribute to?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00626069",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wozu trug die Popularität von Luthers Übersetzung bei?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00626069",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Σε τι συνέβαλε η δημοτικότητα της μετάφρασης του Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00626069",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wozu trug die Popularität von Luthers Übersetzung bei?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00626069",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Σε τι συνέβαλε η δημοτικότητα της μετάφρασης του Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0062606a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What artist provided the woodcuts for Luther's Bible?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0062606a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welcher Künstler lieferte die Holzschnitte für Luthers Bibel?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0062606a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος καλλιτέχνης έδωσε τις ξυλογραφίες για τη Βίβλο του Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0062606a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welcher Künstler lieferte die Holzschnitte für Luthers Bibel?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0062606a",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος καλλιτέχνης έδωσε τις ξυλογραφίες για τη Βίβλο του Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0062606b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Whose English translation of the Bible did the Luther Bible influence?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0062606b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Die Lutherbibel beeinflusste wessen englische Übersetzung der Bibel?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0062606b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιανού ήταν η αγγλική μετάφραση της Βίβλου που επηρέασε η Βίβλος του Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0062606b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Die Lutherbibel beeinflusste wessen englische Übersetzung der Bibel?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0062606b",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιανού ήταν η αγγλική μετάφραση της Βίβλου που επηρέασε η Βίβλος του Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-0062608f",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What caused Luther to write hymns?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-0062608f",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Was veranlasste Luther zur Komposition von Hymnen?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-0062608f",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Τι παρακίνησε τον Λούθερ να γράψει ύμνους;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-0062608f",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Was veranlasste Luther zur Komposition von Hymnen?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-0062608f",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Τι παρακίνησε τον Λούθερ να γράψει ύμνους;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00626090",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Why were Johann Esch and Heinrich Voes executed by the Catholic Church?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00626090",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Warum wurden Johann Esch und Heinrich Voes von der katholischen Kirche hingerichtet?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00626090",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Γιατί ο Johann Esch και ο Heinrich Voes εκτελέστηκαν από την Καθολική Εκκλησία;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00626090",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Warum wurden Johann Esch und Heinrich Voes von der katholischen Kirche hingerichtet?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00626090",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Γιατί ο Johann Esch και ο Heinrich Voes εκτελέστηκαν από την Καθολική Εκκλησία;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00626091",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What hymn did Luther write after the martyrdom of Esch and Voes?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00626091",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welche Hymne schrieb Luther nach dem Martyrium von Esch und Voes?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00626091",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιον ύμνο έγραψε ο Λούθερ μετά το μαρτύριο του Esch και των Voes;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00626091",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welche Hymne schrieb Luther nach dem Martyrium von Esch und Voes?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00626091",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιον ύμνο έγραψε ο Λούθερ μετά το μαρτύριο του Esch και των Voes;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00626092",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who is the English translator of this hymn?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00626092",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wer ist der englische Übersetzer dieser Hymne?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00626092",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος είναι ο αγγλικός μεταφραστής αυτού του ύμνου;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00626092",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wer ist der englische Übersetzer dieser Hymne?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00626092",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος είναι ο αγγλικός μεταφραστής αυτού του ύμνου;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00626093",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What is the hymn known as in English?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00626093",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Unter welchem Titel ist die Hymne auf Englisch bekannt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00626093",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος είναι ο ύμνος που είναι γνωστός στα αγγλικά;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00626093",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Unter welchem Titel ist die Hymne auf Englisch bekannt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00626093",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος είναι ο ύμνος που είναι γνωστός στα αγγλικά;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00dd1007",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What was later discovered written by Luther?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00dd1007",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welche Schrift Luthers wurde später entdeckt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00dd1007",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Τι ανακαλύφθηκε αργότερα που γράφτηκε από τον Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00dd1007",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welche Schrift Luthers wurde später entdeckt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00dd1007",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Τι ανακαλύφθηκε αργότερα που γράφτηκε από τον Λούθερ;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00dd1009",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What portion of Luther's last statement was in German?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00dd1009",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welcher Teil von Luthers letzter Schrift war auf Deutsch?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00dd1009",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιο τμήμα της τελευταίας δήλωσης του Λούθερ ήταν στη γερμανική γλώσσα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00dd1009",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welcher Teil von Luthers letzter Schrift war auf Deutsch?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00dd1009",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιο τμήμα της τελευταίας δήλωσης του Λούθερ ήταν στη γερμανική γλώσσα;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-002e8c34",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What was the tribe of the woman Temüjin married when he was around 16 years old?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-002e8c34",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wie hieß der Stamm der Frau, die Temüdschin heiratete, als er ungefähr 16 Jahre alt war?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-002e8c34",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Από ποια φυλή ήταν η γυναίκα που παντρεύτηκε ο Τεμουζίν όταν ήταν περίπου 16 χρονών;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-002e8c34",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wie hieß der Stamm der Frau, die Temüdschin heiratete, als er ungefähr 16 Jahre alt war?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-002e8c34",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Από ποια φυλή ήταν η γυναίκα που παντρεύτηκε ο Τεμουζίν όταν ήταν περίπου 16 χρονών;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-002e8c35",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who kidnapped Temüjin's first wife soon after they were married?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-002e8c35",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wer hat Temüdschins erste Frau kurz nach ihrer Heirat entführt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-002e8c35",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος απήγαγε την πρώτη σύζυγο του Τεμουζίν σύντομα μετά τον γάμο τους;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-002e8c35",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wer hat Temüdschins erste Frau kurz nach ihrer Heirat entführt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-002e8c35",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος απήγαγε την πρώτη σύζυγο του Τεμουζίν σύντομα μετά τον γάμο τους;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-002e8c36",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who helped Temüjin rescue his wife from the Merkits?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-002e8c36",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wer half Temüdschin, seine Frau vor den Merkiten zu retten?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-002e8c36",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος βοήθησε τον Τεμουζίν να διασώσει τη σύζυγό του από τους Μέρχιτς;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-002e8c36",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wer half Temüdschin, seine Frau vor den Merkiten zu retten?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-002e8c36",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος βοήθησε τον Τεμουζίν να διασώσει τη σύζυγό του από τους Μέρχιτς;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-002e8c37",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What was the name of Temüjin's wife Börte's first son?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-002e8c37",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wie hieß der erste Sohn von Temüdschins Frau Börte?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-002e8c37",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιο ήταν το όνομα του πρώτου γιου της Μπόρτε, συζύγου του Τεμουζίν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-002e8c37",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wie hieß der erste Sohn von Temüdschins Frau Börte?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-002e8c37",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιο ήταν το όνομα του πρώτου γιου της Μπόρτε, συζύγου του Τεμουζίν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-002e8c38",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What year did Börte's give birth to Jochi?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-002e8c38",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "In welchem ​​Jahr brachte Börte Dschötschi zur Welt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-002e8c38",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποια χρονιά γέννησε η Μπόρτε τον Τζότσι;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-002e8c38",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "In welchem ​​Jahr brachte Börte Dschötschi zur Welt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-002e8c38",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποια χρονιά γέννησε η Μπόρτε τον Τζότσι;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e8e6ca",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who did Jamukha support that were not part of Temüjin's power base?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e8e6ca",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wen, der nicht zu Temüdschins Machtbasis gehörte, unterstützte Jamukha?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e8e6ca",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιους υποστήριζε ο Τζαμούχα που δεν αποτελούσαν τη βάση της εξουσίας του Τεμουζίν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e8e6ca",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wen, der nicht zu Temüdschins Machtbasis gehörte, unterstützte Jamukha?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e8e6ca",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιους υποστήριζε ο Τζαμούχα που δεν αποτελούσαν τη βάση της εξουσίας του Τεμουζίν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e8e6cb",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Which shaman's proclamation aided Temüjin's rise? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e8e6cb",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Die Proklamation welches Schamanen verhalf Temüdschin zum Aufstieg?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e8e6cb",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποια διακήρυξη του σαμάνου βοήθησε στην άνοδο του Τεμουζίν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e8e6cb",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Die Proklamation welches Schamanen verhalf Temüdschin zum Aufstieg?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e8e6cb",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποια διακήρυξη του σαμάνου βοήθησε στην άνοδο του Τεμουζίν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e8e6cc",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "When was Temüjin elected khan of the Mongols?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e8e6cc",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wann wurde Temüdschin zum Khan der Mongolen gewählt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e8e6cc",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πότε εκλέχθηκε ο Τεμουζίν χαν των Μογγόλων;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e8e6cc",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wann wurde Temüdschin zum Khan der Mongolen gewählt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e8e6cc",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πότε εκλέχθηκε ο Τεμουζίν χαν των Μογγόλων;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e8e6cd",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Which battle did Temüjin lose to Jamukha shortly after his election as khan?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e8e6cd",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welchen Kampf verlor Temüdschin kurz nach seiner Wahl zum Khan gegen Jamukha?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e8e6cd",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποια μάχη έχασε ο Τεμουζίν από τον Τζαμούχα λίγο μετά την εκλογή του ως χαν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e8e6cd",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welchen Kampf verlor Temüdschin kurz nach seiner Wahl zum Khan gegen Jamukha?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e8e6cd",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποια μάχη έχασε ο Τεμουζίν από τον Τζαμούχα λίγο μετά την εκλογή του ως χαν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e8e6ce",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Where was Temüjin's patron Toghrul exiled?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e8e6ce",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wohin wurde Temüdschins Patron Toghrul verbannt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e8e6ce",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πού εξορίστηκε ο Τογκρούλ, ο προστάτης του Τεμουζίν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e8e6ce",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wohin wurde Temüdschins Patron Toghrul verbannt?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e8e6ce",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πού εξορίστηκε ο Τογκρούλ, ο προστάτης του Τεμουζίν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e8f48c",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What is the Mongolian name for the original place of the Genghis Khan mausoleum?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e8f48c",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wie lautet der mongolische Name für den ursprünglichen Ort des Mausoleums von Dschingis Khan?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e8f48c",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιο είναι το μογγολικό όνομα της αρχικής τοποθεσίας του μαυσωλείου του Τζένγκις Χαν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e8f48c",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wie lautet der mongolische Name für den ursprünglichen Ort des Mausoleums von Dschingis Khan?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e8f48c",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιο είναι το μογγολικό όνομα της αρχικής τοποθεσίας του μαυσωλείου του Τζένγκις Χαν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e8f48d",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Which Buddhist monastery hosted the Genghis Khan mausoleum during the Japanese occupation?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e8f48d",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "In welchem ​​buddhistischen Kloster befand sich während der japanischen Besetzung das Mausoleum des Dschingis Khan?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e8f48d",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιο βουδιστικό μοναστήρι φιλοξένησε το μαυσωλείο του Τζένγκις Χαν κατά τη διάρκεια της ιαπωνικής κατοχής;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e8f48d",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "In welchem ​​buddhistischen Kloster befand sich während der japanischen Besetzung das Mausoleum des Dschingis Khan?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e8f48d",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιο βουδιστικό μοναστήρι φιλοξένησε το μαυσωλείο του Τζένγκις Χαν κατά τη διάρκεια της ιαπωνικής κατοχής;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e8f48e",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Where did the Chinese Nationalists move the mausoleum away from advancing Chinese Communist forces? ",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e8f48e",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wohin haben die chinesischen Nationalisten das Mausoleum vor den vorrückenden chinesischen kommunistischen Truppen in Sicherheit gebracht?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e8f48e",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Πότε οι Κινέζοι Εθνικιστές μετακίνησαν το μαυσωλείο μακριά από τις προελαύνουσες κινεζικές κομμουνιστικές δυνάμεις;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e8f48e",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wohin haben die chinesischen Nationalisten das Mausoleum vor den vorrückenden chinesischen kommunistischen Truppen in Sicherheit gebracht?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e8f48e",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Πότε οι Κινέζοι Εθνικιστές μετακίνησαν το μαυσωλείο μακριά από τις προελαύνουσες κινεζικές κομμουνιστικές δυνάμεις;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-00e8f490",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who destroyed the most valuable relics in the mausoleum during the Cultural Revolution?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-00e8f490",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wer hat die wertvollsten Reliquien im Mausoleum während der Kulturrevolution zerstört?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-00e8f490",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος κατέστρεψε τα πιο πολύτιμα λείψανα του μαυσωλείου κατά τη διάρκεια της Πολιτιστικής Επανάστασης;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-00e8f490",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wer hat die wertvollsten Reliquien im Mausoleum während der Kulturrevolution zerstört?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-00e8f490",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος κατέστρεψε τα πιο πολύτιμα λείψανα του μαυσωλείου κατά τη διάρκεια της Πολιτιστικής Επανάστασης;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-002e99fa",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What sea bordered Genghis Khan's empire to the east when he died?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-002e99fa",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welches Meer grenzte im Osten an Dschingis Khans Reich, als er starb?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-002e99fa",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Με ποια θάλασσα συνόρευε ανατολικά η αυτοκρατορία του Τζένγκις Χαν όταν πέθανε;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-002e99fa",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welches Meer grenzte im Osten an Dschingis Khans Reich, als er starb?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-002e99fa",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Με ποια θάλασσα συνόρευε ανατολικά η αυτοκρατορία του Τζένγκις Χαν όταν πέθανε;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-002e99fb",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "What body of water sat to the west of the Mongol Empire when Genghis Khan died?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-002e99fb",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welches Gewässer befand sich westlich des mongolischen Reiches, als Dschingis Khan starb?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-002e99fb",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποια υδάτινη μάζα βρισκόταν στα δυτικά της Μογγολικής Αυτοκρατορίας όταν πέθανε ο Τζένγκις Χαν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-002e99fb",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welches Gewässer befand sich westlich des mongolischen Reiches, als Dschingis Khan starb?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-002e99fb",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποια υδάτινη μάζα βρισκόταν στα δυτικά της Μογγολικής Αυτοκρατορίας όταν πέθανε ο Τζένγκις Χαν;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-002e99fc",
+  "suite": "external",
+  "split": "test",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who led the most rapid expansion of the Mongol Empire?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-002e99fc",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wer führte die schnellste Expansion des mongolischen Reiches an?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-002e99fc",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος ήταν ο επικεφαλής της ταχύτερης επέκτασης της Μογγολικής Αυτοκρατορίας;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-002e99fc",
+  "suite": "external",
+  "split": "test",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wer führte die schnellste Expansion des mongolischen Reiches an?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-002e99fc",
+  "suite": "external",
+  "split": "test",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος ήταν ο επικεφαλής της ταχύτερης επέκτασης της Μογγολικής Αυτοκρατορίας;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-008f8863",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Which descendant of Genghis Khan sacked Baghdad?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-008f8863",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welcher Nachkomme von Dschingis Khan hat Bagdad eingenommen?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-008f8863",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος απόγονος του Τζένγκις Χαν λεηλάτησε τη Βαγδάτη;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-008f8863",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welcher Nachkomme von Dschingis Khan hat Bagdad eingenommen?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-008f8863",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος απόγονος του Τζένγκις Χαν λεηλάτησε τη Βαγδάτη;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-008f8864",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Who halted the advance of Hulagu Khan across the Middle East?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-008f8864",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Wer hat den Vormarsch von Hülegü Chan im Nahen Osten aufgehalten?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-008f8864",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιος σταμάτησε την προέλαση του Χουλάγκου Χαν σε όλη τη Μέση Ανατολή;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-008f8864",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Wer hat den Vormarsch von Hülegü Chan im Nahen Osten aufgehalten?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-008f8864",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιος σταμάτησε την προέλαση του Χουλάγκου Χαν σε όλη τη Μέση Ανατολή;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-008f8865",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Which of Genghis Khan's descendants pushed the Mamluks out of Palestine?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-008f8865",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welche Nachkommen von Dschingis Khan haben die Mamluken aus Palästina vertrieben?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-008f8865",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιοι από τους απογόνους του Τζένγκις Χαν εξεδίωξε τους Μαμελούκους από την Παλαιστίνη;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-008f8865",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welche Nachkommen von Dschingis Khan haben die Mamluken aus Palästina vertrieben?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-008f8865",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιοι από τους απογόνους του Τζένγκις Χαν εξεδίωξε τους Μαμελούκους από την Παλαιστίνη;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-008f8866",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "In which year did Genghis Khan's grandson invade Kievan Rus'?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-008f8866",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "In welchem ​​Jahr ist der Enkel von Dschingis Khan in der Kiewer Rus eingedrungen?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-008f8866",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιο έτος εισέβαλε ο εγγονός του Τζένγκις Χαν στο Ρως του Κιέβου;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-008f8866",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "In welchem ​​Jahr ist der Enkel von Dschingis Khan in der Kiewer Rus eingedrungen?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-008f8866",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιο έτος εισέβαλε ο εγγονός του Τζένγκις Χαν στο Ρως του Κιέβου;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-en-en-008f8867",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "en",
+  "workspace": "xquad_en",
+  "question": "Which major cities in Eastern Europe were not destroyed by the Mongol invasion?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-de-008f8867",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_de",
+  "question": "Welche osteuropäischen Großstädte wurden durch die mongolische Invasion nicht zerstört?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-el-008f8867",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_el",
+  "question": "Ποιες μεγάλες πόλεις της Ανατολικής Ευρώπης δεν καταστράφηκαν από την εισβολή των Μογγόλων;",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-de-en-008f8867",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "de",
+  "workspace": "xquad_en",
+  "question": "Welche osteuropäischen Großstädte wurden durch die mongolische Invasion nicht zerstört?",
+  "expect": "abstain"
+ },
+ {
+  "id": "xu-el-en-008f8867",
+  "suite": "external",
+  "split": "calibration",
+  "lang": "el",
+  "workspace": "xquad_en",
+  "question": "Ποιες μεγάλες πόλεις της Ανατολικής Ευρώπης δεν καταστράφηκαν από την εισβολή των Μογγόλων;",
+  "expect": "abstain"
+ }
+]
