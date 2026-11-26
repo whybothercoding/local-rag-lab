@@ -147,3 +147,28 @@ def test_review_payload_shows_the_literal_and_the_standalone_question(rollback_i
     payload = paused.tasks[0].interrupts[0].value
     assert payload["asked_question"] == "And is it strict?"
     assert "rollback" in payload["question"]
+
+
+@pytest.mark.parametrize("question, reply, falls_back", [
+    ("And how do I check it?", "And how do I check it?", True),   # opens with a continuation
+    ("How do I check it?", "how do I check it", True),            # a pronoun and one content word
+    ("What about retention?", "What about retention?", True),
+    ("Is there a dress code?", "Is there a dress code?", False),  # self-contained: the model was right to keep it
+    ("And how do I check it?", "How do I verify a backup?", False),
+])
+def test_a_dependent_follow_up_the_model_returns_unchanged_gets_the_keyword_rewrite(monkeypatch, question, reply, falls_back):
+    from langchain_core.messages import AIMessage
+
+    class Model:
+        def invoke(self, prompt):
+            return AIMessage(content=reply)
+
+    monkeypatch.setattr("rag_lab.pipeline.llm_provider.get_chat_llm", lambda *a, **k: Model())
+    result = contextualize_node({"original_question": question, "telemetry": {}, "history": [
+        {"question": "What does make backup create?", "answer": "A snapshot.", "released": True}]})
+    if falls_back:
+        assert result["telemetry"]["contextualize_method"] == "keywords"
+        assert result["original_question"].startswith(question) and "backup" in result["original_question"]
+    else:
+        assert result.get("original_question", question) == reply
+        assert result["telemetry"]["contextualize_method"] == "model"

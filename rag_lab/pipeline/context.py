@@ -64,6 +64,16 @@ def looks_like_follow_up(question: str) -> bool:
     return len(_content_terms(question) - CHITCHAT_WORDS) < 2
 
 
+def _depends_on_previous(question: str) -> bool:
+    """A narrower test than looks_like_follow_up, for overruling a model that returned the question unchanged:
+    it opens with a continuation ("And ...", "What about ..."), or leans on a pronoun and says little else.
+    "Is there a dress code?" matches neither, and the model was right to leave it alone."""
+    folded = " ".join(words(question))
+    if any(folded == c or folded.startswith(c + " ") for c in _CONTINUATIONS):
+        return True
+    return bool(set(folded.split()) & _ANAPHORA) and len(_content_terms(question) - CHITCHAT_WORDS) < 2
+
+
 def _heuristic_rewrite(question: str, previous: str) -> str:
     """Add the previous question's key words that the follow-up does not already carry."""
     present = set(words(question))
@@ -95,7 +105,8 @@ def contextualize_node(state: StateInput) -> dict[str, Any]:
 
     rewritten = _model_rewrite(question, turns)
     method = "model"
-    if not rewritten:
+    unchanged = bool(rewritten) and words(rewritten or "") == words(question)
+    if not rewritten or (unchanged and _depends_on_previous(question)):
         rewritten, method = _heuristic_rewrite(question, turns[-1]["question"]), "keywords"
     # The rewrite is new input: it may carry text from earlier answers.
     rewritten = redact_pii(rewritten)
