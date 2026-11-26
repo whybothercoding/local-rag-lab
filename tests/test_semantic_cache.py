@@ -423,3 +423,35 @@ def test_changing_the_embedding_model_invalidates_cached_entries(tmp_path: Path,
     _L1_CITATIONS.clear()
     monkeypatch.setattr("rag_lab.retrieval.embedding_provider.embedding_fingerprint", lambda *a, **k: "fastembed:other")
     assert lookup_cache("default", "What is the rollback SLA?", "public", db_path=db_file)["hit"] is False
+
+
+def test_a_failing_cache_database_is_reported_not_read_as_an_empty_cache(tmp_path: Path, monkeypatch, caplog):
+    import rag_lab.retrieval.semantic_cache as sc
+
+    store_cache("ops", "What is the refund window?", "public", "30 days", db_path=str(tmp_path / "cache.db"))
+
+    def broken(*_args, **_kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(sc, "_open_db", broken)
+    sc._REPORTED_LOOKUP_ERRORS.clear()
+    with caplog.at_level("WARNING"):
+        first = sc.lookup_cache("ops", "What is the refund window?", "public", db_path=str(tmp_path / "cache.db"))
+        second = sc.lookup_cache("ops", "What is the refund window?", "public", db_path=str(tmp_path / "cache.db"))
+    # The in-memory tier still answers an identical question; use a new one so only the database could.
+    other = sc.lookup_cache("ops", "How long do refunds take?", "public", db_path=str(tmp_path / "cache.db"))
+    assert other["hit"] is False and "database is locked" in other["error"]
+    assert first.get("hit") or "database is locked" in first["error"]
+    assert second.get("hit") or "database is locked" in second["error"]
+    warnings = [r for r in caplog.records if "lookup failed" in r.getMessage()]
+    assert len(warnings) == 1  # once per distinct error, not once per question
+
+
+def test_cleanup_failures_are_warnings_not_silent(tmp_path: Path, monkeypatch, caplog):
+    import rag_lab.retrieval.semantic_cache as sc
+
+    monkeypatch.setattr(sc, "_open_db", lambda *_a, **_k: (_ for _ in ()).throw(sqlite3.OperationalError("disk I/O error")))
+    with caplog.at_level("WARNING"):
+        sc.clear_workspace_cache("ops", db_path=str(tmp_path / "cache.db"))
+        sc.clear_cache(db_path=str(tmp_path / "cache.db"))
+    assert sum("disk I/O error" in r.getMessage() for r in caplog.records) == 2

@@ -237,7 +237,8 @@ def test_clearing_the_cache_clears_the_index(db, fake):
 def test_a_failing_embedder_is_a_miss_not_an_error(db, fake, monkeypatch):
     sc.store_cache("ops", question("alpha"), "public", "x", db_path=db)
     monkeypatch.setattr(fake, "embed_query", lambda text: (_ for _ in ()).throw(RuntimeError("model gone")))
-    assert sc.lookup_cache("ops", question("bravo"), "public", threshold=0.0, db_path=db) == {"hit": False}
+    result = sc.lookup_cache("ops", question("bravo"), "public", threshold=0.0, db_path=db)
+    assert result["hit"] is False and "model gone" in result["error"]
 
 
 # --- the index itself ------------------------------------------------------------------------------------------
