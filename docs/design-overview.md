@@ -119,7 +119,7 @@ local-rag-lab/
 ├── docker-compose.yml       # PostgreSQL for durable checkpoints; opt-in profiles: qdrant, pgvector, vllm, caddy
 ├── deploy/                  # Caddyfile for the optional LAN TLS proxy
 ├── docs/                    # design-overview.md, design-decisions.md, usage.md, scaling.md, lan-tls.md, threat-model.md, architecture.mmd
-├── .github/workflows/       # ci.yml (lint, mypy, tests online + offline), eval-llm.yml (weekly, non-blocking), wheels.yml
+├── .github/workflows/       # ci.yml (lint, mypy, tests online + offline), eval-llm.yml (weekly, non-blocking), security.yml (gitleaks, bandit, pip-audit), wheels.yml
 ├── eval/                    # Golden test dataset, benchmark corpus, measurements and decisions (README.md)
 ├── knowledge_base/          # Workspace folders; ships one, local_rag_lab, which documents this project
 └── tests/                   # ~1,000 unit, integration and security tests
