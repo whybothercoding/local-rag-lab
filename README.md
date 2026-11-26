@@ -8,7 +8,10 @@ A local, offline retrieval-augmented generation pipeline (LangGraph) that checks
 
 ## What it does
 
-- **Self-correcting pipeline:** guardrail, cache, router, hybrid retrieval (dense + SQLite FTS5/BM25, reranker), relevance and groundedness grading, query rewriting and regeneration with bounded retries, then release or human review.
+- **Self-correcting pipeline:** guardrail, cache, router, hybrid retrieval (dense + SQLite FTS5/BM25, reranker), relevance and groundedness grading, query rewriting and regeneration with bounded retries, then release or human review. Follow-ups are rewritten into standalone questions from released turns only.
+- **Sealed semantic cache:** released answers are reused only within the same workspace, clearance and index version (AES-256-GCM).
+- **Documents:** Markdown, text, PDF (cited by page), DOCX, XLSX and other office formats; table rows keep their column names.
+- **Graph retrieval:** experimental and off by default (`ENABLE_GRAPH_RAG=1`); no measured benefit.
 - **Grounding by sentence:** figures absent from the sources are rejected first, then each answer sentence must be entailed by a source sentence (pinned fp32 multilingual NLI model).
 - **Offline at runtime:** no network after `make models` (`HF_HUB_OFFLINE=1`). Models are pinned by SHA-256. Chat model: Ollama (`qwen3:8b`) or any OpenAI-compatible server.
 - **Access control:** roles, per-document clearance, signed session tokens, hash-chained audit log, human review for answers that fail a check. See [Threat model](#threat-model).
@@ -62,9 +65,27 @@ make test                     # 1,000+ tests; those needing Postgres, Qdrant or 
 make eval                     # offline benchmark gates over eval/golden.json
 ```
 
+For real model answers run `ollama serve` and `make ollama-pull` (`qwen3:8b`, about 5 GB). Without a model server the app quotes the sources itself and labels the answer as extractive. `make status` shows the health of models, accelerator, LLM, keys, workspaces and audit chain; `make verify-models` checks the pinned weights offline. The Rust accelerator is optional: `make setup` installs or builds it when it can (`make rust-build` to build by hand).
+
+## Settings
+
+Set these in `.env` (see `.env.example`); every setting and its default is in `rag_lab/config.py`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MODEL_PROFILE` | `multilingual` | embedder, reranker and thresholds: also `multilingual-large` or `en`. After a change: `make models`, then `make sync ADMIN=<admin> FORCE=1` |
+| `LLM_PROVIDER` | `auto` | `auto` (Ollama if running, else extractive), `ollama`, `openai`, `deterministic` |
+| `OLLAMA_MODEL` | `qwen3:8b` | chat model name |
+| `RETRIEVAL_DENSE_K`, `RETRIEVAL_SPARSE_K`, `RETRIEVAL_FUSION_TOP_N`, `RETRIEVAL_RERANK_TOP_K` | 5, 5, 8, 3 | candidate pool and final passages |
+| `MAX_RETRIEVAL_RETRIES`, `MAX_GENERATION_RETRIES` | 2, 1 | query rewrites and regenerations |
+| `RETENTION_DAYS` | 183 | age at which `make retention` prunes audit records and idle checkpoints |
+| `RAG_ACCEL` | `preferred` | `required` refuses to start without the Rust accelerator |
+
+Relevance and grading thresholds are calibrated per model profile (`make calibrate-models`): do not reuse them across models.
+
 ## Evaluation, and what it does not show
 
-`make eval` runs the real LangGraph pipeline over a synthetic corpus (six workspaces, EN/DE/FR/EL) with a deterministic extractive answerer; CI gates it. Scores on the held-out test split are 1.00 on most metrics (`eval/README.md` lists them all), which means **the suite is saturated: it can catch regressions but cannot rank improvements**. The corpus and the questions have the same author, there is no public data in the gated suites, and the real-model run (`make eval-llm`) is weekly and non-blocking. For data the author did not write, `make eval-external` runs 895 cases from the public XQuAD benchmark (English, German, Greek; opt-in, ungated): the gold paragraph is cited in 851 of 895 and every sentence of 850 of 851 answers is entailed, but the gold answer span appears in only 732 (82%); with the right paragraph cited, the deterministic extractive answerer often quotes another sentence (fixing sentence splits inside names and dates moved it from 708). With the real model (qwen3:8b) the same-language span rate is 80.6% against 87.2%, entailment 94.4% against 100%; cross-lingual span scores are not meaningful because the model answers in the question's language. GraphRAG is experimental: on a 12-case multi-hop ablation it completed no chain and changed no answer (`make eval-graph`). Held-out counts with 95% intervals, the limits of each suite and the weaker numbers are in [eval/README.md](eval/README.md).
+`make eval` runs the real LangGraph pipeline over a synthetic corpus (six workspaces, EN/DE/FR/EL) with a deterministic extractive answerer; CI gates it. Scores on the held-out test split are 1.00 on most metrics (`eval/README.md` lists them all), which means **the suite is saturated: it can catch regressions but cannot rank improvements**. The corpus and the questions have the same author, there is no public data in the gated suites, and the real-model run (`make eval-llm`) is weekly and non-blocking. For data the author did not write, `make eval-external` runs 895 cases from the public XQuAD benchmark (English, German, Greek; opt-in, ungated): the gold paragraph is cited in 851 of 895 and every sentence of 850 of 851 answers is entailed, but the gold answer span appears in only 732 (82%); with the right paragraph cited, the deterministic extractive answerer often quotes another sentence (fixing sentence splits inside names and dates moved it from 708). With the real model (qwen3:8b) the same-language span rate is 80.6% against 87.2%, entailment 94.4% against 100%; cross-lingual span scores are not meaningful because the model answers in the question's language. GraphRAG is experimental: on a 12-case multi-hop ablation it completed no chain and changed no answer (`make eval-graph`). Unanswerable questions are a weak spot: with the deterministic answerer, 32 of 335 (15 of 67 English to English) were answered with an unrelated quoted passage, which entailment cannot catch because a quote is always entailed (`make eval-unanswerable`; a chat model was not measured). Held-out counts with 95% intervals, the limits of each suite and the weaker numbers are in [eval/README.md](eval/README.md).
 
 ## Operating it
 
@@ -104,7 +125,7 @@ make reviews                       # paused threads; then make review / approve 
 
 ### Documents
 
-Put files in `knowledge_base/<workspace>/`, then `make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]`; unchanged files are skipped. A `clearance:` front-matter tag or a folder `.clearance` file sets the level, and an unknown one rejects the file. Limits, by design: no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order), headings only from Markdown and DOCX, no images, charts or legacy `.doc`/`.xls`/`.ppt`.
+Put files in `knowledge_base/<workspace>/` or upload them to `uploads/<workspace>/` (merged; `knowledge_base/` wins). `make workspaces`, `make create-workspace WS=<ws>` and `make delete-workspace WS=<ws>` manage them. Then `make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]`; unchanged files are skipped. A `clearance:` front-matter tag or a folder `.clearance` file sets the level, and an unknown one rejects the file. Limits, by design: no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order), headings only from Markdown and DOCX, no images, charts or legacy `.doc`/`.xls`/`.ppt`.
 
 ## Scaling options (all off by default)
 
@@ -157,6 +178,27 @@ Not covered: injection detection is pattern matching and can be paraphrased arou
 | Trigram FTS5 tokenizer (keyword recall@3 86 against 80 for porter and unicode61, 98 questions) | measured, small |
 | Two retry budgets: 2 query rewrites, 1 regeneration | reasoned, never swept |
 | No OCR | reasoned, no measurement |
+
+## Development
+
+```bash
+make test           # full suite
+make test-offline   # the same with sockets blocked
+make lint           # ruff
+make typecheck      # mypy
+make graph          # re-export docs/architecture.mmd after changing graph edges
+```
+
+CI runs lint, mypy and the suite twice (online and offline) against PostgreSQL, Qdrant and pgvector. Separate workflows score the real model (weekly, never gating), run security scans and build the accelerator wheels.
+
+```text
+rag_lab/         pipeline, retrieval, ingestion, security, storage, lang, ops, ui
+crates/          Rust accelerator for the injection scan
+eval/            golden set, corpora, baselines, measurements
+tests/           test suite
+knowledge_base/  the shipped workspace
+deploy/          Caddyfile for LAN HTTPS
+```
 
 ## License
 
