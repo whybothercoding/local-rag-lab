@@ -71,7 +71,7 @@ def redirect_stores(out_dir: Path, llm_mode: bool, graph_rag: bool = False) -> N
     os.environ["KEY_ENVELOPE"] = ""
     os.environ["AUDIT_ANCHOR_COPY_DIR"] = ""
     # The evaluation measures the embedded defaults; a .env that enables a scaling option must not redirect it.
-    # To evaluate an adapter on purpose, say so in the shell: `VECTOR_STORE=qdrant make eval` (docs/scaling.md). Even
+    # To evaluate an adapter on purpose, say so in the shell: `VECTOR_STORE=qdrant make eval` (README.md, Scaling). Even
     # then it gets its own namespace, forced here: an exported real prefix or schema must never receive the eval corpus,
     # whose workspaces (engineering, finance, hr...) would overwrite real ones.
     os.environ.setdefault("VECTOR_STORE", "chroma")

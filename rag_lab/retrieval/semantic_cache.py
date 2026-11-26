@@ -4,7 +4,7 @@ Released answers are stored in a persistent SQLite database (CACHE_DB_PATH) with
 bounded LRU in-memory L1 cache. With CACHE_BACKEND=postgres the same table lives in a shared PostgreSQL database
 (CACHE_DB_URI) so several UI processes see one cache; L1 is then off, because another process's prune or delete
 could not evict it. The rows are sealed exactly the same way, so the database operator learns no question, answer,
-citation or vector. All processes must share the same data key and the same index (docs/scaling.md). Cached answers are bound to workspace, clearance level, index
+citation or vector. All processes must share the same data key and the same index (README.md, Scaling). Cached answers are bound to workspace, clearance level, index
 manifest version, and query to prevent stale answers after re-indexing or unauthorized
 cross-clearance leakage. Query, answer, citations, and query vector are sealed at rest
 (AES-256-GCM, vault.py) with the row identity as additional authenticated data; rows that are not

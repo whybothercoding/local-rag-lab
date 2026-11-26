@@ -153,7 +153,7 @@ class Settings:
     # Whether `make recover` (the operator-run break-glass for a locked-out account) may run. On by default: this
     # is a local-first tool and its operator owns the machine. Turn it off on a shared host.
     local_recovery: bool
-    # --- scaling options, all off by default (docs/scaling.md) ---------------------------------------------------
+    # --- scaling options, all off by default (README.md, Scaling) ---------------------------------------------------
     # Where chunk vectors live: "chroma" (embedded, default), "qdrant" or "pgvector". See rag_lab/storage/vector_store.py.
     vector_store: str
     qdrant_url: str

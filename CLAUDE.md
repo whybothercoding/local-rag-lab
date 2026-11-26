@@ -1,6 +1,6 @@
 # Agent Guidelines & Architecture Reference
 
-Standards for AI assistants working on **Local RAG Lab**. Commands: `make help`. Measurements and decisions: `eval/README.md`, `docs/scaling.md`, `docs/lan-tls.md`, `docs/threat-model.md`.
+Standards for AI assistants working on **Local RAG Lab**. Commands: `make help`. Measurements: `eval/README.md`. Operations, scaling, LAN TLS, threat model and decisions: `README.md`.
 
 ---
 
@@ -83,7 +83,7 @@ Code is the `rag_lab/` package (`security/ retrieval/ ingestion/ storage/ pipeli
 
 ## 4. Rules
 
-* **Documentation sync**: `AGENTS.md` is a byte-identical copy of this file (`cp CLAUDE.md AGENTS.md`); a test fails otherwise. Keep both lean: rules and pointers here, measurements in `eval/README.md` and `docs/`.
+* **Documentation sync**: `AGENTS.md` is a byte-identical copy of this file (`cp CLAUDE.md AGENTS.md`); a test fails otherwise. Keep both lean: rules and pointers here, measurements in `eval/README.md`, operations in `README.md`.
 * **Packaging**: metadata, dependencies, scripts and tool config live in [`pyproject.toml`](pyproject.toml); `requirements.txt` and `requirements.lock` (CI) must stay in step with it.
 * **Access control**: every entry point validates identity through `principal_token` and workspace permissions via [`access.py`](rag_lab/security/access.py).
 * **Sanitization and redaction**: scan queries and chunks for prompt injection ([`context_sanitizer.py`](rag_lab/security/context_sanitizer.py)), sanitize paths, enforce parser resource limits ([`parser_worker.py`](rag_lab/ingestion/parser_worker.py)), mask PII ([`redaction.py`](rag_lab/security/redaction.py)) before logs or prompts.

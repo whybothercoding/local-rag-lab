@@ -30,7 +30,7 @@ Ollama stays the default because it runs on a Mac, and the LLM is not the bottle
 
 ## LAN TLS
 
-`make lan-tls` puts a Caddy reverse proxy with a local CA in front of the UI on port 8443. `make ui LAN=1` exposes the UI to the network. See `docs/lan-tls.md`.
+`make lan-tls` puts a Caddy reverse proxy with a local CA in front of the UI on port 8443. `make ui LAN=1` exposes the UI to the network. See LAN HTTPS in `README.md`.
 
 ## What does not scale
 

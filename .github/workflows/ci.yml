@@ -15,7 +15,7 @@ jobs:
       # Tests run on throwaway SQLite stores; this server backs the PostgreSQL checkpointer tests.
       # Credentials of a throwaway service container that exists only for this run; real deployments use .env.
       POSTGRES_TEST_URI: postgresql://rag_user:rag_password@localhost:5432/rag_checkpoints
-      # The scaling options (docs/scaling.md) are tested against real servers; a missing one fails the run (REQUIRE_*).
+      # The scaling options (README.md, Scaling) are tested against real servers; a missing one fails the run (REQUIRE_*).
       QDRANT_TEST_URL: http://localhost:6333
       PGVECTOR_TEST_URI: postgresql://rag_user:rag_password@localhost:5433/rag_vectors
 

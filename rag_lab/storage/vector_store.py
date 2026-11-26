@@ -15,7 +15,7 @@ Two rules hold for every adapter, and are enforced here rather than left to each
 
 Chroma is the default and its behaviour is unchanged: same collection names (`ws_<id>`), the same metadata, the same
 atomic swap by renaming a `__build` collection. Qdrant and pgvector are optional (`VECTOR_STORE=qdrant|pgvector`,
-docs/scaling.md).
+README.md, Scaling).
 """
 from __future__ import annotations
 

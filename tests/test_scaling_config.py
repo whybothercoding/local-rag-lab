@@ -36,7 +36,7 @@ def test_scaling_services_listen_on_loopback_only(name):
 
 def test_images_are_named_and_the_moving_ones_are_documented():
     assert SERVICES["qdrant"]["image"] == "qdrant/qdrant:v1.20.0", "pinned: the client and the server move together"
-    docs = (ROOT / "docs" / "scaling.md").read_text(encoding="utf-8")
+    docs = (ROOT / "README.md").read_text(encoding="utf-8")
     for floating in ("pgvector/pgvector:pg16", "vllm/vllm-openai:latest"):
         assert SERVICES[next(n for n, s in SERVICES.items() if s["image"] == floating)]["image"] == floating
         assert floating in docs and "pin a digest" in docs
@@ -53,7 +53,7 @@ def test_no_secret_is_written_into_compose():
 def test_vllm_asks_for_a_gpu_because_it_cannot_run_without_one():
     devices = SERVICES["vllm"]["deploy"]["resources"]["reservations"]["devices"]
     assert devices[0]["driver"] == "nvidia" and "gpu" in devices[0]["capabilities"]
-    docs = (ROOT / "docs" / "scaling.md").read_text(encoding="utf-8")
+    docs = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "never run" in docs, "the docs must say this profile was validated, not run"
 
 
@@ -103,11 +103,11 @@ SETTING_VARS = ("VECTOR_STORE", "QDRANT_URL", "QDRANT_API_KEY", "QDRANT_PREFIX",
 def test_every_scaling_variable_is_read_by_the_code_and_documented_twice(variable):
     assert f'"{variable}"' in (ROOT / "rag_lab" / "config.py").read_text(encoding="utf-8")
     assert f"{variable}" in (ROOT / ".env.example").read_text(encoding="utf-8")
-    assert variable in (ROOT / "docs" / "scaling.md").read_text(encoding="utf-8")
+    assert variable in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_docs_state_what_does_not_scale():
-    docs = (ROOT / "docs" / "scaling.md").read_text(encoding="utf-8")
+    docs = (ROOT / "README.md").read_text(encoding="utf-8")
     for local_file in ("bm25_indices/", "audit.db", "access_policy.json"):
         assert local_file in docs
     assert "same data key" in docs and "KEY_STORE=file" in docs
