@@ -518,6 +518,14 @@ def print_status() -> int:
             cs = cache_stats()
             note = f" [{where}]" if settings.cache_backend != "sqlite" else ""
             print(f"[OK] Semantic cache      : {cs['total_entries']} entry(s) across {len(cs['workspaces'])} workspace(s){note}")
+            lk = cs["lookups"]
+            if cs["hit_rate"] is None:
+                print("[--] Cache lookups       : none in the last 30 days")
+            else:
+                failed = lk.get("error", 0)
+                print(f"[{'!!' if failed else 'OK'}] Cache lookups       : {cs['hit_rate']:.0%} hit rate over {sum(lk.values())} "
+                      f"lookup(s) in 30 days ({lk.get('exact', 0)} exact, {lk.get('semantic', 0)} semantic, "
+                      f"{lk.get('miss', 0)} miss, {failed} failed)")
     except Exception as exc:
         print(f"[!!] Semantic cache error: {exc}")
         ok = False

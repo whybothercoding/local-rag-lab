@@ -455,3 +455,76 @@ def test_cleanup_failures_are_warnings_not_silent(tmp_path: Path, monkeypatch, c
         sc.clear_workspace_cache("ops", db_path=str(tmp_path / "cache.db"))
         sc.clear_cache(db_path=str(tmp_path / "cache.db"))
     assert sum("disk I/O error" in r.getMessage() for r in caplog.records) == 2
+
+
+@pytest.mark.parametrize("field, value", [
+    ("chat_model", "another-model:1b"),
+    ("groundedness_min_entailment", 0.5),
+    ("relevance_min_rerank_score", -9.0),
+    ("retrieval_rerank_top_k", 99),
+])
+def test_changing_a_setting_that_shapes_answers_invalidates_cached_entries(tmp_path: Path, monkeypatch, field, value):
+    from rag_lab.config import settings
+
+    db_file = str(tmp_path / "cache.db")
+    store_cache("default", "What is the rollback SLA?", "public", "Under 5 minutes.", db_path=db_file)
+    assert lookup_cache("default", "What is the rollback SLA?", "public", db_path=db_file)["hit"] is True
+    monkeypatch.setattr(settings, field, value)
+    assert lookup_cache("default", "What is the rollback SLA?", "public", db_path=db_file)["hit"] is False
+
+
+def test_changing_the_system_prompt_invalidates_cached_entries(tmp_path: Path, monkeypatch):
+    db_file = str(tmp_path / "cache.db")
+    store_cache("default", "What is the rollback SLA?", "public", "Under 5 minutes.", db_path=db_file)
+    monkeypatch.setattr("rag_lab.pipeline.generation.SYSTEM_PROMPT", "Answer in one word.")
+    assert lookup_cache("default", "What is the rollback SLA?", "public", db_path=db_file)["hit"] is False
+
+
+def test_lookup_only_settings_do_not_invalidate_cached_entries(tmp_path: Path, monkeypatch):
+    from rag_lab.config import settings
+
+    db_file = str(tmp_path / "cache.db")
+    store_cache("default", "What is the rollback SLA?", "public", "Under 5 minutes.", db_path=db_file)
+    monkeypatch.setattr(settings, "semantic_cache_similarity_threshold", 0.99)
+    monkeypatch.setattr(settings, "chitchat_min_similarity", 0.5)
+    assert lookup_cache("default", "What is the rollback SLA?", "public", db_path=db_file)["hit"] is True
+
+
+def test_lookup_outcomes_are_counted_and_survive_in_the_database(tmp_path: Path):
+    import rag_lab.retrieval.semantic_cache as sc
+    from rag_lab.retrieval.semantic_cache import cache_stats
+
+    db_file = str(tmp_path / "cache.db")
+    sc._PENDING_LOOKUPS.clear()
+    assert cache_stats(db_path=db_file)["hit_rate"] is None
+    store_cache("ops", "What is the refund window?", "public", "30 days", db_path=db_file)
+    for _ in range(3):
+        assert lookup_cache("ops", "What is the refund window?", "public", db_path=db_file)["hit"]
+    assert not lookup_cache("ops", "Who is the CEO of the moon?", "public", db_path=db_file)["hit"]
+    assert lookup_cache("ops", "   ", "public", db_path=db_file) == {"hit": False}  # an empty question is not counted
+
+    stats = cache_stats(db_path=db_file)
+    assert stats["lookups"] == {"exact": 3, "miss": 1}
+    assert stats["hit_rate"] == 0.75
+    assert not sc._PENDING_LOOKUPS  # flushed: another process (make status) reads the same numbers
+    with closing(sqlite3.connect(db_file)) as conn:
+        assert conn.execute("SELECT SUM(n) FROM cache_lookups").fetchone()[0] == 4
+
+
+def test_failed_lookups_are_counted_separately_and_old_counts_are_pruned(tmp_path: Path, monkeypatch):
+    import rag_lab.retrieval.semantic_cache as sc
+    from rag_lab.retrieval.semantic_cache import cache_stats
+
+    db_file = str(tmp_path / "cache.db")
+    sc._PENDING_LOOKUPS.clear()
+    with sc._open_db(db_file) as conn:
+        conn.execute("INSERT INTO cache_lookups VALUES ('2000-01-01', 'miss', 7)")
+        conn.commit()
+    sc.prune_cache(db_path=db_file)
+    with closing(sqlite3.connect(db_file)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM cache_lookups").fetchone()[0] == 0
+
+    monkeypatch.setattr(sc, "_semantic_lookup", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    store_cache("ops", "What is the refund window?", "public", "30 days", db_path=db_file)
+    sc.lookup_cache("ops", "A different question entirely", "public", db_path=db_file)
+    assert cache_stats(db_path=db_file)["lookups"] == {"error": 1}

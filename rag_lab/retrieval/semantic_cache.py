@@ -70,12 +70,36 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _index_version(ws_id: str) -> str:
-    """Fingerprint of a workspace's indexed content and of the model that embeds questions now.
+# Settings that decide what an answer says. A cached answer was produced under one set of them; when any changes
+# (a new chat model, a recalibrated gate, another grader), the old answers are no longer what the system would say.
+# Lookup-only settings (the cache's own similarity threshold, the router) are left out: they never change an answer.
+_ANSWER_SETTINGS = (
+    "llm_provider", "chat_model", "local_llm_model", "local_llm_template_kwargs",
+    "enable_reranker", "reranker_model", "rerank_keep_margin", "relevance_gate", "relevance_min_similarity",
+    "relevance_min_rerank_score", "relevance_min_coverage", "relevance_cross_encoder_threshold",
+    "groundedness_method", "nli_model", "groundedness_min_entailment", "nli_pair_min_overlap",
+    "groundedness_min_ratio", "groundedness_cross_encoder_threshold",
+    "max_retrieval_retries", "max_generation_retries",
+    "retrieval_dense_k", "retrieval_sparse_k", "retrieval_fusion_top_n", "retrieval_rerank_top_k",
+    "enable_graph_rag", "graph_max_hops",
+)
 
-    Changes whenever the workspace is re-indexed, and whenever the embedding model changes: two models
-    can share a vector size (bge-small and MiniLM both use 384), so old query vectors would otherwise be
-    compared with new ones without any error.
+
+def answer_fingerprint() -> str:
+    """Digest of the settings and prompts that shape an answer (see `_ANSWER_SETTINGS`)."""
+    from rag_lab.pipeline.generation import SYSTEM_PROMPT
+
+    parts = [f"{name}={getattr(settings, name, None)!r}" for name in _ANSWER_SETTINGS]
+    parts.append(f"system_prompt={SYSTEM_PROMPT}")
+    return _sha256("\n".join(parts))[:16]
+
+
+def _index_version(ws_id: str) -> str:
+    """Fingerprint of a workspace's indexed content, of the model that embeds questions now, and of how answers are made.
+
+    Changes whenever the workspace is re-indexed, whenever the embedding model changes (two models can share a
+    vector size, bge-small and MiniLM both use 384, so old query vectors would otherwise be compared with new ones
+    without any error), and whenever a setting or prompt that shapes answers changes (`answer_fingerprint`).
     """
     from rag_lab.retrieval.embedding_provider import embedding_fingerprint
 
@@ -84,6 +108,7 @@ def _index_version(ws_id: str) -> str:
         model = embedding_fingerprint()
     except Exception:
         model = "unknown"
+    model = f"{model}|{answer_fingerprint()}"
     if not manifest.is_file():
         return f"none:{model}"
     try:
@@ -189,6 +214,16 @@ def _shared() -> bool:
 # with only the placeholders swapped. The `rowid` column is a serial: a replaced row gets a new one, which is how the
 # in-memory index (cache_index.py) notices that a row was replaced.
 
+# Per-day counts of lookup outcomes (exact, semantic, miss, error): no question text, nothing to seal.
+_LOOKUPS_DDL = (
+    "CREATE TABLE IF NOT EXISTS cache_lookups "
+    "(day TEXT NOT NULL, outcome TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, outcome))"
+)
+_LOOKUPS_UPSERT = (
+    "INSERT INTO cache_lookups (day, outcome, n) VALUES (?, ?, ?) "
+    "ON CONFLICT (day, outcome) DO UPDATE SET n = cache_lookups.n + EXCLUDED.n"
+)
+
 _PG_DDL = (
     """
     CREATE TABLE IF NOT EXISTS semantic_cache (
@@ -207,6 +242,7 @@ _PG_DDL = (
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_cache_ws_clr_ver ON semantic_cache (workspace_id, clearance, index_version)",
+    _LOOKUPS_DDL,
     """
     CREATE INDEX IF NOT EXISTS idx_cache_partition_sync
     ON semantic_cache (workspace_id, clearance, index_version, created_at DESC, reviewed, key)
@@ -347,6 +383,7 @@ def _open_db(db_path: str | None = None) -> Generator[Any, None, None]:
             WHERE query_vector IS NOT NULL;
             """
         )
+        conn.execute(_LOOKUPS_DDL)
         yield conn
     finally:
         conn.close()
@@ -502,7 +539,57 @@ def _hit(entry: dict[str, Any], hit_type: str, similarity: float) -> dict[str, A
     }
 
 
+_PENDING_LOOKUPS: collections.Counter[tuple[str, str]] = collections.Counter()
+_PENDING_LOCK = threading.Lock()
+_FLUSH_EVERY = 25
+
+
+def _note_lookup(result: dict[str, Any], db_path: str | None) -> None:
+    """Count the outcome of a lookup. Counts reach the database in batches, so an in-memory hit stays in memory."""
+    outcome = "error" if result.get("error") else (str(result.get("hit_type", "exact")) if result.get("hit") else "miss")
+    with _PENDING_LOCK:
+        _PENDING_LOOKUPS[(datetime.now(UTC).date().isoformat(), outcome)] += 1
+        due = sum(_PENDING_LOOKUPS.values()) >= _FLUSH_EVERY
+    if due:
+        flush_lookup_counts(db_path)
+
+
+def flush_lookup_counts(db_path: str | None = None) -> None:
+    """Write the counted outcomes to the cache database. A failure keeps them for the next try."""
+    with _PENDING_LOCK:
+        batch = dict(_PENDING_LOOKUPS)
+        _PENDING_LOOKUPS.clear()
+    if not batch:
+        return
+    try:
+        with _open_db(db_path) as conn:
+            for (day, outcome), n in batch.items():
+                conn.execute(_LOOKUPS_UPSERT, (day, outcome, n))
+            conn.commit()
+    except Exception as exc:
+        with _PENDING_LOCK:
+            for key, n in batch.items():
+                _PENDING_LOOKUPS[key] += n
+        logger.warning("Could not record cache lookup counts: %s", exc)
+
+
 def lookup_cache(
+    workspace_id: str,
+    query: str,
+    clearance: str = "public",
+    allowed_clearances: list[str] | None = None,
+    threshold: float | None = None,
+    db_path: str | None = None,
+    include_unreviewed: bool = True,
+) -> dict[str, Any]:
+    """Two-tier lookup (see `_lookup`), with its outcome counted for `cache_stats`."""
+    result = _lookup(workspace_id, query, clearance, allowed_clearances, threshold, db_path, include_unreviewed)
+    if query.strip():
+        _note_lookup(result, db_path)
+    return result
+
+
+def _lookup(
     workspace_id: str,
     query: str,
     clearance: str = "public",
@@ -692,11 +779,21 @@ def prune_cache(retention_days: int | None = None, db_path: str | None = None, n
     """Prune cache entries older than the retention threshold."""
     retention_days = settings.retention_days if retention_days is None else retention_days
     cutoff = ((now or datetime.now(UTC)) - timedelta(days=retention_days)).isoformat(timespec="seconds")
+    _prune_lookup_counts(cutoff[:10], db_path)
     return _delete_where(
         "SELECT key FROM semantic_cache WHERE created_at < ?;",
         "DELETE FROM semantic_cache WHERE created_at < ?;",
         (cutoff,), db_path, "pruning cache by retention",
     )
+
+
+def _prune_lookup_counts(cutoff_day: str, db_path: str | None) -> None:
+    try:
+        with _open_db(db_path) as conn:
+            conn.execute("DELETE FROM cache_lookups WHERE day < ?;", (cutoff_day,))
+            conn.commit()
+    except Exception as exc:
+        logger.warning("Could not prune cache lookup counts: %s", exc)
 
 
 def clear_workspace_cache(workspace_id: str, db_path: str | None = None) -> None:
@@ -737,13 +834,18 @@ def cache_stats(db_path: str | None = None) -> dict[str, Any]:
     """Retrieve cache entry counts, workspace distribution, and on-disk size."""
     path = Path(db_path or settings.cache_db_path)
     if not _shared() and not path.is_file():
-        return {"total_entries": 0, "workspaces": {}, "bytes": 0}
+        return {"total_entries": 0, "workspaces": {}, "bytes": 0, "lookups": {}, "hit_rate": None}
 
     total = 0
     size = 0
     workspaces: dict[str, int] = {}
+    lookups: dict[str, int] = {}
+    flush_lookup_counts(db_path)
     try:
         with _open_db(db_path) as conn:
+            since = (datetime.now(UTC) - timedelta(days=30)).date().isoformat()
+            lookups = {r[0]: int(r[1]) for r in conn.execute(
+                "SELECT outcome, SUM(n) FROM cache_lookups WHERE day >= ? GROUP BY outcome;", (since,)).fetchall()}
             row = conn.execute("SELECT COUNT(*) FROM semantic_cache;").fetchone()
             total = row[0] if row else 0
             ws_rows = conn.execute(
@@ -755,10 +857,15 @@ def cache_stats(db_path: str | None = None) -> dict[str, Any]:
     except Exception as exc:
         logger.debug("Error fetching cache stats: %s", exc)
 
+    answered = sum(lookups.values())
+    hits = lookups.get("exact", 0) + lookups.get("semantic", 0)
     return {
         "total_entries": total,
         "workspaces": workspaces,
         "bytes": size if _shared() else (path.stat().st_size if path.exists() else 0),
+        # Outcomes of the last 30 days: exact, semantic, miss, error. `hit_rate` is None until something was asked.
+        "lookups": lookups,
+        "hit_rate": round(hits / answered, 4) if answered else None,
     }
 
 
