@@ -7,6 +7,7 @@ the reserved .example domain and phone numbers the 555-01xx range. Each trap is 
 """
 from __future__ import annotations
 
+import random
 import shutil
 import sys
 from pathlib import Path
@@ -239,17 +240,73 @@ BINARY = {
 }
 
 
+# Distractors: everyday paperwork that reuses the words of the questions (approve, refund, holiday, order, battery)
+# without stating any rule, so the right passage has to outrank many near misses. Seeded, so rebuilds are identical.
+ROLES = ["the shop manager", "a mechanic", "the bookkeeper", "the duty manager", "the owner", "a new starter"]
+TOPICS = ["a refund", "a holiday request", "a parts order", "a battery", "the till", "the warranty leaflet",
+          "a discount poster", "the alarm", "a delivery", "the price board", "an expense form", "a sick day"]
+REMARKS = [
+    "{Role} asked who will approve the new design of the leaflet about {topic}.",
+    "{Role} said the paperwork for {topic} took too long on Saturday.",
+    "{Role} suggested a clearer sign about {topic}; no decision was taken.",
+    "A customer complained that the answer about {topic} was slow.",
+    "{Role} will tidy the folder that mentions {topic} before the next meeting.",
+    "Nobody had a view on {topic}, so it moves to the next agenda.",
+    "{Role} asked whether the website should say more about {topic}.",
+]
+MONTHS = ["January", "February", "March", "May", "June", "July", "August", "September", "November"]
+BIKES = ["Dune", "Estuary", "Quarry", "Lantern", "Bracken", "Pebble", "Harrier", "Meadow", "Sable", "Tern"]
+
+
+def distractors() -> dict[str, str]:
+    rng = random.Random(7)
+    files: dict[str, str] = {}
+
+    def remarks() -> str:
+        lines = []
+        for template in rng.sample(REMARKS, 4):
+            role = rng.choice(ROLES)
+            lines.append(template.format(Role=role[0].upper() + role[1:], topic=rng.choice(TOPICS)))
+        return "\n".join(lines)
+
+    for year in (2023, 2024, 2025):
+        for month in MONTHS:
+            sections = [f"## {heading}\n{remarks()}" for heading in
+                        ("Shop floor", "Workshop", "Customers", "Suppliers", "Any other business")]
+            files[f"everyone/archive/meeting_{year}_{month.lower()}.md"] = (
+                f"# Staff meeting {month} {year}\n\n" + "\n\n".join(sections) + "\n")
+    for name in BIKES:
+        for size in ("Small", "Large"):
+            files[f"everyone/catalogue/{name.lower()}_{size.lower()}.md"] = f"""# {name} {size} frame sheet
+
+## Frame
+The {name} {size.lower()} frame is {rng.choice(['steel', 'aluminium', 'carbon'])} and weighs {rng.randint(9, 19)} kg.
+
+## Drivetrain
+It has {rng.choice([8, 9, 10, 11, 12])} gears. Chain and cassette wear is checked at every service.
+
+## Brakes
+It uses {rng.choice(['rim', 'hydraulic disc', 'mechanical disc'])} brakes. Pads are listed in the supplier catalogue.
+
+## Battery
+{rng.choice(['This model has no battery.', 'The optional battery is sold separately.'])}
+"""
+    return files
+
+
 def main() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     for folder in ("everyone", "admins"):
         (OUT / folder).mkdir(parents=True)
     # lab-v1 reads a folder's level from this file; dotfiles are not indexed.
     (OUT / "admins" / ".clearance").write_text("confidential\n", encoding="utf-8")
-    for name, text in MARKDOWN.items():
+    texts = {**MARKDOWN, **distractors()}
+    for name, text in texts.items():
+        (OUT / name).parent.mkdir(parents=True, exist_ok=True)
         (OUT / name).write_text(text, encoding="utf-8")
     for name, build in BINARY.items():
         build(OUT / name)
-    print(f"Wrote {len(MARKDOWN) + len(BINARY)} documents to {OUT}")
+    print(f"Wrote {len(texts) + len(BINARY)} documents to {OUT}")
 
 
 if __name__ == "__main__":

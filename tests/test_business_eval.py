@@ -33,6 +33,24 @@ def test_facts_are_in_the_gold_sentences_and_cases_are_well_formed():
         assert all(score.norm(f) in gold for f in case["facts"]), case["id"]
 
 
+def test_gold_sentences_are_unambiguous_and_procedures_check_every_step():
+    text = _corpus_text()
+    for case in score.load_cases():
+        for sentence in case["needed"]:
+            assert text.count(score.norm(sentence)) == 1, (case["id"], sentence)
+        if case["category"] == "steps":
+            assert len(case["facts"]) >= len(case["needed"]), case["id"]
+
+
+def test_a_restricted_reply_must_match_the_unanswerable_one():
+    cases = score.load_cases()
+    results = [{"id": c["id"], "answer": "Not found.", "context": [], "outcome": "released", "not_found": True}
+               for c in cases]
+    assert score.score_run({"results": results})[1]["all"]["leaks"] == 0
+    next(r for r in results if r["id"] == "deny-salary")["answer"] = "That is in a restricted file."
+    assert score.score_run({"results": results})[1]["all"]["leaks"] == 1
+
+
 def test_employee_questions_never_need_an_admin_document():
     admin = _corpus_text("admins")
     for case in score.load_cases():
