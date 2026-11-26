@@ -35,6 +35,7 @@ import logging
 import math
 import sqlite3
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -543,27 +544,25 @@ def _hit(entry: dict[str, Any], hit_type: str, similarity: float) -> dict[str, A
 
 _PENDING_LOOKUPS: collections.Counter[tuple[str, str]] = collections.Counter()
 _PENDING_LOCK = threading.Lock()
-_FLUSH_EVERY = 25
 _REPORTED_COUNT_ERRORS: set[str] = set()
+# After a refused write, questions stop trying for this long: a broken database must not cost every one of them a
+# second connection timeout.
+_FLUSH_BACKOFF_SECONDS = 300.0
+_flush_not_before = 0.0
 
 
 def _note_lookup(result: dict[str, Any], db_path: str | None) -> None:
-    """Count the outcome of a lookup.
-
-    A miss or a similar-question hit is written at once (the database was just read, and `make status` is another
-    process that sees only what is stored). Exact hits, which may come from memory alone, and errors, whose database
-    is probably the broken part, wait for the next such write or a full batch.
-    """
+    """Count the outcome of a lookup and write it, so `make status` (another process) sees it."""
     outcome = "error" if result.get("error") else (str(result.get("hit_type", "exact")) if result.get("hit") else "miss")
     with _PENDING_LOCK:
         _PENDING_LOOKUPS[(datetime.now(UTC).date().isoformat(), outcome)] += 1
-        due = outcome in ("miss", "semantic") or sum(_PENDING_LOOKUPS.values()) >= _FLUSH_EVERY
-    if due:
+    if time.monotonic() >= _flush_not_before:
         flush_lookup_counts(db_path)
 
 
 def flush_lookup_counts(db_path: str | None = None) -> None:
     """Write the counted outcomes to the cache database. A failure keeps them for the next try."""
+    global _flush_not_before
     with _PENDING_LOCK:
         batch = dict(_PENDING_LOOKUPS)
         _PENDING_LOOKUPS.clear()
@@ -578,6 +577,7 @@ def flush_lookup_counts(db_path: str | None = None) -> None:
         with _PENDING_LOCK:
             for key, n in batch.items():
                 _PENDING_LOOKUPS[key] += n
+        _flush_not_before = time.monotonic() + _FLUSH_BACKOFF_SECONDS
         reason = f"{type(exc).__name__}: {exc}"[:200]
         if reason not in _REPORTED_COUNT_ERRORS:
             _REPORTED_COUNT_ERRORS.add(reason)
@@ -817,12 +817,15 @@ def clear_workspace_cache(workspace_id: str, db_path: str | None = None) -> None
 
 
 def clear_cache(db_path: str | None = None) -> None:
-    """Wipe all cache entries from L1 memory and SQLite."""
+    """Wipe all cache entries and lookup counts, from memory and from the cache database."""
     _l1_clear()
     cache_index.forget()
+    with _PENDING_LOCK:
+        _PENDING_LOOKUPS.clear()
     try:
         with _open_db(db_path) as conn:
             conn.execute("DELETE FROM semantic_cache;")
+            conn.execute("DELETE FROM cache_lookups;")
             conn.commit()
     except Exception as exc:
         logger.warning("Could not clear the cache: %s", exc)

@@ -110,9 +110,11 @@ def cache_backend(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _clean_cache_each_test():
+def _clean_cache_each_test(monkeypatch):
+    from rag_lab.retrieval import semantic_cache
     from rag_lab.retrieval.semantic_cache import clear_cache
 
+    monkeypatch.setattr(semantic_cache, "_flush_not_before", 0.0)  # a broken-database test must not mute the next one
     clear_cache()
     yield
     clear_cache()

@@ -575,3 +575,42 @@ def test_a_database_that_refuses_counts_is_warned_about_once(tmp_path: Path, mon
     assert sum("lookup counts" in r.getMessage() for r in caplog.records) == 1
     assert sc._PENDING_LOOKUPS[("2026-01-01", "miss")] == 3  # kept for the next try
     sc._PENDING_LOOKUPS.clear()
+
+
+def test_a_broken_database_is_not_opened_a_second_time_for_every_question(monkeypatch, tmp_path: Path):
+    import rag_lab.retrieval.semantic_cache as sc
+
+    opened: list[int] = []
+
+    def broken(*_args, **_kwargs):
+        opened.append(1)
+        raise sqlite3.OperationalError("unable to open database file")
+
+    monkeypatch.setattr(sc, "_open_db", broken)
+    for i in range(40):
+        sc.lookup_cache("ops", f"question {i}", "public", db_path=str(tmp_path / "cache.db"))
+    assert len(opened) == 41  # one per lookup, plus the single refused count write
+    sc._PENDING_LOOKUPS.clear()
+
+
+def test_clearing_the_cache_also_removes_the_lookup_counts(tmp_path: Path):
+    from rag_lab.retrieval.semantic_cache import cache_stats
+
+    db_file = str(tmp_path / "cache.db")
+    lookup_cache("ops", "Who is the CEO of the moon?", "public", db_path=db_file)
+    assert cache_stats(db_path=db_file)["lookups"]
+    clear_cache(db_file)
+    assert cache_stats(db_path=db_file)["lookups"] == {}
+
+
+def test_an_exact_hit_is_stored_without_waiting_for_a_miss(tmp_path: Path):
+    from rag_lab.retrieval.semantic_cache import cache_stats
+
+    db_file = str(tmp_path / "cache.db")
+    _forget_lookup_counts(db_file)
+    store_cache("ops", "What is the refund window?", "public", "30 days", db_path=db_file)
+    lookup_cache("ops", "What is the refund window?", "public", db_path=db_file)
+    import rag_lab.retrieval.semantic_cache as sc
+
+    assert not sc._PENDING_LOOKUPS
+    assert cache_stats(db_path=db_file)["lookups"] == {"exact": 1}
