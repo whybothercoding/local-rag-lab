@@ -542,14 +542,20 @@ def _hit(entry: dict[str, Any], hit_type: str, similarity: float) -> dict[str, A
 _PENDING_LOOKUPS: collections.Counter[tuple[str, str]] = collections.Counter()
 _PENDING_LOCK = threading.Lock()
 _FLUSH_EVERY = 25
+_REPORTED_COUNT_ERRORS: set[str] = set()
 
 
 def _note_lookup(result: dict[str, Any], db_path: str | None) -> None:
-    """Count the outcome of a lookup. Counts reach the database in batches, so an in-memory hit stays in memory."""
+    """Count the outcome of a lookup.
+
+    A miss or a similar-question hit is written at once (the database was just read, and `make status` is another
+    process that sees only what is stored). Exact hits, which may come from memory alone, and errors, whose database
+    is probably the broken part, wait for the next such write or a full batch.
+    """
     outcome = "error" if result.get("error") else (str(result.get("hit_type", "exact")) if result.get("hit") else "miss")
     with _PENDING_LOCK:
         _PENDING_LOOKUPS[(datetime.now(UTC).date().isoformat(), outcome)] += 1
-        due = sum(_PENDING_LOOKUPS.values()) >= _FLUSH_EVERY
+        due = outcome in ("miss", "semantic") or sum(_PENDING_LOOKUPS.values()) >= _FLUSH_EVERY
     if due:
         flush_lookup_counts(db_path)
 
@@ -570,7 +576,10 @@ def flush_lookup_counts(db_path: str | None = None) -> None:
         with _PENDING_LOCK:
             for key, n in batch.items():
                 _PENDING_LOOKUPS[key] += n
-        logger.warning("Could not record cache lookup counts: %s", exc)
+        reason = f"{type(exc).__name__}: {exc}"[:200]
+        if reason not in _REPORTED_COUNT_ERRORS:
+            _REPORTED_COUNT_ERRORS.add(reason)
+            logger.warning("Could not record cache lookup counts (kept in memory): %s", reason)
 
 
 def lookup_cache(

@@ -538,3 +538,39 @@ def test_failed_lookups_are_counted_separately_and_old_counts_are_pruned(tmp_pat
     store_cache("ops", "What is the refund window?", "public", "30 days", db_path=db_file)
     sc.lookup_cache("ops", "A different question entirely", "public", db_path=db_file)
     assert cache_stats(db_path=db_file)["lookups"] == {"error": 1}
+
+
+def test_a_single_miss_reaches_the_database_at_once_and_carries_the_buffered_hits(tmp_path: Path):
+    """`make status` is another process: counts held back until a large batch would never reach it."""
+    import rag_lab.retrieval.semantic_cache as sc
+
+    db_file = str(tmp_path / "cache.db")
+    _forget_lookup_counts(db_file)
+
+    def stored() -> dict[str, int]:
+        with sc._open_db(db_file) as conn:
+            return {r[0]: int(r[1]) for r in conn.execute("SELECT outcome, SUM(n) FROM cache_lookups GROUP BY outcome")}
+
+    store_cache("ops", "What is the refund window?", "public", "30 days", db_path=db_file)
+    lookup_cache("ops", "What is the refund window?", "public", db_path=db_file)
+    lookup_cache("ops", "Who is the CEO of the moon?", "public", db_path=db_file)
+    assert stored() == {"exact": 1, "miss": 1}
+
+
+def test_a_database_that_refuses_counts_is_warned_about_once(tmp_path: Path, monkeypatch, caplog):
+    import rag_lab.retrieval.semantic_cache as sc
+
+    sc._PENDING_LOOKUPS.clear()
+    sc._REPORTED_COUNT_ERRORS.clear()
+
+    def broken(*_args, **_kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(sc, "_open_db", broken)
+    with caplog.at_level("WARNING"):
+        for _ in range(3):
+            sc._PENDING_LOOKUPS[("2026-01-01", "miss")] += 1
+            sc.flush_lookup_counts(str(tmp_path / "cache.db"))
+    assert sum("lookup counts" in r.getMessage() for r in caplog.records) == 1
+    assert sc._PENDING_LOOKUPS[("2026-01-01", "miss")] == 3  # kept for the next try
+    sc._PENDING_LOOKUPS.clear()
