@@ -462,6 +462,7 @@ def test_cleanup_failures_are_warnings_not_silent(tmp_path: Path, monkeypatch, c
     ("groundedness_min_entailment", 0.5),
     ("relevance_min_rerank_score", -9.0),
     ("retrieval_rerank_top_k", 99),
+    ("embedding_query_prefix", "query: "),
 ])
 def test_changing_a_setting_that_shapes_answers_invalidates_cached_entries(tmp_path: Path, monkeypatch, field, value):
     from rag_lab.config import settings
@@ -549,7 +550,7 @@ def test_a_single_miss_reaches_the_database_at_once_and_carries_the_buffered_hit
 
     def stored() -> dict[str, int]:
         with sc._open_db(db_file) as conn:
-            return {r[0]: int(r[1]) for r in conn.execute("SELECT outcome, SUM(n) FROM cache_lookups GROUP BY outcome")}
+            return {r[0]: int(r[1]) for r in conn.execute("SELECT outcome, SUM(n) FROM cache_lookups GROUP BY outcome").fetchall()}
 
     store_cache("ops", "What is the refund window?", "public", "30 days", db_path=db_file)
     lookup_cache("ops", "What is the refund window?", "public", db_path=db_file)
