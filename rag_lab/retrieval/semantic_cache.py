@@ -560,8 +560,19 @@ def lookup_cache(
                 cleaned_query, cutoff, sim_threshold, include_unreviewed,
             )
     except Exception as exc:
-        logger.debug("Cache lookup error: %s", exc)
-        return {"hit": False}
+        return {"hit": False, "error": _lookup_failed(exc)}
+
+
+_REPORTED_LOOKUP_ERRORS: set[str] = set()
+
+
+def _lookup_failed(exc: Exception) -> str:
+    """A failed lookup is a miss the caller can see: warned once per distinct error, returned as `error`."""
+    reason = f"{type(exc).__name__}: {exc}"[:200]
+    if reason not in _REPORTED_LOOKUP_ERRORS:
+        _REPORTED_LOOKUP_ERRORS.add(reason)
+        logger.warning("Semantic cache lookup failed, so every question is answered without the cache: %s", reason)
+    return reason
 
 
 def _load_for_index(
@@ -627,8 +638,7 @@ def _semantic_lookup(
         if unit_query is None:
             return {"hit": False}
     except Exception as exc:
-        logger.debug("Embedding generation for semantic cache lookup failed: %s", exc)
-        return {"hit": False}
+        return {"hit": False, "error": _lookup_failed(exc)}
 
     signature = _signature(query)
     with cache_index.LOCK:
@@ -663,7 +673,7 @@ def _delete_where(sql_select: str, sql_delete: str, params: tuple, db_path: str 
             removed = conn.execute(sql_delete, params).rowcount
             conn.commit()
     except Exception as exc:
-        logger.debug("Error %s: %s", label, exc)
+        logger.warning("Cache cleanup failed (%s): %s. Entries stay on disk; reads still skip stale and expired ones.", label, exc)
     return removed
 
 
@@ -707,7 +717,7 @@ def clear_cache(db_path: str | None = None) -> None:
             conn.execute("DELETE FROM semantic_cache;")
             conn.commit()
     except Exception as exc:
-        logger.debug("Error clearing cache: %s", exc)
+        logger.warning("Could not clear the cache: %s", exc)
 
 
 def cache_backend_status() -> tuple[bool, str]:

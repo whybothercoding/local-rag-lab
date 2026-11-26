@@ -201,6 +201,8 @@ def cache_lookup_node(state: StateInput) -> dict[str, Any]:
         }
 
     telemetry["cache_hit"] = False
+    if cache_res.get("error"):
+        telemetry["cache_error"] = cache_res["error"]
     return {"cache_hit": False, "telemetry": telemetry}
 
 
