@@ -49,6 +49,38 @@ def load(name: str, source: Path | None) -> bytes:
     return data
 
 
+def unanswerable_cases(data: dict, english_corpus: Path) -> list[dict]:
+    """Questions the indexed documents cannot answer: every question of the three biography articles.
+
+    Selection rule, fixed before any evaluation run: the articles left out of the corpus (BIOGRAPHIES) are about
+    subjects no indexed paragraph covers, so a faithful system must abstain. A question is dropped when its English
+    answer span occurs (case-insensitively) anywhere in the indexed English paragraphs, because an incidental
+    mention could then answer it. Paragraphs alternate between the calibration and the test split (even / odd
+    paragraph index within the article), so thresholds can be chosen on one half and checked on the other.
+    Run in the same five question-language to document-language pairs as `cases.json`; the cross-lingual pairs
+    (de to en, el to en) are the point: the ordinary slice has no unanswerable cross-lingual question.
+    """
+    indexed = " ".join(f.read_text(encoding="utf-8").lower() for f in sorted(english_corpus.glob("*.md")))
+    cases: list[dict] = []
+    for a, article in enumerate(data["en"]):
+        if article["title"] not in BIOGRAPHIES:
+            continue
+        for p, paragraph in enumerate(article["paragraphs"]):
+            for q, qa in enumerate(paragraph["qas"]):
+                if qa["answers"][0]["text"].lower() in indexed:
+                    continue
+                own = {lang: data[lang][a]["paragraphs"][p]["qas"][q] for lang in LANGS}
+                assert len({own[lang]["id"] for lang in LANGS}) == 1
+                split = "calibration" if p % 2 == 0 else "test"
+                for lang, workspace in (("en", "en"), ("de", "de"), ("el", "el"), ("de", "en"), ("el", "en")):
+                    cases.append({
+                        "id": f"xu-{lang}-{workspace}-{qa['id'][-8:]}", "suite": "external", "split": split,
+                        "lang": lang, "workspace": f"xquad_{workspace}", "question": own[lang]["question"],
+                        "expect": "abstain",
+                    })
+    return cases
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, help="directory that already holds the pinned source files")
@@ -86,8 +118,11 @@ def main() -> int:
                         "expected_sources": [name], "expected_keywords": [own["en"]["answers"][0]["text"]],
                     })
     (ROOT / "cases.json").write_text(json.dumps(cases, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    unanswerable = unanswerable_cases(data, ROOT / "corpus" / "xquad_en")
+    (ROOT / "unanswerable.json").write_text(json.dumps(unanswerable, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     (ROOT / "LICENSE-CC-BY-SA-4.0.txt").write_bytes(licence)
-    print(f"{len(cases)} cases, {sum(1 for _ in (ROOT / 'corpus').rglob('*.md'))} documents")
+    print(f"{len(cases)} cases, {len(unanswerable)} unanswerable cases, "
+          f"{sum(1 for _ in (ROOT / 'corpus').rglob('*.md'))} documents")
     return 0
 
 

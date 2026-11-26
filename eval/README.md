@@ -113,8 +113,21 @@ Reading, including the weak parts:
 
 - Retrieval holds up on data the author did not write: the gold paragraph is cited in 851 of 895 cases. Entailment holds too (850 of 851 answered cases).
 - The weak number is the answer itself: the gold span appears in 732 of 895 answers (81.8%, interval 0.79 to 0.84), lowest cross-lingual (Greek to English 125/179, 69.8%). The right paragraph is cited far more often than the span is found (119 of the 851 cases that cite it lack the span), so the misses sit after retrieval. Classifying the earlier 708-span run found the gold span inside the retrieved context in 142 of the 187 misses (42 more were abstentions, 2 had the span outside the context, and 1 did not classify under my own string match), and the extractive answerer cutting a sentence inside a date or name (`6. Oktober 1973`, `Nicholas E. Golovin`, `St. Johns River`) was one cause. `split_prose` (`rag_lab/pipeline/text.py`) now keeps those whole, which moved the span count from 708 to 732 and shares its rule with the grader's sentence splitting. The remaining misses are mostly the answerer picking another sentence of the paragraph, which is a limit of the deterministic answerer; the real-model run below scores differently.
-- Cross-lingual questions abstain more: 16 of 179 (de to en) and 23 of 179 (el to en) against 0 to 2 for the same-language pairs. The relevance gate is calibrated on the synthetic corpus, and it declines more of these questions than the same-language ones. It was left as it is.
-- Not covered: French, multi-hop questions, unanswerable questions (SQuAD v1.1 has none, so abstention accuracy is not measured here).
+- Cross-lingual questions abstain more: 16 of 179 (de to en) and 23 of 179 (el to en) against 0 to 2 for the same-language pairs. The relevance gate is calibrated on the synthetic corpus, and it declines more of these questions than the same-language ones. It was left as it is, for the reason measured below.
+- Not covered: French and multi-hop questions. SQuAD v1.1 has no unanswerable questions; the section below builds them.
+
+### Unanswerable questions, and why the gate was not loosened
+
+`make eval-unanswerable` asks every question of the three XQuAD articles that are **not** in the corpus (67 questions per language pair, 335 cases, `eval/external/unanswerable.json`); each one must be abstained. Reported, never gated. Measured with the deterministic answerer and the default profile:
+
+| Pairs | answered although unanswerable (floor -4.5, current) | at floor -6 |
+|---|---|---|
+| cross-lingual (de, el to en) | 8/134 | 32/134 |
+| same language (en, de, el) | 24/201 | 43/201 |
+
+A floor of -6 would recover 12 of the 39 abstained cross-lingual questions of the slice above and roughly quadruple the cross-lingual false answers; -7 recovers 20 and makes it 47/134. Unanswerable and wrongly-abstained answerable questions overlap in the reranker's score, so no floor separates them: the gate stays at -4.5.
+
+The current column is itself a weakness: 32 of 335 unanswerable questions got an unrelated quoted passage that passed the relevance and groundedness checks (a verbatim quote is always entailed). This is the extractive answerer; whether a chat model declines these was not measured.
 
 ## GraphRAG ablation (experimental: no measured benefit)
 
