@@ -156,6 +156,12 @@
     "provide no",
     "provides no"
   ],
+  "source_words": [
+    "document",
+    "context",
+    "source",
+    "text"
+  ],
   "attribution_prefixes": [
     "according to the documents",
     "according to the context",

@@ -290,3 +290,65 @@ def test_an_extractive_fallback_answer_is_not_cached(rollback_index, monkeypatch
     state = engine.get_state(config)
     assert not state.next and "5 minutes" in state.values["generation"]  # released either way
     assert cache_stats()["total_entries"] == (1 if model_works else 0)
+
+
+@pytest.mark.parametrize("reply, refusal", [
+    ("The documents do not mention the dress code.", True),
+    ("The documents do not mention a dress code. The context does not say who decides it.", True),
+    ("Die Dokumente enthalten keine Informationen über die Kleiderordnung.", True),
+    ("Les documents ne contiennent pas d'information sur le parking.", True),
+    ("Ο Λούθερ δεν αναφέρεται στα έγγραφα.", True),
+    ("The warranty does not provide coverage for water damage.", False),
+    ("The documents do not mention a dress code. Staff may wear what they like.", False),
+    ("The documents do not mention Building C. Staff may enter without a badge.", False),
+    ("The documents do not mention any change since 2019.", False),  # states a figure: left to the graders
+    ("Rollback SLA is strictly under 5 minutes.", False),
+])
+def test_a_refusal_in_the_models_own_words_becomes_an_abstention(monkeypatch, reply, refusal):
+    from langchain_core.messages import AIMessage
+
+    class Model:
+        def invoke(self, prompt):
+            return AIMessage(content=reply)
+
+    monkeypatch.setattr("rag_lab.pipeline.llm_provider.get_chat_llm", lambda *a, **k: Model())
+    state = generate_node({"documents": ["Rollback SLA is strictly under 5 minutes."], "citations": ["[a] policy.md"],
+                           "original_question": "What is the dress code?", "degraded": [], "telemetry": {}})
+    assert state["telemetry"]["abstained"] is refusal
+    if refusal:
+        assert state["citations"] == [] and state["generation"] != reply
+    else:
+        assert state["generation"] == reply and "citations" not in state
+
+
+def test_the_extractive_answerer_quoting_such_a_sentence_is_not_an_abstention(monkeypatch):
+    monkeypatch.setattr(settings, "llm_provider", "deterministic")
+    state = generate_node({"documents": ["These documents do not provide a right of appeal."],
+                           "sanitized_question": "Do these documents provide a right of appeal?",
+                           "original_question": "Do these documents provide a right of appeal?",
+                           "degraded": [], "telemetry": {}})
+    assert state["telemetry"]["abstained"] is False and "right of appeal" in state["generation"]
+
+
+def test_a_worded_refusal_is_released_without_citations_and_not_cached(rollback_index, monkeypatch, request):
+    from langchain_core.messages import AIMessage
+
+    from rag_lab.retrieval.semantic_cache import cache_stats
+    from rag_lab.security.access import set_grant
+
+    class Model:
+        def invoke(self, prompt):
+            return AIMessage(content="The documents do not mention who approves a rollback.")
+
+    set_grant("carol", "default", ["query", "auto_approve"])
+    request.addfinalizer(lambda: set_grant("carol", "default", ["query"]))
+    monkeypatch.setattr("rag_lab.pipeline.llm_provider.get_chat_llm", lambda *a, **k: Model())
+    engine = workflow.compile(checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": "t-worded-refusal"}}
+    for _ in engine.stream({"workspace_id": "default", "session_id": "s", "principal_token": token_for("carol"),
+                            "question": ROLLBACK_QUESTION, "history": []}, config=config):
+        pass
+    state = engine.get_state(config)
+    assert not state.next and state.values["telemetry"]["model_refused"] is True
+    assert state.values["generation"] == ABSTAIN_MESSAGE and state.values["citations"] == []
+    assert cache_stats()["total_entries"] == 0

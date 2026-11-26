@@ -8,6 +8,7 @@ from typing import Any
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 
 from rag_lab.lang import abstain_reply, detect_language
+from rag_lab.pipeline.text import is_refusal
 from rag_lab.pipeline import llm_provider
 from rag_lab.pipeline.llm_provider import DeterministicContextLLM
 from rag_lab.security.redaction import redact_pii
@@ -134,6 +135,14 @@ def generate_node(state: StateInput) -> dict[str, Any]:
     # Real-time outbound DLP filter
     gen_content = redact_pii(gen_content)
     telemetry["generation_latency_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+
+    # A model that says "the documents do not mention this" in its own words is abstaining: give the standard reply,
+    # without citing the unrelated passages it was shown. Only model-written text: the extractive synthesizer quotes
+    # the documents, and a quoted sentence of that shape is their content.
+    if not telemetry.get("generator_deterministic") and is_refusal(gen_content):
+        telemetry["abstained"] = True
+        telemetry["model_refused"] = True
+        return {"generation": abstain_reply(lang), "citations": [], "telemetry": telemetry, "degraded": degraded}
 
     return {
         "generation": gen_content,

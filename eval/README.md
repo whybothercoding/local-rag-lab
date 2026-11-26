@@ -138,7 +138,7 @@ The current column is itself a weakness: 32 of 335 unanswerable questions (15 of
 | false or unrelated claim, released | 29 | 1 |
 | false or unrelated claim, held for review | 3 | 3 |
 
-So the false answers are almost entirely an extractive-answerer problem, including when the app falls back to it because no chat model is available: that fallback is labelled but does not by itself hold an answer for review. A refusal in the model's own words is not recognised as an abstention: it is released with citations to unrelated documents and cached, and `make eval-unanswerable` would count it as a failure.
+So the false answers are almost entirely an extractive-answerer problem, including when the app falls back to it because no chat model is available: that fallback is labelled but does not by itself hold an answer for review. At the time of that run a refusal in the model's own words was not recognised as an abstention: it was released with citations to unrelated documents and cached. A model-written answer whose every sentence says something is missing from the documents is now replaced by the standard abstention, without citations (`is_refusal`, `rag_lab/pipeline/text.py`). Applied to the saved answers of that run (not a new run), it catches 36 of the 41 released refusals and none of the 6 false claims; the 5 it misses do not name the documents (mostly garbled Greek) or use other wording, and the 3 refusals that state a figure still go to review.
 
 ## GraphRAG ablation (experimental: no measured benefit)
 
