@@ -101,7 +101,6 @@ class Settings:
     db_uri: str
     chroma_path: str
     bm25_dir: str
-    uploads_dir: str
     knowledge_base_dir: str
     audit_db_path: str
     access_policy_path: str
@@ -125,7 +124,7 @@ class Settings:
     backup_dir: str
     # Audit records and idle checkpoint threads older than this are deleted. Six months.
     retention_days: int
-    # Keep source files bounded so one huge upload cannot exhaust memory.
+    # Keep source files bounded so one huge file cannot exhaust memory.
     max_source_bytes: int
     # Keyword-index tokenizer (sparse_search.TOKENIZERS). Changing it re-indexes on the next sync.
     sparse_tokenizer: str
@@ -188,7 +187,6 @@ class Settings:
             db_uri=_env("DB_URI", DEFAULT_DB_URI),
             chroma_path=_env("CHROMA_PATH", str(ROOT / "chroma_data")),
             bm25_dir=_env("BM25_DIR", str(ROOT / "bm25_indices")),
-            uploads_dir=_env("UPLOADS_DIR", str(ROOT / "uploads")),
             knowledge_base_dir=_env("KNOWLEDGE_BASE_DIR", str(ROOT / "knowledge_base")),
             audit_db_path=_env("AUDIT_DB_PATH", str(ROOT / "data" / "audit.db")),
             access_policy_path=_env("ACCESS_POLICY_PATH", str(ROOT / "access_policy.json")),

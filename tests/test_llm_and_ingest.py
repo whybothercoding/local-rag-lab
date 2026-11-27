@@ -74,7 +74,7 @@ def test_idempotent_ingestion_manifest(tmp_path: Path, monkeypatch):
     # Redirect storage dirs to tmp_path
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
-    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
 
     # First ingestion
     res1 = ingest_workspace("test_idempotent", str(source_dir))

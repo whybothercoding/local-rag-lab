@@ -18,7 +18,7 @@ CI runs lint, mypy and the suite twice, online and offline, in about 20 minutes.
 ## Cleaning up
 
 `make clean` removes caches and temporary artifacts.
-`make factory-reset CONFIRM=yes` wipes every account, audit log, checkpoint, key, vector index and the source documents in `knowledge_base/` and `uploads/`, including any configured external stores.
+`make factory-reset CONFIRM=yes` wipes every account, audit log, checkpoint, key, vector index and the source documents in `knowledge_base/`, including any configured external stores.
 Back up first, because a factory reset also deletes this workspace's files.
 
 ## Privacy

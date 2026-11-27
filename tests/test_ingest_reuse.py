@@ -33,7 +33,7 @@ class CountingEmbedder:
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    for field in ("chroma_path", "bm25_dir", "uploads_dir"):
+    for field in ("chroma_path", "bm25_dir"):
         monkeypatch.setattr(settings, field, str(tmp_path / "store" / field))
     embedder = CountingEmbedder()
     monkeypatch.setattr(ing, "get_embedding_model", lambda *a, **k: embedder)
@@ -238,7 +238,7 @@ def test_the_real_model_agrees_with_itself_after_an_incremental_sync(tmp_path, m
 
     from rag_lab.retrieval.embedding_provider import get_embedding_model
 
-    for field in ("chroma_path", "bm25_dir", "uploads_dir"):
+    for field in ("chroma_path", "bm25_dir"):
         monkeypatch.setattr(settings, field, str(tmp_path / "store" / field))
     source = tmp_path / "kb" / "ws"
     source.mkdir(parents=True)

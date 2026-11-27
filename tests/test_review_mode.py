@@ -181,7 +181,7 @@ def test_open_mode_flags_indexed_classified_documents(policy, tmp_path, monkeypa
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
 
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
-    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
     for ws, level in (("finance", "secret"), ("ops", "public")):
         source = tmp_path / "kb" / ws
         source.mkdir(parents=True)

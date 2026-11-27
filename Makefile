@@ -374,7 +374,7 @@ reset-users:
 # 20. Complete zero-trace factory reset (wipes policy, data, audit, checkpoints, keys, vectors, source documents, and caches)
 factory-reset:
 	@if [ "$(CONFIRM)" != "yes" ] && [ "$(YES)" != "1" ] && [ "$(YES)" != "yes" ]; then \
-		printf "WARNING: This permanently deletes all user accounts, audit logs, checkpoints, encryption keys, indexed vectors and source documents (knowledge_base/ and uploads/).\nType 'yes' to proceed: "; \
+		printf "WARNING: This permanently deletes all user accounts, audit logs, checkpoints, encryption keys, indexed vectors and source documents (knowledge_base/).\nType 'yes' to proceed: "; \
 		read ans; \
 		if [ "$$ans" != "yes" ]; then \
 			echo "Factory reset cancelled."; \

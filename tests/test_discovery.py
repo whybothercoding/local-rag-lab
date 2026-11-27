@@ -18,7 +18,7 @@ def storage(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(settings, "knowledge_base_dir", str(kb))
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
-    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
     return kb
 
 
@@ -97,27 +97,6 @@ def test_sync_indexes_each_workspace_then_skips_unchanged(storage):
     assert list_workspaces() == ["accounting", "strategy"]
 
 
-def test_ingest_merges_knowledge_base_and_uploads(storage, tmp_path):
-    """Uploading a file via UI (into uploads/<ws>) must merge with knowledge_base/<ws> rather than wiping it."""
-    from rag_lab.storage.workspace_manager import get_workspace_stats
-
-    kb_acc = storage / "accounting"
-    kb_acc.mkdir()
-    (kb_acc / "tax.txt").write_text("Corporate tax policy requires quarterly filings.")
-
-    up_acc = tmp_path / "uploads" / "accounting"
-    up_acc.mkdir(parents=True)
-    (up_acc / "memo.txt").write_text("Supplemental expense memo for Q4.")
-
-    # Ingest triggered from UI upload dir
-    res = ingest_workspace("accounting", str(up_acc))
-    assert res.ok
-    assert set(res.indexed_files) == {"memo.txt", "tax.txt"}
-
-    stats = get_workspace_stats("accounting")
-    assert stats["files"] == 2
-
-
 def test_ingest_skips_oversized_empty_and_invalid_clearance_files(storage, monkeypatch):
     monkeypatch.setattr(settings, "max_source_bytes", 100)
     ws_dir = storage / "ops"
@@ -133,26 +112,6 @@ def test_ingest_skips_oversized_empty_and_invalid_clearance_files(storage, monke
     assert any("empty.txt: no extractable text" in s for s in res.skipped)
     assert any("oversized.txt: larger than 100 bytes" in s for s in res.skipped)
     assert any("bad_clearance.md: invalid clearance" in s for s in res.skipped)
-
-
-def test_ingest_produces_identical_chunk_ids_regardless_of_entry_dir(storage, tmp_path):
-    import chromadb
-    kb_acc = storage / "accounting"
-    kb_acc.mkdir()
-    (kb_acc / "z_policy.txt").write_text("Corporate tax policy requires quarterly filings.")
-
-    up_acc = tmp_path / "uploads" / "accounting"
-    up_acc.mkdir(parents=True)
-    (up_acc / "a_memo.txt").write_text("Supplemental expense memo for Q4.")
-
-    assert ingest_workspace("accounting", str(kb_acc), force=True).ok
-    client = chromadb.PersistentClient(path=settings.chroma_path)
-    ids_from_kb = sorted(client.get_collection("ws_accounting").get()["ids"])
-
-    assert ingest_workspace("accounting", str(up_acc), force=True).ok
-    ids_from_up = sorted(client.get_collection("ws_accounting").get()["ids"])
-
-    assert ids_from_kb == ids_from_up
 
 
 def test_ingest_reclassifies_when_clearance_changes_and_supports_folder_clearance(storage):

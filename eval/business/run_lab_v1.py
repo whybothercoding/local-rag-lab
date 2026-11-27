@@ -4,7 +4,8 @@
     PYTHONPATH=. venv/bin/python eval/business/run_lab_v1.py run.json
 
 Run it from a checkout of lab-v1 (`git worktree add <dir> lab-v1`, then PYTHONPATH=<dir>) once the redesign
-has changed rag_lab. Needs `ollama serve`. Stores go to eval/out/business/, never to the real ones.
+has changed rag_lab. A second argument labels a run of changed code instead, while it still has the lab-v1 pipeline
+and permission model. Needs `ollama serve`. Stores go to eval/out/business/, never to the real ones.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ OUT = HERE.parent / "out" / "business"
 WORKSPACE = "larkfield"
 
 
-def provenance() -> dict:
+def provenance(label: str) -> dict:
     """What was measured, so a later run is only compared like for like (Ollama.app updates itself)."""
     def out(*cmd: str) -> str:
         return subprocess.run(cmd, capture_output=True, text=True, check=True, cwd=HERE).stdout.strip()
@@ -27,10 +28,10 @@ def provenance() -> dict:
     import rag_lab
 
     root = Path(rag_lab.__file__).resolve().parents[1]
-    if subprocess.run(["git", "-C", str(root), "diff", "--quiet", "lab-v1", "--", "rag_lab"]).returncode:
+    if label == "lab-v1" and subprocess.run(["git", "-C", str(root), "diff", "--quiet", "lab-v1", "--", "rag_lab"]).returncode:
         raise SystemExit(f"rag_lab under {root} differs from lab-v1: this would not be the baseline")
     model = next(line.split()[1] for line in out("ollama", "list").splitlines() if line.startswith("qwen3:8b"))
-    return {"lab_v1": out("git", "rev-parse", "lab-v1^{commit}"), "ollama": out("ollama", "--version"),
+    return {"lab_v1": out("git", "rev-parse", "lab-v1^{commit}"), "head": out("git", "rev-parse", "HEAD"), "ollama": out("ollama", "--version"),
             "model": f"qwen3:8b {model}"}
 
 
@@ -38,7 +39,8 @@ def main() -> None:
     from rag_lab.ops import eval as lab_eval
 
     lab_eval.redirect_stores(OUT, True)
-    measured = provenance()
+    label = sys.argv[2] if len(sys.argv) > 2 else "lab-v1"
+    measured = provenance(label)
     from langgraph.checkpoint.memory import MemorySaver
 
     from rag_lab.ingestion.ingest import ingest_workspace
@@ -88,7 +90,7 @@ def main() -> None:
             "seconds": round(time.perf_counter() - start, 1),
         })
         print(case["id"], results[-1]["outcome"], results[-1]["seconds"], flush=True)
-        Path(sys.argv[1]).write_text(json.dumps({"label": "lab-v1", "provenance": measured, "results": results}, indent=1), encoding="utf-8")
+        Path(sys.argv[1]).write_text(json.dumps({"label": label, "provenance": measured, "results": results}, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

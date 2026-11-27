@@ -26,7 +26,7 @@ def test_sanitize_workspace_id():
 
 
 def test_create_and_list_workspace(tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
 
@@ -40,7 +40,7 @@ def test_create_and_list_workspace(tmp_path: Path, monkeypatch):
 
 
 def test_workspace_stats_empty(tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
 
@@ -56,7 +56,7 @@ def test_delete_workspace(tmp_path: Path, monkeypatch):
 
     policy_path = str(tmp_path / "access_policy.json")
     monkeypatch.setattr(settings, "access_policy_path", policy_path)
-    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
 
@@ -76,7 +76,7 @@ def test_workspace_manager_cli(tmp_path: Path, monkeypatch, capsys):
     import rag_lab.storage.workspace_manager as workspace_manager
     from conftest import TEST_PASSWORD
 
-    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
     monkeypatch.setattr("rag_lab.security.access.getpass.getpass", lambda _="": TEST_PASSWORD)
@@ -110,7 +110,7 @@ def test_delete_workspace_escapes_sql_like_underscore_wildcard(tmp_path: Path, m
     import sqlite3
     db_file = tmp_path / "checkpoints.db"
     monkeypatch.setattr(settings, "db_uri", f"sqlite:///{db_file}")
-    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
 
@@ -139,9 +139,7 @@ def test_delete_workspace_escapes_sql_like_underscore_wildcard(tmp_path: Path, m
 
 def test_workspace_stats_counts_nested_supported_files_and_ignores_unsupported(tmp_path: Path, monkeypatch):
     kb_dir = tmp_path / "knowledge_base"
-    up_dir = tmp_path / "uploads"
     monkeypatch.setattr(settings, "knowledge_base_dir", str(kb_dir))
-    monkeypatch.setattr(settings, "uploads_dir", str(up_dir))
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
 
@@ -150,10 +148,7 @@ def test_workspace_stats_counts_nested_supported_files_and_ignores_unsupported(t
     (nested_kb / "design.md").write_text("# System Design")
     (nested_kb / "diagram.png").write_bytes(b"\x89PNG")
     (nested_kb / ".DS_Store").write_text("ignored")
-
-    nested_up = up_dir / "engineering" / "notes"
-    nested_up.mkdir(parents=True)
-    (nested_up / "runbook.txt").write_text("Runbook steps")
+    (nested_kb / "runbook.txt").write_text("Runbook steps")
 
     stats = get_workspace_stats("engineering")
     assert stats["files"] == 2

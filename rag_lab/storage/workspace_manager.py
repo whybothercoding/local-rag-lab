@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
+import contextlib
 import logging
 import os
 import re
-import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -34,39 +34,14 @@ def sanitize_workspace_id(raw_name: str) -> str:
     return cleaned.strip('_')[:_MAX_WORKSPACE_ID].strip('_')
 
 
-def safe_upload_name(raw_name: str) -> str:
-    """Reduce an uploaded filename to a plain name with a supported extension.
-
-    Directory parts, hidden names, control characters, and unsupported types are refused.
-    """
-    name = os.path.basename(raw_name.replace("\\", "/")).strip()
-    if not name or name in {".", ".."} or name.startswith("."):
-        raise ValueError("Invalid file name.")
-    if any(ord(ch) < 32 or ch in '<>:"|?*' for ch in name):
-        raise ValueError(f"File name '{name!r}' contains unsupported characters.")
-    if os.path.splitext(name)[1].lower() not in SUPPORTED_EXTENSIONS:
-        raise ValueError(f"Unsupported file type for '{name}'.")
-    return name
-
-
-def staged_path(ws_id: str, raw_name: str) -> Path:
-    """Where an upload for a workspace is staged. Always inside that workspace's upload folder."""
-    base = (Path(settings.uploads_dir) / ws_id).resolve()
-    target = (base / safe_upload_name(raw_name)).resolve()
-    if target.parent != base:
-        raise ValueError("Invalid file name.")
-    return target
-
-
 def ensure_base_dirs():
     """Ensure all required root directories exist on disk."""
     os.makedirs(settings.chroma_path, exist_ok=True)
     os.makedirs(settings.bm25_dir, exist_ok=True)
-    os.makedirs(settings.uploads_dir, exist_ok=True)
 
 
 def list_workspaces() -> List[str]:
-    """Discovers all workspaces across ChromaDB collections, BM25 indices, and upload dirs."""
+    """Discovers all workspaces across the vector store, the keyword indexes and knowledge_base/."""
     ensure_base_dirs()
     workspaces = set()
 
@@ -82,14 +57,7 @@ def list_workspaces() -> List[str]:
             if f.endswith(".db"):
                 workspaces.add(f[:-3])
 
-    # 3. Discover staged upload folders
-    if os.path.exists(settings.uploads_dir):
-        for entry in os.listdir(settings.uploads_dir):
-            full_path = os.path.join(settings.uploads_dir, entry)
-            if os.path.isdir(full_path) and not entry.startswith("."):
-                workspaces.add(entry)
-
-    # 4. Discover knowledge_base folders (same rules as sync)
+    # 3. Discover knowledge_base folders (same rules as sync)
     for ws_id, _ in discover_knowledge_base_workspaces():
         workspaces.add(ws_id)
 
@@ -146,7 +114,7 @@ def _audit_workspace(event: str, ws_id: str, actor: str) -> None:
 
 
 def create_workspace(raw_name: str, actor: str | None = None) -> str:
-    """Initializes a new empty workspace staging area and vector collection.
+    """Initializes a new empty workspace folder under knowledge_base/ and its vector collection.
 
     Returns the sanitized workspace ID, or empty string on invalid name. With `actor`, that account
     must be an administrator; the change is recorded in the audit log.
@@ -162,8 +130,7 @@ def create_workspace(raw_name: str, actor: str | None = None) -> str:
         logger.warning("Workspace name %r is reserved (it collides with the everywhere-sentinel 'all')", raw_name)
         return ""
 
-    # Ensure staging folder exists
-    os.makedirs(os.path.join(settings.uploads_dir, ws_id), exist_ok=True)
+    os.makedirs(os.path.join(settings.knowledge_base_dir, ws_id), exist_ok=True)
 
     # Initialize an empty index in the vector store
     try:
@@ -180,7 +147,7 @@ def delete_workspace(raw_name: str, actor: str | None = None) -> bool:
     1. ChromaDB vector collection (and any leftover re-index copies)
     2. SQLite FTS5 keyword index
     3. Cached answers and the index manifest
-    4. Uploaded source files
+    4. Its source folder, if empty
     5. LangGraph checkpoint history for matching threads
     6. Per-account grants for the workspace
 
@@ -209,10 +176,9 @@ def delete_workspace(raw_name: str, actor: str | None = None) -> bool:
             os.remove(manifest_file)
         except OSError:
             pass
-    # 5. Delete uploaded source files
-    upload_path = os.path.join(settings.uploads_dir, ws_id)
-    if os.path.exists(upload_path):
-        shutil.rmtree(upload_path, ignore_errors=True)
+    # 5. Remove the source folder only if it is empty: documents are never deleted from here
+    with contextlib.suppress(OSError):
+        os.rmdir(os.path.join(settings.knowledge_base_dir, ws_id))
 
     # 6. Clean up checkpoint records for this workspace prefix
     escaped_ws = ws_id.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%")
@@ -262,7 +228,7 @@ def get_workspace_stats(raw_name: str) -> Dict[str, Any]:
     # Sparse index presence
     bm25_indexed = has_sparse_index(ws_id, base_dir=settings.bm25_dir)
 
-    # 1. Manifest count (tracks all indexed files across knowledge_base and uploads)
+    # 1. Manifest count (tracks all indexed files)
     manifest_file = os.path.join(settings.bm25_dir, f"{ws_id}_manifest.json")
     if os.path.exists(manifest_file):
         try:
@@ -276,10 +242,7 @@ def get_workspace_stats(raw_name: str) -> Dict[str, Any]:
 
     # 2. Fallback / union with unindexed files on disk
     seen_files = set()
-    roots = [Path(settings.uploads_dir) / ws_id]
-    for disc_id, kb_dir in discover_knowledge_base_workspaces():
-        if disc_id == ws_id:
-            roots.append(Path(kb_dir))
+    roots = [Path(kb_dir) for disc_id, kb_dir in discover_knowledge_base_workspaces() if disc_id == ws_id]
 
     for root in roots:
         if root.is_dir():

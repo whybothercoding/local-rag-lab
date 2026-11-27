@@ -328,40 +328,6 @@ def ingest_workspace(
 
     raw_docs, skipped = _collect_documents(source_path)
 
-    # Also merge documents from the complementary workspace directory (knowledge_base <-> uploads)
-    # when source_dir is one of the managed workspace roots, so UI uploads and CLI sync never overwrite
-    # each other. When both hold the same relative path, the knowledge_base copy always wins, whichever
-    # entry point started the sync, and the shadowed copy is reported.
-    resolved_src = source_path.resolve()
-    kb_root = Path(settings.knowledge_base_dir).resolve()
-    up_root = Path(settings.uploads_dir).resolve()
-    complementary_dirs: list[Path] = []
-    source_is_uploads = resolved_src.parent == up_root
-    if source_is_uploads:
-        for disc_id, kb_dir in workspace_manager.discover_knowledge_base_workspaces():
-            if disc_id == ws_id:
-                complementary_dirs.append(Path(kb_dir))
-    elif resolved_src.parent == kb_root:
-        up_ws = Path(settings.uploads_dir) / ws_id
-        if up_ws.is_dir():
-            complementary_dirs.append(up_ws)
-
-    groups: list[tuple[str, list[dict]]] = [("uploads" if source_is_uploads else "knowledge_base", raw_docs)]
-    for comp_dir in complementary_dirs:
-        if comp_dir.is_dir() and comp_dir.resolve() != resolved_src:
-            comp_docs, comp_skipped = _collect_documents(comp_dir)
-            skipped.extend(comp_skipped)
-            groups.append(("knowledge_base" if source_is_uploads else "uploads", comp_docs))
-    groups.sort(key=lambda group: 0 if group[0] == "knowledge_base" else 1)
-
-    merged: dict[str, dict] = {}
-    for origin, docs in groups:
-        for doc in docs:
-            if doc["source"] in merged:
-                skipped.append(f"{doc['source']}: shadowed by the knowledge_base copy; the {origin} copy was not indexed")
-            else:
-                merged[doc["source"]] = doc
-    raw_docs = sorted(merged.values(), key=lambda d: d["source"])
     result.skipped = skipped
     if not raw_docs:
         if _is_indexed(ws_id):
@@ -582,15 +548,12 @@ def main(argv: list[str] | None = None) -> None:
     if not args.dir:
         ws_id = sanitize_workspace_id(args.workspace)
         kb_candidate = Path(settings.knowledge_base_dir) / ws_id
-        up_candidate = Path(settings.uploads_dir) / ws_id
         for disc_id, disc_path in workspace_manager.discover_knowledge_base_workspaces():
             if disc_id == ws_id:
                 kb_candidate = Path(disc_path)
                 break
         if kb_candidate.is_dir():
             args.dir = str(kb_candidate)
-        elif up_candidate.is_dir():
-            args.dir = str(up_candidate)
         else:
             print(f"Error: No directory found for workspace '{args.workspace}'. Specify DIR=<path> or place files in knowledge_base/{ws_id}/.")
             sys.exit(1)
