@@ -55,7 +55,10 @@ def generate_node(state: StateInput) -> dict[str, Any]:
     degraded = list(state.get("degraded", []))
     answer, cited, abstained = ABSTAIN_MESSAGE, [], True
     shown: list[dict[str, str]] = []
-    if docs:
+    if any(note.startswith("index_outdated") for note in degraded):
+        answer = SERVICE_UNAVAILABLE_MESSAGE
+        telemetry["answer_unavailable"] = True
+    elif docs:
         try:
             selection = select_quotes(question, docs)
         except SelectorUnavailableError as exc:
