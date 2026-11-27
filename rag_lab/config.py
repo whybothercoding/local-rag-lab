@@ -43,8 +43,6 @@ MODEL_PROFILES: dict[str, dict[str, str]] = {
         "embedding_passage_prefix": "",
         "relevance_min_similarity": "0.65",
         "relevance_min_rerank_score": "0.0",
-        "groundedness_cross_encoder_threshold": "-3.5",
-        "relevance_cross_encoder_threshold": "-6.0",
         "relevance_gate": "similarity",
         "rerank_keep_margin": "1000",
         "chitchat_min_similarity": "2.0",
@@ -56,8 +54,6 @@ MODEL_PROFILES: dict[str, dict[str, str]] = {
         "embedding_passage_prefix": "",
         "relevance_min_similarity": "0.30",
         "relevance_min_rerank_score": "-4.5",
-        "groundedness_cross_encoder_threshold": "-3.0",
-        "relevance_cross_encoder_threshold": "-6.0",
         "relevance_gate": "reranker",
         "rerank_keep_margin": "5.0",
         "chitchat_min_similarity": "0.56",
@@ -70,8 +66,6 @@ MODEL_PROFILES: dict[str, dict[str, str]] = {
         "embedding_passage_prefix": "passage: ",
         "relevance_min_similarity": "0.81",
         "relevance_min_rerank_score": "-4.5",
-        "groundedness_cross_encoder_threshold": "-3.0",
-        "relevance_cross_encoder_threshold": "-6.0",
         "relevance_gate": "reranker",
         "rerank_keep_margin": "5.0",
         "chitchat_min_similarity": "0.88",
@@ -121,9 +115,7 @@ class Settings:
     local_recovery: bool
     # Administrators can do nothing administrative, and review nothing, until two-factor sign-in is on.
     admin_totp_required: bool
-    # "prose": the model writes the answer and graders check it. "quotes": the model picks source lines, which are shown
-    # word for word (rag_lab.pipeline.quotes). The context size and seed are sent with every selection request.
-    answer_mode: str
+    # Sent with every model request: the context size and the seed (temperature is always 0).
     ollama_num_ctx: int
     ollama_seed: int
     # Name of a registered envelope-encryption provider (Vault/KMS) that wraps newly created keys. Empty: none.
@@ -134,8 +126,6 @@ class Settings:
     # Keep source files bounded so one huge file cannot exhaust memory.
     max_source_bytes: int
 
-    # --- models ----------------------------------------------------------------------------------
-    llm_provider: str
     ollama_base_url: str
     chat_model: str
     # A hung model server must not hang the app: every chat request gives up after this many seconds.
@@ -147,13 +137,6 @@ class Settings:
     embedding_query_prefix: str
     embedding_passage_prefix: str
     enable_reranker: bool
-    # Groundedness: every answer sentence must be entailed by a retrieved passage (rag_lab.retrieval.nli).
-    # "nli" (default) or "lexical" (word overlap + cross-encoder, the fallback when the NLI model is missing).
-    groundedness_method: str
-    nli_model: str
-    # Calibration split: supported sentences >= 0.988, unsupported (other passage, invented condition) <= 0.375.
-    groundedness_min_entailment: float
-    nli_pair_min_overlap: float
     models_dir: str
 
     # Relevance gate: retrieval abstains unless the best chunk clears one of these. Calibrated on the
@@ -171,14 +154,6 @@ class Settings:
     # Router: a short question this similar to a greeting or thanks example is chitchat (above 1 = off).
     chitchat_min_similarity: float
     relevance_min_coverage: float
-    # Self-RAG graders: fast lexical screening first, ONNX cross-encoder fallback for paraphrases.
-    groundedness_min_ratio: float
-    groundedness_cross_encoder_threshold: float
-    relevance_cross_encoder_threshold: float
-    # Retry budgets, counted separately so one loop cannot spend the other's attempts. Retrieval retries
-    # rewrite the query and search again; generation retries regenerate with the grader's reason added.
-    max_retrieval_retries: int
-    max_generation_retries: int
     # Candidate retrieval widths: dense candidates, sparse candidates, fused candidate pool, and reranked top passages
     retrieval_dense_k: int
     retrieval_sparse_k: int
@@ -203,13 +178,11 @@ class Settings:
             key_envelope=_env("KEY_ENVELOPE", "").strip(),
             local_recovery=_flag("LOCAL_RECOVERY", "on"),
             admin_totp_required=_flag("ADMIN_TOTP_REQUIRED", "on"),
-            answer_mode=_env("ANSWER_MODE", "prose").strip().lower(),
             ollama_num_ctx=int(_env("OLLAMA_NUM_CTX", "8192")),
             ollama_seed=int(_env("OLLAMA_SEED", "7")),
             backup_dir=_env("BACKUP_DIR", str(ROOT / "backups")),
             retention_days=int(_env("RETENTION_DAYS", "183")),
             max_source_bytes=int(_env("MAX_SOURCE_BYTES", str(25 * 1024 * 1024))),
-            llm_provider=_env("LLM_PROVIDER", "auto"),
             ollama_base_url=_env("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL),
             chat_model=_env("OLLAMA_MODEL", DEFAULT_CHAT_MODEL),
             ollama_timeout_sec=float(_env("OLLAMA_TIMEOUT_SEC", "120")),
@@ -220,10 +193,6 @@ class Settings:
             embedding_query_prefix=_env("EMBEDDING_QUERY_PREFIX", profile["embedding_query_prefix"]),
             embedding_passage_prefix=_env("EMBEDDING_PASSAGE_PREFIX", profile["embedding_passage_prefix"]),
             enable_reranker=_flag("ENABLE_RERANKER", "true"),
-            groundedness_method=_env("GROUNDEDNESS_METHOD", "nli"),
-            nli_model=_env("NLI_MODEL", "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7"),
-            groundedness_min_entailment=float(_env("GROUNDEDNESS_MIN_ENTAILMENT", "0.7")),
-            nli_pair_min_overlap=float(_env("NLI_PAIR_MIN_OVERLAP", "0.25")),
             models_dir=_env("MODELS_DIR", str(ROOT / "models")),
             relevance_min_similarity=float(_env("RELEVANCE_MIN_SIMILARITY", profile["relevance_min_similarity"])),
             relevance_gate=_env("RELEVANCE_GATE", profile["relevance_gate"]),
@@ -231,11 +200,6 @@ class Settings:
             rerank_keep_margin=float(_env("RERANK_KEEP_MARGIN", profile["rerank_keep_margin"])),
             chitchat_min_similarity=float(_env("CHITCHAT_MIN_SIMILARITY", profile["chitchat_min_similarity"])),
             relevance_min_coverage=float(_env("RELEVANCE_MIN_COVERAGE", "0.40")),
-            groundedness_min_ratio=float(_env("GROUNDEDNESS_MIN_RATIO", "0.25")),
-            groundedness_cross_encoder_threshold=float(_env("GROUNDEDNESS_CROSS_ENCODER_THRESHOLD", profile["groundedness_cross_encoder_threshold"])),
-            relevance_cross_encoder_threshold=float(_env("RELEVANCE_CROSS_ENCODER_THRESHOLD", profile["relevance_cross_encoder_threshold"])),
-            max_retrieval_retries=int(_env("MAX_RETRIEVAL_RETRIES", "2")),
-            max_generation_retries=int(_env("MAX_GENERATION_RETRIES", "1")),
             retrieval_dense_k=int(_env("RETRIEVAL_DENSE_K", "5")),
             retrieval_sparse_k=int(_env("RETRIEVAL_SPARSE_K", "5")),
             retrieval_fusion_top_n=int(_env("RETRIEVAL_FUSION_TOP_N", "8")),

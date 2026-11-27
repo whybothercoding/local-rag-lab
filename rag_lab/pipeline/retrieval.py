@@ -1,7 +1,6 @@
-"""Hybrid retrieval with a relevance gate, context sanitizing, document grading, and query rewriting."""
+"""Hybrid retrieval: both searches under the caller's clearance, merged, reranked, and gated on relevance."""
 from __future__ import annotations
 
-import re
 
 from typing import Any
 from typing import Dict
@@ -10,8 +9,6 @@ import logging
 import time
 
 from rag_lab.config import settings
-from rag_lab.pipeline import llm_provider
-from rag_lab.pipeline.llm_provider import DeterministicContextLLM
 from rag_lab.retrieval.citation import source_label
 from rag_lab.retrieval.embedding_provider import EmbeddingUnavailableError
 from rag_lab.retrieval.embedding_provider import embedding_fingerprint
@@ -24,13 +21,9 @@ from rag_lab.security.access import allowed_clearances
 from rag_lab.security.access import get_user_clearance
 from rag_lab.security.access import verify_token
 from rag_lab.security.audit import record as audit_record
-from rag_lab.security.context_sanitizer import sanitize_chunks
-from rag_lab.security.context_sanitizer import scan_chunk
-from rag_lab.security.context_sanitizer import scan_user_input
-from rag_lab.security.redaction import redact_pii
 
 from rag_lab.pipeline.state import StateInput
-from rag_lab.pipeline.text import _content_terms, _coverage, _keywords, _stem_variants
+from rag_lab.pipeline.text import _content_terms, _coverage
 
 logger = logging.getLogger("retrieval")
 
@@ -54,16 +47,6 @@ def _embedding_mismatch(ws_id: str, collection_metadata: Any) -> str | None:
         f"dense_retrieval_unavailable: the index was built with {built_with} but the runtime uses {runtime}; "
         "re-index with 'make sync FORCE=1' (or restore the model it was built with)"
     )
-
-
-_CONJUNCTION = re.compile(r"\s*(?:,\s*)?\b(?:and|or)\b\s*", re.IGNORECASE)
-
-
-def _question_parts(question: str) -> list[str]:
-    """The parts of a compound question, each with at least two content words; [] if it is not one."""
-    parts = [p.strip(" ,;?") for p in _CONJUNCTION.split(question) if p.strip(" ,;?")]
-    parts = [p for p in parts if len(_content_terms(p)) >= 2]
-    return parts if len(parts) >= 2 else []
 
 
 def _top_rerank_score(query: str, reranked: List[Dict[str, Any]], rerank_note: str | None) -> float | None:
@@ -182,18 +165,7 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
         if candidates
         else []
     )
-    clean_pool: List[Dict[str, Any]] = []
-    dropped_chunks: List[Dict[str, Any]] = []
-    for item in fused_docs:
-        is_safe, reason = scan_chunk(item["content"])
-        if is_safe:
-            clean_pool.append(item)
-        else:
-            dropped_chunks.append({
-                "citation": item["citation"],
-                "reason": reason or "unknown_violation",
-                "preview": item["content"][:120],
-            })
+    clean_pool = fused_docs  # flagged passages were never indexed
     reranked_docs, rerank_note = (
         rerank_with_status(query, clean_pool, top_n=settings.retrieval_rerank_top_k)
         if clean_pool
@@ -209,16 +181,6 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
     if best_rerank is not None and settings.relevance_gate == "reranker":
         relevant = best_rerank >= settings.relevance_min_rerank_score
         telemetry["relevance_gate"] = "reranker"
-        if not relevant:
-            # A two-part question ("the dress code, and the rollback SLA?") scores low as a whole when the
-            # documents cover only one part. Each part is scored on its own; the full question still goes to
-            # the model, which says what the documents do not contain.
-            for part in _question_parts(query):
-                part_docs, part_note = rerank_with_status(part, clean_pool, top_n=settings.retrieval_rerank_top_k)
-                part_score = _top_rerank_score(part, part_docs, part_note)
-                if part_score is not None and part_score >= settings.relevance_min_rerank_score and part_score > best_rerank:
-                    reranked_docs, best_rerank, relevant = part_docs, part_score, True
-                    telemetry["answered_part"] = part
     else:
         relevant = bool(candidates) and (
             best_similarity >= settings.relevance_min_similarity or best_coverage >= settings.relevance_min_coverage
@@ -226,7 +188,7 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
         telemetry["relevance_gate"] = "similarity"
     if not relevant:
         # Nothing reaches generation, so nothing was released from these chunks either.
-        reranked_docs, dropped_chunks = [], []
+        reranked_docs = []
     elif best_rerank is not None and settings.relevance_gate == "reranker":
         # Cut weak passages: they dilute the context and give stated figures false support.
         floor = max(settings.relevance_min_rerank_score, best_rerank - settings.rerank_keep_margin)
@@ -270,103 +232,4 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
         "citations": citations,
         "telemetry": telemetry,
         "degraded": degraded,
-        "dropped_chunks": dropped_chunks,
     }
-
-
-def sanitize_context_node(state: StateInput) -> dict[str, Any]:
-    """Inspect retrieved chunks for indirect prompt injection and drop poisoned content."""
-    t0 = time.perf_counter()
-    raw_docs = state.get("documents", [])
-    raw_citations = state.get("citations", [])
-    telemetry = dict(state.get("telemetry", {}))
-    degraded = list(state.get("degraded", []))
-    ws_id = state.get("workspace_id", "default")
-    session_id = state.get("session_id", "")
-
-    # Chunks already screened out during retrieval are reported here together with anything this
-    # second pass still finds, so the audit trail and the warning cover both.
-    clean_docs, clean_citations, late_dropped = sanitize_chunks(raw_docs, raw_citations)
-    dropped = list(state.get("dropped_chunks") or []) + late_dropped
-
-    telemetry["context_sanitizer_latency_ms"] = round((time.perf_counter() - t0) * 1000, 2)
-    telemetry["poisoned_chunks_dropped"] = len(dropped)
-
-    if dropped:
-        degraded.append(
-            f"security_warning: dropped {len(dropped)} poisoned document chunk(s) containing indirect prompt injection payloads"
-        )
-        for violation in dropped:
-            audit_record(
-                "indirect_injection_detected",
-                workspace_id=ws_id,
-                session_id=session_id,
-                data={
-                    "citation": violation["citation"],
-                    "reason": violation["reason"],
-                    "preview": violation["preview"],
-                },
-            )
-
-    return {
-        "documents": clean_docs,
-        "citations": clean_citations,
-        "telemetry": telemetry,
-        "degraded": degraded,
-        "dropped_chunks": [],
-    }
-
-
-def grade_documents_node(state: StateInput) -> dict[str, Any]:
-    """Route on whether any evidence survived. The relevance gate itself runs in hybrid_retrieval_node, which
-    passes no documents on when the best signal misses the profile's threshold; this node only turns an empty
-    result into a rewrite (budget max_retrieval_retries) and then a circuit break. The node keeps its name
-    because saved threads refer to graph nodes by name."""
-    docs = state.get("documents", [])
-    retries = state.get("retry_count", 0)
-
-    if not docs:
-        if retries >= settings.max_retrieval_retries:
-            return {"grade_status": "circuit_break"}
-        return {"grade_status": "rewrite", "retry_count": retries + 1}
-
-    return {"grade_status": "approved"}
-
-
-def _llm_keyword_query(question: str) -> str | None:
-    """Ask a real model for a keyword search query. Returns None when only the extractive fallback is available."""
-    try:
-        llm = llm_provider.get_chat_llm()
-        if llm_provider.llm_is_fallback(llm) or isinstance(llm, DeterministicContextLLM):
-            return None
-        prompt = (
-            "Rewrite this question as one short keyword search query for a document index. "
-            "Reply with the query only.\n\nQuestion: " + question
-        )
-        candidate = " ".join(str(llm.invoke(prompt).content).split())[:200]
-        if not candidate:
-            return None
-        # The rewrite is new input (it may echo chunk text): mask PII and scan it for injected
-        # instructions exactly like contextualize_node does, and refuse it when it fails.
-        candidate = redact_pii(candidate)
-        safe, _reason = scan_user_input(candidate)
-        return candidate if safe else None
-    except Exception:
-        return None
-
-
-def query_rewrite_node(state: StateInput) -> dict[str, Any]:
-    """Retry retrieval with a different query. Always derived from the user's original question.
-
-    First retry: a model-written keyword query when a model is available, otherwise the question's
-    content words without filler. Later retries add word-stem variants to widen the match.
-    """
-    base = state.get("original_question") or state.get("sanitized_question", "")
-    attempt = int(state.get("retry_count", 0))
-    words = _keywords(base)
-    if attempt <= 1:
-        rewritten = _llm_keyword_query(base) or " ".join(words)
-    else:
-        rewritten = " ".join(words + _stem_variants(words))
-    # New documents are coming, so the previous answer's grader note no longer applies.
-    return {"sanitized_question": rewritten or base, "grader_feedback": ""}

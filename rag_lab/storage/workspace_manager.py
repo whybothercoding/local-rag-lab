@@ -242,7 +242,7 @@ def print_status() -> int:
     from rag_lab.security.audit import verify_anchors, verify_chain
     from rag_lab.storage.checkpointer import get_checkpointer
     from rag_lab.retrieval.embedding_provider import EmbeddingUnavailableError, embedding_fingerprint
-    from rag_lab.pipeline.llm_provider import ollama_models
+    from rag_lab.pipeline.ollama import ollama_models
     from rag_lab.security.model_integrity import ModelIntegrityError, verify_model
 
     ok = True
@@ -261,8 +261,6 @@ def print_status() -> int:
         print(f"[!!] Embedding provider  : {exc}")
         ok = False
     required = ([settings.fastembed_model] if provider == "fastembed" else []) + ([settings.reranker_model] if settings.enable_reranker else [])
-    if settings.groundedness_method == "nli":
-        required.append(settings.nli_model)
     for model_name in required:
         try:
             verify_model(model_name, settings.models_dir)
@@ -273,24 +271,14 @@ def print_status() -> int:
 
     # 2. Ollama. Optional unless a setting depends on it.
     pulled = ollama_models(settings.ollama_base_url)
-    chat_provider = settings.llm_provider.lower().strip()
-    if chat_provider not in ("auto", "ollama", "deterministic"):
-        print(f"[!!] LLM backend         : LLM_PROVIDER={chat_provider} is not supported (auto, ollama, deterministic)")
+    if pulled is None:
+        print(f"[!!] Ollama              : offline at {settings.ollama_base_url}; no question can be answered")
         ok = False
-    elif pulled is None:
-        if chat_provider == "ollama":
-            print(f"[!!] Ollama              : offline at {settings.ollama_base_url}, but the configuration requires it")
-            ok = False
-        else:
-            print(f"[OK] LLM backend         : Ollama offline at {settings.ollama_base_url} (using deterministic in-process fallback)")
+    elif settings.chat_model in pulled:
+        print(f"[OK] Ollama              : reachable ({settings.chat_model} at {settings.ollama_base_url})")
     else:
-        if settings.chat_model in pulled:
-            print(f"[OK] LLM backend         : reachable ({settings.chat_model} at {settings.ollama_base_url})")
-        elif chat_provider in ("ollama", "auto"):
-            print(f"[!!] LLM backend         : Ollama is up but {settings.chat_model} is not pulled (run 'make ollama-pull')")
-            ok = False
-        else:
-            print(f"[--] LLM backend         : {chat_provider}; {settings.chat_model} is not pulled into Ollama")
+        print(f"[!!] Ollama              : up, but {settings.chat_model} is not pulled (run 'make ollama-pull')")
+        ok = False
 
     # 3. Accounts & RBAC policy
     try:

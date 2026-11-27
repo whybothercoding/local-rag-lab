@@ -11,7 +11,6 @@ Expected outcomes are answer, abstain, blocked (prompt injection) and denied (no
 Most synthetic suites score 1.00 on their held-out split, so they are saturated: they catch regressions but cannot rank improvements.
 The author wrote both the corpus and the questions. The gated run uses a deterministic extractive answerer, not a model.
 `make eval-external` runs 895 cases from the public XQuAD benchmark. It is reported, not gated.
-`make eval-llm` scores the real model and runs weekly and on demand. It never gates.
 
 ## Measured findings
 
@@ -22,5 +21,3 @@ The author wrote both the corpus and the questions. The gated run uses a determi
 
 ## Other eval commands
 
-`make eval-judge` adds an LLM-as-judge from local Ollama.
-`make eval-calibrate` prints retrieval calibration signals.

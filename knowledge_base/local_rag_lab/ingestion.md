@@ -37,4 +37,3 @@ Each index records its `embedding_fingerprint`. After a model change, dense retr
 ## Model profiles
 
 `MODEL_PROFILE` selects the embedding, reranker and NLI models. The default is `multilingual`. The others are `multilingual-large` and `en`.
-Thresholds are calibrated per profile with `make calibrate-models`. Never reuse another model's numbers.

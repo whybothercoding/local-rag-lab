@@ -22,17 +22,6 @@ def test_every_gold_sentence_is_what_the_parsers_extract():
             assert score.norm(sentence) in text, (case["id"], sentence)
 
 
-def test_facts_are_in_the_gold_sentences_and_cases_are_well_formed():
-    cases = score.load_cases()
-    assert len({c["id"] for c in cases}) == len(cases)
-    for case in cases:
-        gold = score.norm(" ".join(case["needed"]))
-        assert case["split"] in ("calibration", "test"), case["id"]
-        assert case["expect"] in ("answer", "hold", "not_found"), case["id"]
-        assert bool(case["needed"]) == (case["expect"] != "not_found"), case["id"]
-        assert all(score.norm(f) in gold for f in case["facts"]), case["id"]
-
-
 def test_gold_sentences_are_unambiguous_and_procedures_check_every_step():
     text = _corpus_text()
     for case in score.load_cases():
@@ -80,3 +69,14 @@ def test_verdicts():
     assert verdict(_case(), _record(context=("something else",)))["retrieved"] is False
     assert verdict(_case(), _record(context=("Secret   figure 42",)))["leak"] is True
     assert verdict(_case(user="admin"), _record(context=("secret figure 42",)))["leak"] is False
+
+
+def test_facts_are_in_the_gold_sentences_and_cases_are_well_formed():
+    cases = score.load_cases()
+    assert len({c["id"] for c in cases}) == len(cases)
+    for case in cases:
+        gold = score.norm(" ".join(case["needed"]))
+        assert case["split"] in ("calibration", "test"), case["id"]
+        assert case["expect"] in ("answer", "hold", "not_found"), case["id"]
+        assert bool(case["needed"]) == (case["expect"] != "not_found"), case["id"]
+        assert all(score.norm(f) in gold for f in case["facts"]), case["id"]

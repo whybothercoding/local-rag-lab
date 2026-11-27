@@ -142,38 +142,30 @@ def test_workspace_stats_counts_nested_supported_files_and_ignores_unsupported(t
 
 # --- make status: provider-aware readiness ---------------------------------------
 
-def _status(capsys, monkeypatch, *, embedding="fastembed", llm="deterministic", pulled=None):
+def _status(capsys, monkeypatch, *, embedding="fastembed", pulled="ready"):
     from rag_lab.storage.workspace_manager import print_status
 
     monkeypatch.setattr(settings, "embedding_provider", embedding)
-    monkeypatch.setattr(settings, "llm_provider", llm)
-    monkeypatch.setattr("rag_lab.pipeline.llm_provider.ollama_models", lambda *a, **k: pulled)
+    models = {settings.chat_model} if pulled == "ready" else pulled
+    monkeypatch.setattr("rag_lab.pipeline.ollama.ollama_models", lambda *a, **k: models)
     code = print_status()
     return code, capsys.readouterr().out
 
 
-def test_status_default_configuration_is_healthy_without_ollama(rollback_index, capsys, monkeypatch):
+def test_status_default_configuration_is_healthy_with_the_model_pulled(rollback_index, capsys, monkeypatch):
     code, out = _status(capsys, monkeypatch)
     assert code == 0, out
-    assert "Embedding provider  : fastembed:" in out
-    assert "deterministic in-process fallback" in out
+    assert "Embedding provider  : fastembed:" in out and "[OK] Ollama" in out
     assert "indexed with" not in out
 
 
-def test_status_flags_an_offline_ollama_only_when_the_chat_model_needs_it(rollback_index, capsys, monkeypatch):
-    code, out = _status(capsys, monkeypatch, llm="ollama")
-    assert code == 1
-    assert "the configuration requires it" in out
-    code, out = _status(capsys, monkeypatch, llm="deterministic")
-    assert code == 0 and "Ollama embeddings" not in out, "embeddings never need Ollama"
-
-
-def test_status_flags_a_missing_chat_model(rollback_index, capsys, monkeypatch):
+def test_status_flags_an_offline_server_and_a_missing_model(rollback_index, capsys, monkeypatch):
     from rag_lab.config import settings
 
-    code, out = _status(capsys, monkeypatch, llm="auto", pulled=set())
-    assert code == 1
-    assert f"{settings.chat_model} is not pulled" in out
+    code, out = _status(capsys, monkeypatch, pulled=None)
+    assert code == 1 and "no question can be answered" in out
+    code, out = _status(capsys, monkeypatch, pulled=set())
+    assert code == 1 and f"{settings.chat_model} is not pulled" in out
 
 
 def test_status_reports_a_workspace_indexed_with_another_model(rollback_index, capsys, monkeypatch):
