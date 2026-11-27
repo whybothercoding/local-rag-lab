@@ -32,7 +32,7 @@ from rag_lab.security.access import (
 )
 from rag_lab.pipeline.graph import workflow
 from rag_lab.pipeline.entry import prepare_pipeline_input
-from rag_lab.pipeline.state import REJECTION_NOTICE
+from rag_lab.pipeline.state import REJECTION_NOTICE, UNVERIFIED_PREFIX
 from rag_lab.security.audit import export_events, list_events, record, verify_anchors, verify_chain
 from rag_lab.ops.approve import list_pending_threads
 from rag_lab.storage.checkpointer import close_checkpointer, fetch_checkpoint_threads, open_checkpointer
@@ -60,7 +60,7 @@ def render_citations(citations):
 def render_degraded(notes) -> None:
     """Shows what went wrong when an answer was produced in a reduced mode, so no one reads it as a full answer."""
     for note in notes or []:
-        st.warning(f"Degraded answer: {note}")
+        st.warning(note if note.startswith(UNVERIFIED_PREFIX) else f"Degraded answer: {note}")
 
 
 def _sign_out(notice: str = "", revoke: bool = False) -> None:
@@ -230,8 +230,9 @@ def thread_messages(thread: dict) -> list[dict]:
     turns = [h for h in thread.get("history", []) if isinstance(h, dict)]
     for turn in turns:
         msgs.append({"role": "user", "content": turn.get("asked") or turn.get("question", "")})
-        msgs.append({"role": "assistant", "content": turn.get("answer")
-                     or REJECTION_NOTICE})
+        # The warning stays with its answer after a reload.
+        flags = [f"{UNVERIFIED_PREFIX} no second person checked this answer"] if turn.get("unverified") else []
+        msgs.append({"role": "assistant", "content": turn.get("answer") or REJECTION_NOTICE, "degraded": flags})
     last_asked = turns[-1].get("asked") if turns else None
     if thread["paused"] or thread["question"] != last_asked:
         msgs.append({"role": "user", "content": thread["question"]})

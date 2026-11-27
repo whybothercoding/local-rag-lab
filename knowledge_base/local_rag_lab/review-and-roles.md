@@ -2,6 +2,7 @@
 
 An answer is released automatically only if the user holds the `auto_approve` permission and the answer is grounded, relevant and free of blocking degradation.
 An abstention follows the same rule: a clean one releases, and one that follows a broken search waits for review.
+An admin's own held answer is released at once, marked unverified, and audited.
 Otherwise the pipeline pauses with `interrupt()` and waits for a reviewer.
 
 ## Who can review

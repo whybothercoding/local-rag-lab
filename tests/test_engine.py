@@ -1,6 +1,9 @@
 
+import pytest
+
 from rag_lab.config import settings
 
+from rag_lab.security.audit import list_events
 from conftest import token_for
 from rag_lab.pipeline.entry import guardrail_input_node, router_node
 from rag_lab.pipeline.retrieval import grade_documents_node, query_rewrite_node, reciprocal_rank_fusion
@@ -175,27 +178,36 @@ def test_hitl_node_rejection(mocker):
     assert result["degraded"] == []
 
 
-def test_hitl_node_self_approval_uses_the_verified_requester(mocker):
-    """A resumed checkpoint without a raw `principal` field must still enforce separation of duties:
-    the requester may not approve their own answer, whoever the token says they are."""
-    mocker.patch(
-        "rag_lab.pipeline.review.interrupt",
-        return_value={"decision": "approved", "approver_token": token_for("alice")},
-    )
+def _held_state(**extra) -> dict:
+    return {"workspace_id": "default", "original_question": "What is the rollback SLA?",
+            "sanitized_question": "what is the rollback sla?", "generation": "Rollback SLA is strictly under 5 minutes.",
+            "citations": [], "history": [], "hallucination_status": "circuit_break", **extra}
 
-    state = {
-        "workspace_id": "default",
-        "original_question": "What is the rollback SLA?",
-        "sanitized_question": "what is the rollback sla?",
-        "generation": "Rollback SLA is strictly under 5 minutes.",
-        "citations": [],
-        "history": [],
-        "principal_token": token_for("alice"),  # requester and reviewer are the same account
-    }
 
-    result = human_in_the_loop_node(state)
-    assert result["generation"] == REJECTION_NOTICE, "the requester must not be able to approve their own answer"
-    assert result["history"][-1]["released"] is False
+def test_an_admins_own_held_answer_is_released_marked_unverified_and_audited(mocker):
+    interrupt = mocker.patch("rag_lab.pipeline.review.interrupt")
+    result = human_in_the_loop_node(_held_state(principal_token=token_for("alice")))
+    interrupt.assert_not_called()
+    assert result["generation"] == "Rollback SLA is strictly under 5 minutes."
+    assert result["degraded"][-1].startswith("Unverified:") and "groundedness" in result["degraded"][-1]
+    assert result["history"][-1]["unverified"] is True
+    event = list_events(limit=1, workspace_id="default")[0]
+    assert event["data"]["decision"] == "unverified" and event["data"]["released"] is True
+    assert event["data"]["approver"] == ""
+
+
+@pytest.mark.parametrize("state", [
+    {"principal": "alice"},                                              # a name with no token proves nothing
+    {"principal": "alice", "principal_token": "forged.token"},
+    {"principal_token": "EMPLOYEE"},
+])
+def test_only_a_verified_admin_skips_the_wait(mocker, state):
+    if state.get("principal_token") == "EMPLOYEE":
+        state = {"principal_token": token_for("carol")}
+    interrupt = mocker.patch("rag_lab.pipeline.review.interrupt",
+                             return_value={"decision": "approved", "approver_token": token_for("alice")})
+    human_in_the_loop_node(_held_state(**state))
+    interrupt.assert_called_once()
 
 
 def test_reciprocal_rank_fusion_prefers_overlap():
