@@ -38,7 +38,7 @@ def store(tmp_path, monkeypatch):
         monkeypatch.setattr(settings, field, str(tmp_path / "store" / field))
     embedder = CountingEmbedder()
     monkeypatch.setattr(ing, "get_embedding_model", lambda *a, **k: embedder)
-    source = tmp_path / "kb" / "ws"
+    source = tmp_path / "kb" / "ws" / "everyone"
     source.mkdir(parents=True)
     for name in ("alpha", "bravo", "charlie"):
         (source / f"{name}.md").write_text(f"# {name.title()}\n\n" + " ".join(f"{name} sentence {i} about the policy." for i in range(40)))
@@ -46,7 +46,7 @@ def store(tmp_path, monkeypatch):
 
 
 def sync(source, **kw):
-    result = ing.ingest_workspace("ws", str(source), **kw)
+    result = ing.ingest_workspace("ws", str(source.parent), **kw)
     assert result.ok, result.error
     return result
 
@@ -162,10 +162,11 @@ def test_a_changed_clearance_keeps_the_vector_but_gets_the_new_metadata(store):
     before = {m["source"]: m["clearance"] for _, _, m in contents().values()}
     assert set(before.values()) == {"public"}
     embedder.calls.clear()
-    (source / "bravo.md").write_text("---\nclearance: secret\n---\n" + (source / "bravo.md").read_text())
+    (source.parent / "admins").mkdir()
+    (source / "bravo.md").rename(source.parent / "admins" / "bravo.md")
     second = sync(source)
     after = {m["source"]: m["clearance"] for _, _, m in contents().values()}
-    assert after["bravo.md"] == "secret" and after["alpha.md"] == "public"
+    assert after["admins/bravo.md"] == "secret" and after["everyone/alpha.md"] == "public"
     assert embedder.calls == [] and second.embedded == 0, "same text, same vector, nothing to embed"
 
 
@@ -236,7 +237,7 @@ def test_the_real_model_agrees_with_itself_after_an_incremental_sync(tmp_path, m
 
     for field in ("index_path",):
         monkeypatch.setattr(settings, field, str(tmp_path / "store" / field))
-    source = tmp_path / "kb" / "ws"
+    source = tmp_path / "kb" / "ws" / "everyone"
     source.mkdir(parents=True)
     (source / "a.md").write_text("# Leave\n\nEmployees receive 25 days of paid annual leave per year.")
     (source / "b.md").write_text("# Expenses\n\nReceipts must be submitted within 30 days of purchase.")

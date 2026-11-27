@@ -83,13 +83,13 @@ def test_a_quoted_answer_is_released_without_graders_or_masking(quoting, monkeyp
     (quoting / "contacts.md").write_text("The on-call address for the rollback SLA is oncall@shop.example.", encoding="utf-8")
     from rag_lab.ingestion.ingest import ingest_workspace
 
-    assert ingest_workspace("default", str(quoting)).ok
+    assert ingest_workspace("default", str(quoting.parent)).ok
     monkeypatch.setattr(quotes, "_chat", lambda system, user, _t=None: {
         "lines": [int(line.split("]")[0][1:]) for line in user.splitlines() if "oncall@" in line], "prompt_tokens": 50})
     state = _ask("What is the on-call address for the rollback SLA?")
     assert not state.next
     assert state.values["generation"] == "The on-call address for the rollback SLA is oncall@shop.example."
-    assert [c.split("] ", 1)[1] for c in state.values["citations"]] == ["contacts.md"]
+    assert [c.split("] ", 1)[1] for c in state.values["citations"]] == ["everyone/contacts.md"]
 
 
 def test_nothing_picked_is_not_found_and_released(quoting, monkeypatch):
@@ -154,8 +154,8 @@ def test_quoting_a_conflicting_sentence_waits_for_review_and_says_why(quoting, m
     for year, days in ((2024, 22), (2026, 25)):
         (quoting / f"holiday_policy_{year}.md").write_text(
             f"# Holiday policy {year}\n\nFull-time staff receive {days} days of paid holiday per year.\n", encoding="utf-8")
-    result = ingest_workspace("default", str(quoting))
-    assert any("holiday_policy_2024.md and holiday_policy_2026.md state different figures" in w for w in result.warnings)
+    result = ingest_workspace("default", str(quoting.parent))
+    assert any("everyone/holiday_policy_2024.md and everyone/holiday_policy_2026.md state different figures" in w for w in result.warnings)
     monkeypatch.setattr(quotes, "_chat", lambda system, user, _t=None: {
         "lines": [int(line.split("]")[0][1:]) for line in user.splitlines() if "25 days" in line], "prompt_tokens": 50})
 
@@ -164,7 +164,7 @@ def test_quoting_a_conflicting_sentence_waits_for_review_and_says_why(quoting, m
     assert state.next == ("human_approval",)
     assert any(d.startswith("conflicting_versions:") and "2024" in d for d in state.values["degraded"])
     quote = state.values["quotes"][0]
-    assert quote["source"] == "holiday_policy_2026.md" and quote["section"] == "Holiday policy 2026" and quote["modified"]
+    assert quote["source"] == "everyone/holiday_policy_2026.md" and quote["section"] == "Holiday policy 2026" and quote["modified"]
 
 
 def test_quotes_are_shown_as_plain_text_with_their_source():

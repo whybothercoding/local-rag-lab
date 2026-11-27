@@ -78,7 +78,7 @@ def test_external_slice_is_self_consistent_and_carries_its_licence():
     for case in cases:
         assert case["suite"] == "external" and case["split"] == "test"
         for source in case["expected_sources"]:
-            assert (external / "corpus" / case["workspace"] / source).is_file(), case["id"]
+            assert (external / "corpus" / case["workspace"] / "everyone" / source).is_file(), case["id"]
         assert case["expected_keywords"] and all(case["expected_keywords"])
     assert {c["lang"] for c in cases} == {"en"}
     assert "Attribution-ShareAlike 4.0" in (external / "LICENSE-CC-BY-SA-4.0.txt").read_text(encoding="utf-8")

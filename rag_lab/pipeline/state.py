@@ -42,7 +42,7 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-ABSTAIN_MESSAGE = "I could not find relevant documentation in this workspace to answer your query."
+ABSTAIN_MESSAGE = "I could not find this in the documents you can read."
 
 # What a rejected answer is replaced by: the saved answer and every screen that shows it use this one text.
 ACCESS_DENIED_MESSAGE = "[ACCESS DENIED: this account is not authorized for the selected workspace.]"

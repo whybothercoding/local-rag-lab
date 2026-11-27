@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help status setup models verify-models ollama-pull test test-offline lint typecheck coverage workspaces create-workspace delete-workspace sync ingest ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
+.PHONY: help status setup models verify-models ollama-pull test test-offline lint typecheck coverage sync ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
 
 # 0. Command Reference & System Readiness
 help:
@@ -13,7 +13,7 @@ help:
 	@echo "  make lan-tls                                   Optional HTTPS for the UI on the LAN (Caddy profile, README.md)"
 	@echo "  make lan-tls-down                              Stop the LAN TLS proxy"
 	@echo "  make lan-tls-ca                                Export Caddy's local root certificate for client devices"
-	@echo "  make status                                    Check models, LLM, keys, workspaces, and audit health"
+	@echo "  make status                                    Check models, LLM, keys, index, and audit health"
 	@echo "  make migrate-keys [REVERSE=1]                  Move the keys into the OS keychain (REVERSE=1: back into their files)"
 	@echo ""
 	@echo "RBAC & User Management (Admin-Only after first admin is created):"
@@ -31,11 +31,8 @@ help:
 	@echo "  make delete-user ACCOUNT=<u> ADMIN=<admin> [YES=1]"
 	@echo "  make reset-users ADMIN=<admin> [CONFIRM=yes]"
 	@echo ""
-	@echo "Workspaces, Ingestion & UI:"
-	@echo "  make workspaces                                List workspaces with file and chunk counts"
-	@echo "  make create-workspace WS=<ws> [ADMIN=<admin>]  Initialize a new workspace bundle"
-	@echo "  make delete-workspace WS=<ws> [ADMIN=<admin>] [YES=1]"
-	@echo "  make sync ADMIN=<u> [WS=<ws>] [DIR=<path>] [FORCE=1]  Index all or one workspace (DIR needs WS)"
+	@echo "Knowledge base & UI:"
+	@echo "  make sync ADMIN=<u> [FORCE=1]                  Index knowledge_base/everyone and knowledge_base/admins"
 	@echo "  make ui [ADMIN=<u>]                            Launch Streamlit web interface"
 	@echo ""
 	@echo "Human-in-the-Loop (HITL) Compliance Review:"
@@ -46,9 +43,9 @@ help:
 	@echo ""
 	@echo "Audit, Backups & Governance:"
 	@echo "  make audit-verify                              Verify HMAC audit hash chain and anchors"
-	@echo "  make audit-tail [N=20] [WS=<ws>]               Show most recent audit events"
-	@echo "  make audit-feedback [N=20] [WS=<ws>]           Show rejected answers and reviewer reasons"
-	@echo "  make audit-harvest [N=50] [WS=<ws>] [OUT=path] Export rejected answers as candidate eval cases"
+	@echo "  make audit-tail [N=20]               Show most recent audit events"
+	@echo "  make audit-feedback [N=20]           Show rejected answers and reviewer reasons"
+	@echo "  make audit-harvest [N=50] [OUT=path] Export rejected answers as candidate eval cases"
 	@echo "  make audit-anchor                              Record signed audit head hash anchor (+ AUDIT_ANCHOR_COPY_DIR copy)"
 	@echo "  make audit-export [OUT=audit-export.jsonl]     Export decrypted audit trail as JSONL"
 	@echo "  make retention [DAYS=183]                      Prune expired audit records and idle checkpoints"
@@ -83,7 +80,7 @@ setup:
 	@echo "  1. 'make models' (one-time download; requires network)"
 	@echo "  2. 'make add-user ACCOUNT=<name> ADMIN=1' to create your admin account"
 	@echo "  3. (optional) 'make add-user ACCOUNT=<colleague> ADMIN=<name>' adds employees (MAKE_ADMIN=1 for another administrator)"
-	@echo "  4. 'make sync ADMIN=<name>' to index knowledge_base/ workspaces"
+	@echo "  4. 'make sync ADMIN=<name>' to index knowledge_base/"
 	@echo "  5. 'make ui' to launch the application"
 
 # 2. One-time, network-enabled: download the pinned embedding model and verify its SHA-256
@@ -129,39 +126,23 @@ typecheck:
 coverage:
 	./venv/bin/pytest -q --cov=. --cov-report=term-missing:skip-covered
 
-# 8. Workspace management & document ingestion
-workspaces:
-	./venv/bin/python -m rag_lab.storage.workspace_manager list
-
-create-workspace:
-	@test -n "$(WS)" || (echo "Usage: make create-workspace WS=<workspace> [ADMIN=<admin>]" && exit 1)
-	./venv/bin/python -m rag_lab.storage.workspace_manager $(if $(ADMIN),--as $(ADMIN),) create $(WS)
-
-delete-workspace:
-	@test -n "$(WS)" || (echo "Usage: make delete-workspace WS=<workspace> [ADMIN=<admin>] [YES=1]" && exit 1)
-	./venv/bin/python -m rag_lab.storage.workspace_manager $(if $(ADMIN),--as $(ADMIN),) delete $(WS) $(if $(or $(YES),$(CONFIRM)),-y,)
-
-# Discover every folder under knowledge_base/ and index it, or index a single WS.
-# Idempotent: unchanged workspaces are skipped unless FORCE=1.
+# 8. Indexing: unchanged files are skipped unless FORCE=1.
 sync:
-	@if [ -n "$(DIR)" ] && [ -z "$(WS)" ]; then echo "DIR needs WS: make sync ADMIN=<u> WS=<ws> DIR=<path>. Without WS, every workspace is indexed." && exit 1; fi
-	@test -n "$(ADMIN)" || (echo "Indexing is an administrative action. Run: make sync ADMIN=<admin account> [WS=<ws>] [DIR=<path>] [FORCE=1]" && exit 1)
-	./venv/bin/python -m rag_lab.ingestion.ingest $(if $(WS),--workspace $(WS) $(if $(DIR),--dir $(DIR),),--all) $(if $(FORCE),--force,) --as $(ADMIN)
-
-ingest: sync
+	@test -n "$(ADMIN)" || (echo "Indexing is an administrative action. Run: make sync ADMIN=<admin account> [FORCE=1]" && exit 1)
+	./venv/bin/python -m rag_lab.ingestion.ingest $(if $(FORCE),--force,) --as $(ADMIN)
 
 # 9. Sync, then launch the UI headlessly. Binds to 127.0.0.1 by default; use LAN=1 to expose to the network.
 ui:
-	@if [ -n "$(ADMIN)" ]; then ./venv/bin/python -m rag_lab.ingestion.ingest --all --as $(ADMIN) || echo "Indexing failed; launching the UI anyway."; else echo "Skipping workspace sync. To index knowledge_base/ on launch: make ui ADMIN=<admin account>"; fi
+	@if [ -n "$(ADMIN)" ]; then ./venv/bin/python -m rag_lab.ingestion.ingest --as $(ADMIN) || echo "Indexing failed; launching the UI anyway."; else echo "Skipping indexing. To index knowledge_base/ on launch: make ui ADMIN=<admin account>"; fi
 	STREAMLIT_SERVER_HEADLESS=$${STREAMLIT_SERVER_HEADLESS:-true} STREAMLIT_SERVER_ADDRESS=$${STREAMLIT_SERVER_ADDRESS:-$(if $(filter 1 true yes,$(LAN)),0.0.0.0,127.0.0.1)} ./venv/bin/streamlit run ui.py
 
 # 10. Verify the audit hash chain (exits non-zero if any record was altered or removed)
 audit-verify:
 	./venv/bin/python -m rag_lab.security.audit verify
 
-# 11. Show recent audit events (defaults to N=20, optional WS=<workspace>)
+# 11. Show recent audit events (defaults to N=20)
 audit-tail:
-	./venv/bin/python -m rag_lab.security.audit tail -n $(or $(N),20) $(if $(WS),--workspace $(WS),)
+	./venv/bin/python -m rag_lab.security.audit tail -n $(or $(N),20)
 
 # 15. Anchor the audit head hash. Run on a schedule. With AUDIT_ANCHOR_COPY_DIR the anchors are also written to a
 # second location (another disk or share); the command exits non-zero when that copy cannot be updated.
@@ -280,13 +261,13 @@ eval-unanswerable:
 graph:
 	./venv/bin/python -m rag_lab.ops.export_graph
 
-# List answers reviewers rejected, with their reasons (defaults to N=20, optional WS=<workspace>)
+# List answers reviewers rejected, with their reasons (defaults to N=20)
 audit-feedback:
-	./venv/bin/python -m rag_lab.security.audit feedback -n $(or $(N),20) $(if $(WS),--workspace $(WS),)
+	./venv/bin/python -m rag_lab.security.audit feedback -n $(or $(N),20)
 
 # Export reviewer rejections as candidate golden eval cases (feedback loop)
 audit-harvest:
-	./venv/bin/python -m rag_lab.security.audit harvest -n $(or $(N),50) $(if $(WS),--workspace $(WS),) $(if $(OUT),--output $(OUT),)
+	./venv/bin/python -m rag_lab.security.audit harvest -n $(or $(N),50) $(if $(OUT),--output $(OUT),)
 
 # 14. Clean caches and test artifacts
 clean:

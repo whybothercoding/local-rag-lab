@@ -9,6 +9,7 @@ has changed rag_lab. A second argument labels a run of changed code instead, whi
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 import time
@@ -59,7 +60,11 @@ def main() -> None:
     else:  # two roles: what an account reads follows its role
         save_policy({"users": {name: {"password_hash": "", "role": name, "uid": uid, "token_version": 0}
                                for name, uid in (("employee", "emp00001"), ("admin", "adm00001"))}})
-    sync = ingest_workspace(WORKSPACE, str(HERE / "corpus"))
+    corpus = HERE / "corpus"
+    if label == "lab-v1":  # lab-v1 read access from `.clearance` markers, not from folder names
+        corpus = Path(shutil.copytree(corpus, OUT / "corpus", dirs_exist_ok=True))
+        (corpus / "admins" / ".clearance").write_text("secret\n", encoding="utf-8")
+    sync = ingest_workspace(WORKSPACE, str(corpus))
     if not sync.ok:
         raise SystemExit(f"ingest failed: {sync.error}")
     print(f"indexed {sync.documents} documents, {sync.chunks} chunks; warnings: {sync.warnings}", flush=True)

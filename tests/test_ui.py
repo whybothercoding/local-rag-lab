@@ -93,11 +93,10 @@ def test_session_restores_on_reload_via_query_params():
     # Simulate browser reload with clean session state but preserved URL query params
     reloaded = AppTest.from_file(UI, default_timeout=120)
     reloaded.query_params["session"] = token
-    reloaded.query_params["ws"] = "local_rag_lab"
     reloaded.run()
     assert not reloaded.exception, reloaded.exception
     assert reloaded.session_state.get("user") == "alice"
-    assert reloaded.sidebar.selectbox[0].value == "local_rag_lab"
+    assert reloaded.title[0].value == "Company knowledge"
 
 
 def test_sign_out_clears_session_and_query_params():

@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent / "corpus" / "stress"
+OUT = Path(__file__).resolve().parent / "corpus" / "stress" / "everyone"
 REGIONS = ["Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ironwood", "Juniper", "Larch", "Maple"]
 # (heading, sentence template, question template)
 LIMITS = [

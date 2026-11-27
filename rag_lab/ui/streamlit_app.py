@@ -11,7 +11,6 @@ from rag_lab.security.access import (
     PolicyIntegrityError,
     add_user,
     begin_totp_enrollment,
-    allowed_workspaces,
     authorize,
     clearance_covers,
     confirm_totp_enrollment,
@@ -38,13 +37,7 @@ from rag_lab.security.audit import export_events, list_events, record, verify_an
 from rag_lab.ops.approve import list_pending_threads
 from rag_lab.storage.checkpointer import close_checkpointer, fetch_checkpoint_threads, open_checkpointer
 from rag_lab.config import settings
-from rag_lab.storage.workspace_manager import (
-    list_workspaces,
-    create_workspace,
-    delete_workspace,
-    get_workspace_stats,
-    sanitize_workspace_id,
-)
+from rag_lab.storage.workspace_manager import KNOWLEDGE_BASE, get_stats
 
 st.set_page_config(page_title="Local Knowledge Hub", layout="wide")
 
@@ -189,7 +182,7 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
         if user == requester:
             st.info("Awaiting approval from another reviewer (Separation of Duties). An authorized reviewer can approve here or via CLI: `make review`.")
         else:
-            st.info("Awaiting a decision from a reviewer with access to this workspace.")
+            st.info("Awaiting a decision from an administrator.")
         return True
 
     reason = st.text_input("Reason (optional, recorded in the audit log)", key=f"reason-{thread_id}").strip()
@@ -381,14 +374,13 @@ if needs_totp_enrolment(user) or (settings.admin_totp_required and "recovery_cod
         st.rerun()
     st.stop()
 
-# --- SIDEBAR: ACCOUNT & WORKSPACE CONTROLS ---
-st.sidebar.title("Document Bundles")
+# --- SIDEBAR: ACCOUNT CONTROLS ---
+st.sidebar.title("Local RAG Lab")
 st.sidebar.caption(f"Signed in as **{user}**{' (admin)' if admin else ''}")
 if st.sidebar.button("Sign out"):
     _sign_out(revoke=True)
     st.rerun()
 
-# The audit panel comes before the workspace check, so an administrator without grants can still reach it.
 if admin:
     with st.sidebar.expander("Audit log (administrators)"):
         if st.button("Verify chain and anchors"):
@@ -414,35 +406,13 @@ if admin:
             payload = "\n".join(json.dumps(event, sort_keys=True) for event in export)
             st.download_button("Download audit export (JSON lines)", payload, file_name="audit-export.jsonl")
 
-all_workspaces = list_workspaces()
-if admin and not all_workspaces:
-    create_workspace("general", actor=user)
-    all_workspaces = ["general"]
-
-visible = allowed_workspaces(user, all_workspaces)
-if not visible:
-    st.info("No workspaces are granted to your account. Ask an administrator for access.")
-    st.stop()
-
-target_ws = st.session_state.get("current_ws") or st.query_params.get("ws")
-default_ws_idx = visible.index(target_ws) if target_ws in visible else 0
-active_ws = st.sidebar.selectbox("Active Workspace", visible, index=default_ws_idx)
-st.query_params["ws"] = active_ws
-
-stats = get_workspace_stats(active_ws)
-st.sidebar.caption(f"Status: **{stats['files']}** files | **{stats['chunks']}** indexed chunks")
+active_ws = KNOWLEDGE_BASE
+stats = get_stats()
+st.sidebar.caption(f"Knowledge base: **{stats['files']}** files, **{stats['chunks']}** passages")
 
 engine = compiled_engine(settings.db_uri)
 
 user_threads = load_user_threads(engine, user, active_ws)
-
-# Reset session memory when switching workspace
-if "current_ws" not in st.session_state or st.session_state.current_ws != active_ws:
-    st.session_state.current_ws = active_ws
-    st.session_state.pop("thread_id", None)
-    st.session_state.pop("messages", None)
-    st.query_params["ws"] = active_ws
-    st.query_params.pop("thread", None)
 
 # Auto-restore thread: first check query param/state, then newest thread
 target_tid = st.session_state.get("thread_id") or st.query_params.get("thread")
@@ -532,35 +502,9 @@ if admin:
     with st.sidebar.expander("Two-factor sign-in (Admin)"):
         totp_panel(user)
 
-    # 2. Add New Workspace
-    with st.sidebar.expander("Create Workspace Bundle"):
-        new_name = st.text_input("Name (e.g., accounting, strategy, marketing)").strip()
-        if st.button("Create Bundle", use_container_width=True):
-            clean_name = sanitize_workspace_id(new_name)
-            if not clean_name:
-                st.error("Enter a valid alphanumeric workspace name.")
-            elif clean_name not in all_workspaces:
-                created = create_workspace(clean_name, actor=user)
-                if created:
-                    st.success(f"Workspace '{created}' created.")
-                    st.rerun()
-                else:
-                    st.error(f"'{clean_name}' is a reserved name.")
-            else:
-                st.warning("A workspace with that name already exists.")
-
-    # 3. Delete Workspace
-    with st.sidebar.expander("Delete Bundle"):
-        st.write(f"Active: **{active_ws}**")
-        confirm = st.checkbox(f"Confirm deletion of '{active_ws}'")
-        if st.button("Delete Permanently", type="primary", disabled=not confirm, use_container_width=True):
-            delete_workspace(active_ws, actor=user)
-            st.success(f"Removed '{active_ws}'.")
-            st.rerun()
-
 
 # --- MAIN CHAT AREA ---
-st.title(f"Workspace: `{active_ws}`")
+st.title("Company knowledge")
 
 # Display conversation history
 for msg in st.session_state.messages:
@@ -598,7 +542,7 @@ if not paused and st.session_state.messages and st.session_state.messages[-1]["r
 
 can_query = authorize(user, active_ws, "query")
 user_query = st.chat_input(
-    f"Ask a question grounded in '{active_ws}'..." if can_query else f"Your account does not have query permission on '{active_ws}'.",
+    "Ask about the company documents..." if can_query else "Your account may not ask questions.",
     disabled=paused or not can_query,
 )
 

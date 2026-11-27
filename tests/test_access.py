@@ -477,7 +477,7 @@ def test_clean_abstention_still_releases_for_an_auto_approve_account(mocker):
 
     interrupt = mocker.patch("rag_lab.pipeline.review.interrupt")
     # A workspace that was never indexed is only labelled, not blocking: it still releases on its own.
-    result = human_in_the_loop_node(_abstention_state(["not_indexed: this workspace has no vector index yet"]))
+    result = human_in_the_loop_node(_abstention_state(["not_indexed: the documents have not been indexed yet"]))
     interrupt.assert_not_called()
     assert result["generation"] == ABSTAIN_MESSAGE
 
