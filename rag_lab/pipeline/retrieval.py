@@ -3,11 +3,9 @@ from __future__ import annotations
 
 import re
 
-from pathlib import Path
 from typing import Any
 from typing import Dict
 from typing import List
-import json
 import logging
 import time
 
@@ -21,7 +19,6 @@ from rag_lab.retrieval.embedding_provider import get_embedding_model
 from rag_lab.retrieval.embedding_provider import stored_fingerprint
 from rag_lab.storage.vector_store import WorkspaceNotIndexed, get_vector_store
 from rag_lab.retrieval.reranker import rerank_with_status, score_pairs
-from rag_lab.retrieval.sparse_search import has_sparse_index
 from rag_lab.retrieval.sparse_search import search_sparse_chunks
 from rag_lab.security.access import allowed_clearances
 from rag_lab.security.access import get_user_clearance
@@ -43,23 +40,13 @@ class _EmbeddingMismatch(RuntimeError):
     """Raised inside dense retrieval to skip it with a labelled note."""
 
 
-def _manifest(ws_id: str) -> dict | None:
-    """The workspace's ingestion manifest, or None. Used for indexes that predate fingerprinted collections."""
-    path = Path(settings.bm25_dir) / f"{ws_id}_manifest.json"
-    try:
-        loaded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return loaded if isinstance(loaded, dict) else None
-
-
 def _embedding_mismatch(ws_id: str, collection_metadata: Any) -> str | None:
     """A labelled note when the index was built by another embedding model than the runtime uses.
 
     Vectors from two models are not comparable (and usually differ in size), so dense retrieval is
     skipped instead of returning wrong neighbours or failing with an opaque dimension error.
     """
-    built_with = stored_fingerprint(collection_metadata, _manifest(ws_id))
+    built_with = stored_fingerprint(collection_metadata, get_vector_store().manifest(ws_id))
     runtime = embedding_fingerprint()
     if built_with is None or built_with == runtime:
         return None
@@ -170,10 +157,7 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
             query,
             top_n=settings.retrieval_sparse_k,
             allowed_clearances=authorized_clrs,
-            base_dir=settings.bm25_dir,
         )
-        if dense_candidates and not has_sparse_index(ws_id, base_dir=settings.bm25_dir):
-            degraded.append("sparse_retrieval_unavailable: the keyword index is missing; re-index the workspace")
     except Exception as exc:
         degraded.append(f"sparse_retrieval_unavailable: {type(exc).__name__}: {exc}")
 

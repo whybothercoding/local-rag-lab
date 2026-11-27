@@ -14,7 +14,7 @@ A policy file written by an earlier version is refused, never converted.
 ## Clearance enforcement
 
 Documents with an unrecognized clearance tag are rejected at ingestion.
-Dense and sparse retrieval filter by the allowed clearances, and the base `VectorStore.query()` then runs `guard_hits()`, which drops any hit without a valid clearance. A new storage adapter cannot skip this guard.
+Dense and sparse retrieval filter by the allowed clearances, and `VectorStore.query()` then runs `guard_hits()`, which drops any hit without a valid clearance.
 
 ## Sessions, keys and second factor
 
@@ -38,5 +38,5 @@ PII such as card numbers, IBANs and phone numbers is masked before it reaches lo
 
 ## Known limits
 
-Chunk text in Chroma and FTS5 is stored unencrypted. Access control is enforced by the application, so use disk encryption such as FileVault or LUKS on shared hosts.
+Chunk text in the index is stored unencrypted. Access control is enforced by the application, so use disk encryption such as FileVault or LUKS on shared hosts.
 The threat model is in `README.md`.

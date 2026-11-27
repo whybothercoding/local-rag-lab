@@ -11,13 +11,12 @@ from typing import List, Dict, Any, Tuple
 from rag_lab.config import settings
 from rag_lab.storage.checkpointer import get_sqlite_path
 from rag_lab.ingestion.parsers import SUPPORTED_EXTENSIONS
-from rag_lab.retrieval.sparse_search import delete_sparse_index, has_sparse_index
 from rag_lab.storage.vector_store import WorkspaceNotIndexed, get_vector_store, vector_store_status
 
 
 logger = logging.getLogger("workspace_manager")
 
-# `ws_<id>__build` must stay inside Chroma's 63-character collection name limit.
+# Keeps ids short enough for thread names and file paths.
 _MAX_WORKSPACE_ID = 48
 # "all" is the everywhere-sentinel in grants and the UI: a workspace of that name would be
 # indistinguishable from it, so it is reserved.
@@ -36,8 +35,7 @@ def sanitize_workspace_id(raw_name: str) -> str:
 
 def ensure_base_dirs():
     """Ensure all required root directories exist on disk."""
-    os.makedirs(settings.chroma_path, exist_ok=True)
-    os.makedirs(settings.bm25_dir, exist_ok=True)
+    os.makedirs(Path(settings.index_path).parent, exist_ok=True)
 
 
 def list_workspaces() -> List[str]:
@@ -45,19 +43,13 @@ def list_workspaces() -> List[str]:
     ensure_base_dirs()
     workspaces = set()
 
-    # 1. Discover indexes in the vector store (not the temporary copies used while re-indexing)
+    # 1. Discover indexed workspaces
     try:
         workspaces |= get_vector_store().workspaces()
     except Exception as exc:
-        logger.warning("Could not list the vector store's workspaces: %s", exc)
+        logger.warning("Could not list the indexed workspaces: %s", exc)
 
-    # 2. Discover SQLite FTS5 keyword indices
-    if os.path.exists(settings.bm25_dir):
-        for f in os.listdir(settings.bm25_dir):
-            if f.endswith(".db"):
-                workspaces.add(f[:-3])
-
-    # 3. Discover knowledge_base folders (same rules as sync)
+    # 2. Discover knowledge_base folders (same rules as sync)
     for ws_id, _ in discover_knowledge_base_workspaces():
         workspaces.add(ws_id)
 
@@ -144,9 +136,7 @@ def create_workspace(raw_name: str, actor: str | None = None) -> str:
 
 def delete_workspace(raw_name: str, actor: str | None = None) -> bool:
     """Completely purges a workspace across:
-    1. ChromaDB vector collection (and any leftover re-index copies)
-    2. SQLite FTS5 keyword index
-    3. Cached answers and the index manifest
+    1. The index: text, vectors, keywords and manifest
     4. Its source folder, if empty
     5. LangGraph checkpoint history for matching threads
     6. Per-account grants for the workspace
@@ -160,22 +150,12 @@ def delete_workspace(raw_name: str, actor: str | None = None) -> bool:
     if not ws_id:
         return False
 
-    # 1. Delete the vector index (and any leftover re-index copy)
+    # Delete the index: text, vectors, keywords and manifest go together
     try:
         get_vector_store().delete(ws_id)
     except Exception as exc:
-        logger.warning("Could not delete the vector index for %s: %s", ws_id, exc)
+        logger.warning("Could not delete the index for %s: %s", ws_id, exc)
 
-    # 2. Delete sparse index (SQLite FTS5 and any leftover legacy PKL)
-    delete_sparse_index(ws_id, base_dir=settings.bm25_dir)
-
-    # 4. Delete the manifest
-    manifest_file = os.path.join(settings.bm25_dir, f"{ws_id}_manifest.json")
-    if os.path.exists(manifest_file):
-        try:
-            os.remove(manifest_file)
-        except OSError:
-            pass
     # 5. Remove the source folder only if it is empty: documents are never deleted from here
     with contextlib.suppress(OSError):
         os.rmdir(os.path.join(settings.knowledge_base_dir, ws_id))
@@ -219,20 +199,12 @@ def get_workspace_stats(raw_name: str) -> Dict[str, Any]:
     except Exception as exc:
         logger.warning("Could not read chunk count for %s: %s", ws_id, exc)
 
-    # Sparse index presence
-    bm25_indexed = has_sparse_index(ws_id, base_dir=settings.bm25_dir)
+    # The keyword index is written with the chunks, so it is there exactly when they are
+    bm25_indexed = chunk_count > 0
 
-    # 1. Manifest count (tracks all indexed files)
-    manifest_file = os.path.join(settings.bm25_dir, f"{ws_id}_manifest.json")
-    if os.path.exists(manifest_file):
-        try:
-            import json
-            with open(manifest_file, "r", encoding="utf-8") as handle:
-                manifest = json.load(handle)
-                file_count = len(manifest.get("files", {}))
-                embedding = manifest.get("embedding")
-        except Exception:
-            pass
+    manifest = get_vector_store().manifest(ws_id) or {}
+    file_count = len(manifest.get("files", {}))
+    embedding = manifest.get("embedding")
 
     # 2. Fallback / union with unindexed files on disk
     seen_files = set()

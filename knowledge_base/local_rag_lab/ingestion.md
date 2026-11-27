@@ -9,7 +9,7 @@ Workspace names are sanitized, so `Accounting & Tax` becomes `accounting_tax`. I
 `make workspaces` lists workspaces with file and chunk counts.
 `make create-workspace WS=<name>` and `make delete-workspace WS=<name> YES=1` manage them. Deleting needs an admin and prunes grants.
 `make sync ADMIN=<admin>` indexes every workspace. Add `WS=<name>` for one, and `FORCE=1` to re-embed everything.
-`FORCE=1` swaps the Chroma collection atomically.
+Every sync replaces the workspace in one transaction.
 
 ## Supported formats
 

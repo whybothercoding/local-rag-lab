@@ -72,8 +72,7 @@ def test_idempotent_ingestion_manifest(tmp_path: Path, monkeypatch):
     doc.write_text("Company expense policy states all receipts must be submitted within 30 days.")
 
     # Redirect storage dirs to tmp_path
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
     monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
 
     # First ingestion

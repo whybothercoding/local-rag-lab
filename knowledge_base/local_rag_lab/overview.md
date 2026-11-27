@@ -22,7 +22,7 @@ Without a chat model, a deterministic extractive answerer quotes the sources ins
 
 ## Stack
 
-Python 3.11 to 3.14, LangGraph, in-process ONNX embeddings, reranker and NLI models, ChromaDB as the vector store, SQLite FTS5 for BM25, SQLite for state, and a Streamlit web UI.
+Python 3.11 to 3.14, LangGraph, in-process ONNX embeddings, reranker and NLI models, one SQLite file for vectors and BM25 keywords, SQLite for state, and a Streamlit web UI.
 The license is Apache-2.0.
 
 ## Quickstart

@@ -15,7 +15,7 @@ from dataclasses import dataclass, fields
 
 from dotenv import load_dotenv
 
-# Importing the package sets the offline defaults (HF_HUB_OFFLINE, ANONYMIZED_TELEMETRY) and ROOT.
+# Importing the package sets the offline defaults (HF_HUB_OFFLINE) and ROOT.
 from rag_lab import ROOT
 
 load_dotenv(ROOT / ".env")
@@ -99,8 +99,8 @@ def _flag(name: str, default: str) -> bool:
 class Settings:
     # --- storage -------------------------------------------------------------------------------
     db_uri: str
-    chroma_path: str
-    bm25_dir: str
+    # The one index file: chunk text, vectors, keywords, clearance and manifests (rag_lab.storage.vector_store).
+    index_path: str
     knowledge_base_dir: str
     audit_db_path: str
     access_policy_path: str
@@ -128,8 +128,6 @@ class Settings:
     retention_days: int
     # Keep source files bounded so one huge file cannot exhaust memory.
     max_source_bytes: int
-    # Keyword-index tokenizer (sparse_search.TOKENIZERS). Changing it re-indexes on the next sync.
-    sparse_tokenizer: str
 
     # --- models ----------------------------------------------------------------------------------
     llm_provider: str
@@ -187,8 +185,7 @@ class Settings:
         profile = _profile()
         return cls(
             db_uri=_env("DB_URI", DEFAULT_DB_URI),
-            chroma_path=_env("CHROMA_PATH", str(ROOT / "chroma_data")),
-            bm25_dir=_env("BM25_DIR", str(ROOT / "bm25_indices")),
+            index_path=_env("INDEX_PATH", str(ROOT / "data" / "index.db")),
             knowledge_base_dir=_env("KNOWLEDGE_BASE_DIR", str(ROOT / "knowledge_base")),
             audit_db_path=_env("AUDIT_DB_PATH", str(ROOT / "data" / "audit.db")),
             access_policy_path=_env("ACCESS_POLICY_PATH", str(ROOT / "access_policy.json")),
@@ -204,7 +201,6 @@ class Settings:
             backup_dir=_env("BACKUP_DIR", str(ROOT / "backups")),
             retention_days=int(_env("RETENTION_DAYS", "183")),
             max_source_bytes=int(_env("MAX_SOURCE_BYTES", str(25 * 1024 * 1024))),
-            sparse_tokenizer=_env("SPARSE_TOKENIZER", "trigram"),
             llm_provider=_env("LLM_PROVIDER", "auto"),
             ollama_base_url=_env("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL),
             chat_model=_env("OLLAMA_MODEL", DEFAULT_CHAT_MODEL),

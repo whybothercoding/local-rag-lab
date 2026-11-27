@@ -136,7 +136,7 @@ def test_runtime_data_defaults_resolve_to_the_repository_root(monkeypatch):
 
     repo = Path(__file__).resolve().parent.parent
     assert rag_lab.ROOT == repo
-    path_fields = ("chroma_path", "bm25_dir", "knowledge_base_dir", "audit_db_path",
+    path_fields = ("index_path", "knowledge_base_dir", "audit_db_path",
                    "access_policy_path", "access_key_path", "data_key_path", "anchor_path", "backup_dir", "models_dir")
     for field in path_fields + ("db_uri",):
         monkeypatch.delenv(field.upper(), raising=False)
@@ -164,15 +164,15 @@ def test_rag_lab_home_overrides_the_root(monkeypatch, tmp_path):
         importlib.reload(rag_lab)
 
 
-def test_package_import_switches_off_model_hub_and_telemetry():
+def test_package_import_switches_off_the_model_hub():
     import subprocess
     import sys
 
-    code = "import os, rag_lab; print(os.environ['HF_HUB_OFFLINE'], os.environ['ANONYMIZED_TELEMETRY'])"
+    code = "import os, rag_lab; print(os.environ['HF_HUB_OFFLINE'])"
     env = {"PATH": "/usr/bin:/bin"}
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env,
                          cwd=Path(__file__).resolve().parent.parent)
-    assert out.stdout.split() == ["1", "False"], out.stderr
+    assert out.stdout.split() == ["1"], out.stderr
 
 
 def test_password_denylist_ships_with_the_package():
@@ -186,11 +186,12 @@ def test_settings_are_read_at_call_time(monkeypatch, tmp_path):
     """Overriding one settings field redirects every module that uses it; no module keeps a copy."""
     import ast
 
-    from rag_lab.config import LEGACY_NAMES, settings
-    from rag_lab.retrieval.sparse_search import get_fts_db_path
+    from rag_lab.config import LEGACY_NAMES
+    from rag_lab.config import settings
+    from rag_lab.storage.vector_store import get_vector_store
 
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path))
-    assert get_fts_db_path("ws").startswith(str(tmp_path))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
+    assert get_vector_store().describe() == f"SQLite index at {tmp_path / 'index.db'}"
 
     # No module may import a former config constant or bind one at module level.
     for path in (Path(__file__).resolve().parent.parent / "rag_lab").rglob("*.py"):

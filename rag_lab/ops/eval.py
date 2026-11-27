@@ -52,8 +52,7 @@ def redirect_stores(out_dir: Path, llm_mode: bool) -> None:
     module has no side effects; only main() calls it.
     """
     shutil.rmtree(out_dir, ignore_errors=True)
-    os.environ["CHROMA_PATH"] = str(out_dir / "chroma")
-    os.environ["BM25_DIR"] = str(out_dir / "bm25")
+    os.environ["INDEX_PATH"] = str(out_dir / "index.db")
     os.environ["AUDIT_DB_PATH"] = str(out_dir / "audit.db")
     os.environ["ACCESS_POLICY_PATH"] = str(out_dir / "access_policy.json")
     os.environ["ACCESS_KEY_PATH"] = str(out_dir / "access.key")

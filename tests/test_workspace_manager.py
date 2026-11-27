@@ -27,8 +27,7 @@ def test_sanitize_workspace_id():
 
 def test_create_and_list_workspace(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
 
     ensure_base_dirs()
     create_workspace("accounting")
@@ -41,8 +40,7 @@ def test_create_and_list_workspace(tmp_path: Path, monkeypatch):
 
 def test_workspace_stats_empty(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
 
     ensure_base_dirs()
     stats = get_workspace_stats("nonexistent")
@@ -52,8 +50,7 @@ def test_workspace_stats_empty(tmp_path: Path, monkeypatch):
 
 def test_delete_workspace(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
 
     ensure_base_dirs()
     create_workspace("accounting")
@@ -68,8 +65,7 @@ def test_workspace_manager_cli(tmp_path: Path, monkeypatch, capsys):
     from conftest import TEST_PASSWORD
 
     monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
     monkeypatch.setattr("rag_lab.security.access.getpass.getpass", lambda _="": TEST_PASSWORD)
 
     # Without --as or with non-admin, create/delete is refused
@@ -102,8 +98,7 @@ def test_delete_workspace_escapes_sql_like_underscore_wildcard(tmp_path: Path, m
     db_file = tmp_path / "checkpoints.db"
     monkeypatch.setattr(settings, "db_uri", f"sqlite:///{db_file}")
     monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
 
     with closing(sqlite3.connect(db_file)) as conn, conn:
         conn.execute("CREATE TABLE checkpoints (thread_id TEXT)")
@@ -131,8 +126,7 @@ def test_delete_workspace_escapes_sql_like_underscore_wildcard(tmp_path: Path, m
 def test_workspace_stats_counts_nested_supported_files_and_ignores_unsupported(tmp_path: Path, monkeypatch):
     kb_dir = tmp_path / "knowledge_base"
     monkeypatch.setattr(settings, "knowledge_base_dir", str(kb_dir))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
 
     nested_kb = kb_dir / "engineering" / "architecture" / "2026"
     nested_kb.mkdir(parents=True)

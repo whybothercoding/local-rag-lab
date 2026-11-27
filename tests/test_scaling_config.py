@@ -36,5 +36,5 @@ def test_env_files_stay_out_of_git():
 
 def test_the_docs_state_what_does_not_scale():
     docs = (ROOT / "README.md").read_text(encoding="utf-8")
-    for local_file in ("bm25_indices/", "audit.db", "access_policy.json"):
+    for local_file in ("index.db", "audit.db", "access_policy.json"):
         assert local_file in docs

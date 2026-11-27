@@ -1,37 +1,54 @@
-"""Where chunk vectors live: embedded Chroma.
+"""The index: one SQLite file holding every workspace's chunk text, vectors, keyword index, clearance and manifest.
 
-Two rules hold at this boundary:
+Three rules:
 
-* **The clearance guard is in the base class.** `VectorStore.query()` calls `_search()` (which filters in the store) and
-  then applies `guard_hits()`: a chunk with no valid clearance tag, a clearance the caller may not read, or a workspace
-  other than the one asked about is dropped.
-* **Similarity means cosine similarity on Chroma's `1 - distance` scale.** The relevance gates are calibrated on it.
-  tests/test_vector_stores.py asserts the values, not just the order.
+* **One write.** `publish()` replaces a workspace's chunks, keywords and manifest in a single transaction. Readers see
+  the old index or the new one, and a failure leaves the old one serving: there is no second store to fall out of step.
+* **Clearance is stored once**, on the chunk. The keyword search joins to it, so the two searches cannot disagree.
+* **The clearance guard stays.** `query()` applies `guard_hits()` after the SQL filter: a chunk with no valid clearance,
+  one the caller may not read, or another workspace's is dropped.
 
-Collections are named `ws_<id>` and replaced atomically by renaming a `__build` collection.
+Search over vectors is exact (a matrix product), which at tens of thousands of chunks takes milliseconds. Similarity is
+cosine similarity; the relevance gates are calibrated on that scale. Chunk text is stored in the clear.
 """
 from __future__ import annotations
 
+import json
 import logging
-from abc import ABC, abstractmethod
+import os
+import sqlite3
+import threading
 from collections.abc import Iterator, Sequence
+from contextlib import closing
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from rag_lab.config import settings
 from rag_lab.retrieval.embedding_provider import FINGERPRINT_KEY
 
 logger = logging.getLogger("vector_store")
 
-_TEMP_SUFFIXES = ("__build", "__old")
+# English stemming; folds case and accents.
+TOKENIZER = "porter unicode61 remove_diacritics 2"
+
+_SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS workspaces (workspace TEXT PRIMARY KEY, version INTEGER NOT NULL, fingerprint TEXT, manifest TEXT);
+CREATE TABLE IF NOT EXISTS chunks (
+    workspace TEXT NOT NULL, id TEXT NOT NULL, clearance TEXT NOT NULL, text TEXT NOT NULL, meta TEXT NOT NULL,
+    vector BLOB NOT NULL, PRIMARY KEY (workspace, id));
+CREATE VIRTUAL TABLE IF NOT EXISTS chunk_words USING fts5(workspace UNINDEXED, id UNINDEXED, content, tokenize='{TOKENIZER}');
+"""
 
 
 class VectorStoreError(RuntimeError):
-    """The store returned something unusable. The message says how to fix it."""
+    """The index returned something unusable. The message says how to fix it."""
 
 
 class WorkspaceNotIndexed(LookupError):
-    """The store has no index for this workspace."""
+    """There is no index for this workspace."""
 
 
 @dataclass(frozen=True)
@@ -43,7 +60,7 @@ class Hit:
 
 
 def guard_hits(hits: Sequence[Hit], workspace: str, allowed_clearances: Sequence[str]) -> list[Hit]:
-    """Fail-closed check applied to every hit after the store's own filter.
+    """Fail-closed check applied to every hit after the SQL filter.
 
     A chunk with no clearance tag is treated as unreadable, never as public.
     """
@@ -60,38 +77,73 @@ def guard_hits(hits: Sequence[Hit], workspace: str, allowed_clearances: Sequence
     return kept
 
 
-class VectorStore(ABC):
-    name = ""
+def connect() -> sqlite3.Connection:
+    """A connection to the index, creating the file (owner-only) and its tables when missing."""
+    path = Path(settings.index_path)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
+    conn = sqlite3.connect(path, timeout=30)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.executescript(_SCHEMA)
+    return conn
 
+
+# One workspace's vectors for one set of clearances, reused until the next publish.
+_MATRICES: dict[tuple, tuple[list[tuple[str, str, str]], np.ndarray]] = {}
+_MATRICES_LOCK = threading.Lock()
+
+
+class VectorStore:
     def describe(self) -> str:
-        """Where this store is, for status output. Never contains a credential."""
-        return self.name
+        """Where the index is, for status output."""
+        return f"SQLite index at {settings.index_path}"
 
-    # --- what an adapter implements -----------------------------------------------------------------
-    @abstractmethod
     def workspaces(self) -> set[str]:
-        """Workspaces that have an index (or were created empty), without the temporary copies of a re-index."""
+        with closing(connect()) as conn:
+            return {row[0] for row in conn.execute("SELECT workspace FROM workspaces")}
 
-    @abstractmethod
     def ensure(self, workspace: str) -> None:
-        """Create an empty index for a new workspace if there is none."""
+        """Record an empty workspace if there is none."""
+        with closing(connect()) as conn, conn:
+            conn.execute("INSERT OR IGNORE INTO workspaces VALUES (?, 0, NULL, NULL)", (workspace,))
 
-    @abstractmethod
-    def exists(self, workspace: str) -> bool: ...
+    def _row(self, conn: sqlite3.Connection, workspace: str) -> tuple[int, str | None, str | None]:
+        row = conn.execute("SELECT version, fingerprint, manifest FROM workspaces WHERE workspace = ?",
+                           (workspace,)).fetchone()
+        if row is None:
+            raise WorkspaceNotIndexed(workspace)
+        return int(row[0]), row[1], row[2]
 
-    @abstractmethod
+    def exists(self, workspace: str) -> bool:
+        with closing(connect()) as conn:
+            return conn.execute("SELECT 1 FROM workspaces WHERE workspace = ?", (workspace,)).fetchone() is not None
+
     def count(self, workspace: str) -> int:
-        """Chunks in the workspace's index. Raises WorkspaceNotIndexed when it has none."""
+        with closing(connect()) as conn:
+            self._row(conn, workspace)
+            return int(conn.execute("SELECT COUNT(*) FROM chunks WHERE workspace = ?", (workspace,)).fetchone()[0])
 
-    @abstractmethod
     def collection_metadata(self, workspace: str) -> dict[str, Any] | None:
-        """What the index records about itself: at least FINGERPRINT_KEY when known. Raises WorkspaceNotIndexed."""
+        """What the index records about itself: the embedding model, when known."""
+        with closing(connect()) as conn:
+            fingerprint = self._row(conn, workspace)[1]
+        return {FINGERPRINT_KEY: fingerprint} if fingerprint else {}
 
-    @abstractmethod
+    def manifest(self, workspace: str) -> dict[str, Any] | None:
+        """What the last publish recorded about its sources and settings, or None."""
+        with closing(connect()) as conn:
+            row = conn.execute("SELECT manifest FROM workspaces WHERE workspace = ?", (workspace,)).fetchone()
+        return json.loads(row[0]) if row and row[0] else None
+
     def read_vectors(self, workspace: str) -> Iterator[tuple[str, list[float]]]:
         """(chunk text, vector) for every chunk, so an unchanged chunk need not be embedded again."""
+        with closing(connect()) as conn:
+            self._row(conn, workspace)
+            rows = conn.execute("SELECT text, vector FROM chunks WHERE workspace = ?", (workspace,)).fetchall()
+        for text, blob in rows:
+            yield text, [float(x) for x in np.frombuffer(blob, dtype=np.float32)]
 
-    @abstractmethod
     def publish(
         self,
         workspace: str,
@@ -100,171 +152,85 @@ class VectorStore(ABC):
         metadatas: list[dict[str, Any]],
         vectors: list[list[float]],
         fingerprint: str,
+        manifest: dict[str, Any] | None = None,
     ) -> None:
-        """Replace the workspace's index with these chunks atomically: readers see the old index or the new one, and a
-        failure leaves the old one serving."""
+        """Replace the workspace's index with these chunks in one transaction."""
+        if not len(ids) == len(documents) == len(metadatas) == len(vectors):
+            # zip() would silently drop the tail: those chunks would never be found.
+            raise ValueError(f"chunk lists differ in length ({len(ids)}, {len(documents)}, {len(metadatas)}, {len(vectors)})")
+        rows = [
+            (workspace, cid, str(meta.get("clearance", "")).strip().lower(), text, json.dumps(meta),
+             np.asarray(vector, dtype=np.float32).tobytes())
+            for cid, text, meta, vector in zip(ids, documents, metadatas, vectors)
+        ]
+        with closing(connect()) as conn, conn:
+            previous = conn.execute("SELECT version FROM workspaces WHERE workspace = ?", (workspace,)).fetchone()
+            conn.execute("DELETE FROM chunks WHERE workspace = ?", (workspace,))
+            conn.execute("DELETE FROM chunk_words WHERE workspace = ?", (workspace,))
+            conn.executemany("INSERT INTO chunks VALUES (?, ?, ?, ?, ?, ?)", rows)
+            conn.executemany("INSERT INTO chunk_words (workspace, id, content) VALUES (?, ?, ?)",
+                             [(workspace, cid, text) for cid, text in zip(ids, documents)])
+            conn.execute("INSERT OR REPLACE INTO workspaces VALUES (?, ?, ?, ?)",
+                         (workspace, (previous[0] if previous else 0) + 1, fingerprint,
+                          json.dumps(manifest) if manifest is not None else None))
 
-    @abstractmethod
-    def delete(self, workspace: str) -> None: ...
+    def delete(self, workspace: str) -> None:
+        with closing(connect()) as conn, conn:
+            for table in ("chunks", "chunk_words", "workspaces"):
+                conn.execute(f"DELETE FROM {table} WHERE workspace = ?", (workspace,))  # noqa: S608 - fixed names
 
-    @abstractmethod
+    def _matrix(self, workspace: str, allowed: tuple[str, ...]) -> tuple[list[tuple[str, str, str]], np.ndarray]:
+        with closing(connect()) as conn:
+            conn.execute("BEGIN")  # the version and the rows come from one snapshot
+            version = self._row(conn, workspace)[0]
+            key = (str(settings.index_path), os.stat(settings.index_path).st_ino, workspace, version, allowed)
+            with _MATRICES_LOCK:
+                cached = _MATRICES.get(key)
+            if cached is not None:
+                return cached
+            marks = ", ".join("?" for _ in allowed)
+            rows = conn.execute(
+                f"SELECT id, text, meta, vector FROM chunks WHERE workspace = ? AND clearance IN ({marks})",  # noqa: S608
+                (workspace, *allowed)).fetchall() if allowed else []
+        found = [(row[0], row[1], row[2]) for row in rows]
+        if rows:
+            matrix = np.stack([np.frombuffer(row[3], dtype=np.float32) for row in rows]).astype(np.float64)
+            norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+            matrix = matrix / np.where(norms == 0.0, 1.0, norms)
+        else:
+            matrix = np.zeros((0, 0))
+        with _MATRICES_LOCK:
+            for stale in [k for k in _MATRICES if k[:3] == key[:3] and k[3] != version]:
+                del _MATRICES[stale]
+            _MATRICES[key] = (found, matrix)
+        return found, matrix
+
     def _search(self, workspace: str, vector: list[float], n: int, allowed_clearances: Sequence[str]) -> list[Hit]:
-        """Nearest chunks, best first, filtered on the server to the allowed clearances where the store can."""
+        found, matrix = self._matrix(workspace, tuple(sorted({c.strip().lower() for c in allowed_clearances})))
+        if not found:
+            return []
+        query = np.asarray(vector, dtype=np.float64)
+        if query.shape[0] != matrix.shape[1]:
+            raise VectorStoreError(f"the index of '{workspace}' holds {matrix.shape[1]}-number vectors, the question has "
+                                   f"{query.shape[0]}: re-index with 'make sync FORCE=1'")
+        scores = matrix @ (query / (np.linalg.norm(query) or 1.0))
+        best = np.argsort(-scores, kind="stable")[:n]
+        return [Hit(id=found[i][0], document=found[i][1], metadata=json.loads(found[i][2]), similarity=float(scores[i]))
+                for i in best]
 
-    # --- what every store shares ---------------------------------------------------------------------
     def query(self, workspace: str, vector: list[float], n: int, allowed_clearances: Sequence[str]) -> list[Hit]:
         """Nearest chunks the caller may read. Raises WorkspaceNotIndexed when the workspace has no index."""
         return guard_hits(self._search(workspace, vector, n, allowed_clearances), workspace, allowed_clearances)
 
 
-# --- Chroma ---------------------------------------------------------------------------------------------------
-
-def _similarity(distance: float, space: str) -> float:
-    """Convert a Chroma distance to a cosine-like similarity for the collection's distance space.
-
-    Collections built by this version use cosine distance. Older ones use squared L2 on unit vectors,
-    where cosine = 1 - d / 2.
-    """
-    if space == "cosine":
-        return 1.0 - distance
-    return 1.0 - distance / 2.0
-
-
-class ChromaStore(VectorStore):
-    name = "chroma"
-    BATCH = 256
-
-    def describe(self) -> str:
-        return f"embedded Chroma at {settings.chroma_path}"
-
-    # Cosine distance keeps similarity meaningful whichever embedding model produced the vectors.
-    METADATA = {"hnsw:space": "cosine"}
-
-    def _client(self):
-        import chromadb
-
-        return chromadb.PersistentClient(path=settings.chroma_path)
-
-    @staticmethod
-    def _name(workspace: str) -> str:
-        return f"ws_{workspace}"
-
-    def _collection(self, workspace: str):
-        from chromadb.errors import NotFoundError
-
-        try:
-            return self._client().get_collection(name=self._name(workspace))
-        except NotFoundError as exc:
-            raise WorkspaceNotIndexed(workspace) from exc
-
-    def workspaces(self) -> set[str]:
-        found = set()
-        for col in self._client().list_collections():
-            name = getattr(col, "name", str(col))
-            if name.startswith("ws_") and not name.endswith(_TEMP_SUFFIXES):
-                found.add(name[3:])
-        return found
-
-    def ensure(self, workspace: str) -> None:
-        self._client().get_or_create_collection(name=self._name(workspace), metadata=dict(self.METADATA))
-
-    def exists(self, workspace: str) -> bool:
-        return self._name(workspace) in [getattr(c, "name", str(c)) for c in self._client().list_collections()]
-
-    def count(self, workspace: str) -> int:
-        return int(self._collection(workspace).count())
-
-    def collection_metadata(self, workspace: str) -> dict[str, Any] | None:
-        meta = getattr(self._collection(workspace), "metadata", None)
-        return dict(meta) if isinstance(meta, dict) else None
-
-    def read_vectors(self, workspace: str) -> Iterator[tuple[str, list[float]]]:
-        collection = self._collection(workspace)
-        total = collection.count()
-        for offset in range(0, total, 1000):
-            page = collection.get(include=["documents", "embeddings"], limit=1000, offset=offset)
-            texts, vectors = page.get("documents") or [], page.get("embeddings")
-            if vectors is None or len(texts) != len(vectors):
-                raise VectorStoreError(f"the index of '{workspace}' returned documents without matching vectors")
-            for text, vector in zip(texts, vectors):
-                yield text, [float(x) for x in vector]
-
-    def publish(self, workspace, ids, documents, metadatas, vectors, fingerprint) -> None:
-        """Build the new collection beside the live one, then swap them by renaming.
-
-        Readers see the old index until the swap, and the gap while it happens is two renames long. If the swap fails
-        the old collection is put back, so a failed publish never loses the live index.
-        """
-        client = self._client()
-        name = self._name(workspace)
-        build_name, old_name = f"{name}__build", f"{name}__old"
-        self._delete_quiet(client, build_name)
-        self._delete_quiet(client, old_name)
-        building = client.create_collection(name=build_name, metadata={**self.METADATA, FINGERPRINT_KEY: fingerprint})
-        for start in range(0, len(ids), self.BATCH):
-            end = start + self.BATCH
-            building.add(ids=ids[start:end], documents=documents[start:end], metadatas=metadatas[start:end],
-                         embeddings=vectors[start:end])
-
-        live_exists = name in [getattr(c, "name", str(c)) for c in client.list_collections()]
-        if live_exists:
-            client.get_collection(name).modify(name=old_name)
-        try:
-            building.modify(name=name)
-        except Exception:
-            logger.exception("Could not publish collection %s; restoring the previous index", name)
-            if live_exists:
-                client.get_collection(old_name).modify(name=name)
-            raise
-        self._delete_quiet(client, old_name)
-
-    def delete(self, workspace: str) -> None:
-        client = self._client()
-        name = self._name(workspace)
-        for target in (name, f"{name}__build", f"{name}__old"):
-            self._delete_quiet(client, target)
-
-    @staticmethod
-    def _delete_quiet(client, name: str) -> None:
-        try:
-            client.delete_collection(name=name)
-        except Exception as exc:
-            logger.debug("Collection %s was not deleted (%s)", name, exc)
-
-    def _search(self, workspace, vector, n, allowed_clearances) -> list[Hit]:
-        collection = self._collection(workspace)
-        raw_meta = getattr(collection, "metadata", None)
-        space = str(raw_meta.get("hnsw:space", "l2")) if isinstance(raw_meta, dict) else "l2"
-        try:
-            results = collection.query(
-                query_embeddings=[vector],  # type: ignore[arg-type]  # chroma stubs want numpy; lists are accepted
-                n_results=n,
-                where={"clearance": {"$in": list(allowed_clearances)}},  # type: ignore[dict-item]
-            )
-        except Exception as exc:
-            # Ask without the filter and let the guard in VectorStore.query() do the filtering. The failure is logged
-            # (never silent) and the fetch is widened so the guard still finds `n` readable chunks.
-            logger.warning("Chroma workspace filter failed for %s (%s); fetching unfiltered and guarding in Python",
-                           workspace, exc)
-            results = collection.query(query_embeddings=[vector], n_results=max(n * 10, 100))  # type: ignore[arg-type]
-        docs = (results.get("documents") or [[]])[0]
-        metas = (results.get("metadatas") or [[]])[0] or [{}] * len(docs)
-        ids = (results.get("ids") or [[]])[0]
-        distances = (results.get("distances") or [[]])[0] or [2.0] * len(docs)
-        return [
-            Hit(id=cid, document=doc, metadata=dict(meta or {}), similarity=_similarity(float(distance), space))
-            for doc, meta, cid, distance in zip(docs, metas, ids, distances)
-        ]
-
-
 def get_vector_store() -> VectorStore:
-    return ChromaStore()
+    return VectorStore()
 
 
 def vector_store_status() -> tuple[bool, str]:
-    """(healthy, one line) for `make status`: where the vectors are, and whether the store answers."""
+    """(healthy, one line) for `make status`: where the index is, and whether it answers."""
     store = get_vector_store()
     try:
         return True, f"{store.describe()}: {len(store.workspaces())} workspace(s)"
     except Exception as exc:
-        return False, f"{store.describe()} is unreachable ({type(exc).__name__}): dense retrieval is unavailable"
+        return False, f"{store.describe()} is unreadable ({type(exc).__name__}): search is unavailable"

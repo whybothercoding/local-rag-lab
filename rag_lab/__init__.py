@@ -1,7 +1,7 @@
 """Local RAG Lab.
 
 Importing the package anchors runtime data at the repository root and switches off every model-hub
-and telemetry call before any submodule (chromadb, fastembed) is imported. Keep this file free of
+and telemetry call before any submodule (fastembed) is imported. Keep this file free of
 project imports: eval.py and the test setup redirect stores through the environment first.
 """
 import os
@@ -14,4 +14,3 @@ ROOT = Path(os.environ.get("RAG_LAB_HOME") or Path(__file__).resolve().parents[1
 # Runtime never contacts a model hub or telemetry endpoint. Only fetch_models re-enables the hub,
 # itself, before huggingface_hub is imported.
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
-os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")

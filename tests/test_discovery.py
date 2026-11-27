@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from rag_lab.ingestion.ingest import ingest_workspace
+from conftest import indexed_chunks
 from rag_lab.config import settings
 from rag_lab.storage.workspace_manager import (
     discover_knowledge_base_workspaces,
@@ -16,8 +17,7 @@ def storage(tmp_path: Path, monkeypatch) -> Path:
     kb = tmp_path / "knowledge_base"
     kb.mkdir()
     monkeypatch.setattr(settings, "knowledge_base_dir", str(kb))
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
     monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
     return kb
 
@@ -115,7 +115,6 @@ def test_ingest_skips_oversized_empty_and_invalid_clearance_files(storage, monke
 
 
 def test_ingest_reclassifies_when_clearance_changes_and_supports_folder_clearance(storage):
-    import chromadb
     import rag_lab.storage.workspace_manager as workspace_manager
     ws_dir = storage / "ops"
     ws_dir.mkdir()
@@ -130,8 +129,7 @@ def test_ingest_reclassifies_when_clearance_changes_and_supports_folder_clearanc
     res2 = ingest_workspace("ops", str(ws_dir))
     assert res2.ok and not res2.unchanged
 
-    client = chromadb.PersistentClient(path=settings.chroma_path)
-    metas = client.get_collection("ws_ops").get()["metadatas"]
+    metas = [m for _, _, m in indexed_chunks("ops").values()]
     assert all(m["clearance"] == "secret" for m in metas)
 
     # Folder-level .clearance file sets default clearance for unlabelled files in that folder
@@ -141,7 +139,7 @@ def test_ingest_reclassifies_when_clearance_changes_and_supports_folder_clearanc
     (sub / "note.txt").write_text("Executive board meeting schedule.")
     res3 = ingest_workspace("ops", str(ws_dir))
     assert res3.ok and not res3.unchanged
-    all_metas = client.get_collection("ws_ops").get()["metadatas"]
+    all_metas = [m for _, _, m in indexed_chunks("ops").values()]
     note_metas = [m for m in all_metas if "note.txt" in m["source"]]
     assert note_metas and all(m["clearance"] == "confidential" for m in note_metas)
 
@@ -247,17 +245,15 @@ def _pdf_workspace(storage, pages):
 def test_pdf_chunks_and_citations_carry_their_page(storage):
     from rag_lab.retrieval.citation import source_file
     from rag_lab.retrieval.sparse_search import search_sparse_chunks
-    from rag_lab.storage.vector_store import get_vector_store
 
     ws_dir = _pdf_workspace(storage, ["Overview of the year.", "The retention period is seven years.", "Appendix."])
     assert ingest_workspace("reports", str(ws_dir)).ok
 
-    hits = search_sparse_chunks("reports", "retention period", top_n=3, allowed_clearances=["public"], base_dir=settings.bm25_dir)
+    hits = search_sparse_chunks("reports", "retention period", top_n=3, allowed_clearances=["public"])
     assert hits[0]["citation"].endswith("annual.pdf (p. 2)")
     assert source_file("annual.pdf (p. 2)") == "annual.pdf"  # the eval and the audit harvest still see the file
 
-    collection = get_vector_store()
-    metas = [m for m in collection._collection("reports").get()["metadatas"]]
+    metas = [m for _, _, m in indexed_chunks("reports").values()]
     assert sorted(m["page"] for m in metas) == [1, 2, 3]
 
 

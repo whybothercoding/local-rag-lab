@@ -3,7 +3,7 @@
 Verifies:
 1. Clearance taxonomy (public, internal, confidential, secret) and hierarchical inheritance.
 2. Document frontmatter / header parsing during ingestion.
-3. Metadata filtering in ChromaDB and SQLite FTS5 search.
+3. Clearance filtering in vector and keyword search.
 4. Total retrieval isolation: users with lower clearance cannot retrieve or view chunks
    from higher clearance documents even with exact keyword matches.
 """
@@ -18,7 +18,8 @@ from rag_lab.security.access import (
     issue_token,
 )
 from rag_lab.ingestion.ingest import _extract_doc_clearance, ingest_workspace
-from rag_lab.retrieval.sparse_search import index_sparse_chunks, search_sparse_chunks
+from rag_lab.retrieval.sparse_search import search_sparse_chunks
+from conftest import publish_chunks
 from rag_lab.pipeline.retrieval import hybrid_retrieval_node
 from rag_lab.config import settings
 
@@ -69,9 +70,9 @@ def test_extract_doc_clearance():
         _extract_doc_clearance("# clearance: restricted\nClassified content.")
 
 
-def test_sparse_search_clearance_filtering(tmp_path: Path):
+def test_sparse_search_clearance_filtering(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
     ws_id = "test_clearance_ws"
-    bm25_dir = str(tmp_path / "bm25")
 
     chunk_ids = ["c1", "c2", "c3"]
     sources = ["handbook.md", "finances.md", "keys.md"]
@@ -82,21 +83,13 @@ def test_sparse_search_clearance_filtering(tmp_path: Path):
     ]
     clearances = ["public", "confidential", "secret"]
 
-    index_sparse_chunks(
-        workspace_id=ws_id,
-        chunk_ids=chunk_ids,
-        sources=sources,
-        chunks=chunks,
-        clearances=clearances,
-        base_dir=bm25_dir,
-    )
+    publish_chunks(ws_id, chunk_ids, sources, chunks, clearances)
 
     # 1. Public user query
     pub_res = search_sparse_chunks(
         workspace_id=ws_id,
         query="database passphrase",
         allowed_clearances=["public"],
-        base_dir=bm25_dir,
     )
     # The secret chunk matches the query words, but user only has public clearance!
     assert len(pub_res) == 0
@@ -106,7 +99,6 @@ def test_sparse_search_clearance_filtering(tmp_path: Path):
         workspace_id=ws_id,
         query="compensation profits",
         allowed_clearances=["public", "internal", "confidential"],
-        base_dir=bm25_dir,
     )
     assert len(conf_res) == 1
     assert conf_res[0]["id"] == "c2"
@@ -116,7 +108,6 @@ def test_sparse_search_clearance_filtering(tmp_path: Path):
         workspace_id=ws_id,
         query="database passphrase",
         allowed_clearances=["public", "internal", "confidential"],
-        base_dir=bm25_dir,
     )
     assert len(conf_secret) == 0
 
@@ -125,7 +116,6 @@ def test_sparse_search_clearance_filtering(tmp_path: Path):
         workspace_id=ws_id,
         query="database passphrase",
         allowed_clearances=["public", "internal", "confidential", "secret"],
-        base_dir=bm25_dir,
     )
     assert len(sec_res) == 1
     assert sec_res[0]["id"] == "c3"
@@ -135,7 +125,6 @@ def test_sparse_search_clearance_filtering(tmp_path: Path):
         workspace_id=ws_id,
         query="database passphrase",
         allowed_clearances=[],
-        base_dir=bm25_dir,
     )
     assert empty_res == []
 
@@ -153,14 +142,9 @@ def test_hybrid_retrieval_clearance_enforcement(tmp_path: Path, monkeypatch):
         "---\nclearance: secret\n---\nProject Quantum master encryption secret key is XYZ-999."
     )
 
-    chroma_dir = str(tmp_path / "chroma")
-    bm25_dir = str(tmp_path / "bm25")
     policy_path = str(tmp_path / "access_policy.json")
 
-    monkeypatch.setattr(settings, "chroma_path", chroma_dir)
-    monkeypatch.setattr(settings, "bm25_dir", bm25_dir)
-    monkeypatch.setattr(settings, "chroma_path", chroma_dir)
-    monkeypatch.setattr(settings, "bm25_dir", bm25_dir)
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
     monkeypatch.setattr(settings, "access_policy_path", policy_path)
     monkeypatch.setattr(settings, "access_policy_path", policy_path)
 
@@ -198,80 +182,3 @@ def test_hybrid_retrieval_clearance_enforcement(tmp_path: Path, monkeypatch):
     # Alice has secret clearance and should receive the relevant chunk
     found_secret = any("XYZ-999" in doc for doc in alice_out.get("documents", []))
     assert found_secret is True
-
-
-def test_hybrid_retrieval_chroma_where_fallback_still_filters_clearance(tmp_path: Path, mocker, monkeypatch):
-    """When Chroma's where filter raises an exception, the Python post-filter must still enforce clearance."""
-    policy_path = str(tmp_path / "access_policy.json")
-    monkeypatch.setattr(settings, "access_policy_path", policy_path)
-    monkeypatch.setattr(settings, "access_policy_path", policy_path)
-    add_user("bob", "Password123!@#", path=policy_path)
-
-    fake_collection = mocker.MagicMock()
-
-    def query_side_effect(**kwargs):
-        if "where" in kwargs:
-            raise RuntimeError("legacy collection without where index")
-        return {
-            "documents": [[
-                "Public holiday schedule and general office hours.",
-                "Secret master key XYZ-999 for production vault.",
-            ]],
-            "metadatas": [[
-                {"source": "public.md", "clearance": "public"},
-                {"source": "secret.md", "clearance": "secret"},
-            ]],
-            "ids": [["c_pub", "c_sec"]],
-            "distances": [[0.1, 0.05]],
-        }
-
-    fake_collection.query.side_effect = query_side_effect
-    fake_client = mocker.MagicMock()
-    fake_client.get_collection.return_value = fake_collection
-    mocker.patch("chromadb.PersistentClient", return_value=fake_client)  # what ChromaStore opens
-    mocker.patch("rag_lab.pipeline.retrieval.search_sparse_chunks", return_value=[])
-
-    out = hybrid_retrieval_node({
-        "workspace_id": "legacy_ws",
-        "principal": "bob",
-        # One question about the public document; the secret one is returned by the unfiltered fallback query.
-        "sanitized_question": "What are the general office hours?",
-    })
-    for doc in out["documents"]:
-        assert "XYZ-999" not in doc
-    assert any("office hours" in doc for doc in out["documents"])
-
-
-class _DummyBM25:
-    def get_scores(self, tokenized_query):
-        return [1.0, 2.0]
-
-
-def test_legacy_pickle_sparse_search_is_refused_fail_closed(tmp_path: Path):
-    """Legacy .pkl files are never unpickled (preventing arbitrary code execution) and fail closed."""
-    import pickle
-
-    bm25_dir = tmp_path / "bm25_legacy"
-    bm25_dir.mkdir()
-    pkl_path = bm25_dir / "legacy_ws.pkl"
-    with open(pkl_path, "wb") as handle:
-        pickle.dump(
-            {
-                "bm25": _DummyBM25(),
-                "chunks": ["Public handbook guidelines", "Secret encryption key XYZ-999"],
-                "metadatas": [
-                    {"source": "handbook.md", "clearance": "public"},
-                    {"source": "vault.md", "clearance": "secret"},
-                ],
-                "ids": ["id_pub", "id_sec"],
-            },
-            handle,
-        )
-
-    res = search_sparse_chunks(
-        "legacy_ws",
-        "encryption key handbook",
-        allowed_clearances=["public", "secret"],
-        base_dir=str(bm25_dir),
-    )
-    assert res == []

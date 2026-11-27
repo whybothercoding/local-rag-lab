@@ -1,5 +1,4 @@
 """Embedding provider contract: no silent model switch, fingerprinted indexes, and a labelled mismatch."""
-import chromadb
 import httpx
 import pytest
 
@@ -7,6 +6,7 @@ import rag_lab.retrieval.embedding_provider as embedding_provider
 from rag_lab.pipeline.state import BLOCKING_DEGRADED_PREFIXES
 from rag_lab.pipeline.retrieval import _embedding_mismatch, hybrid_retrieval_node
 from rag_lab.config import settings
+from rag_lab.storage.vector_store import get_vector_store
 from rag_lab.retrieval.embedding_provider import (
     FINGERPRINT_KEY,
     EmbeddingUnavailableError,
@@ -96,13 +96,8 @@ def test_stored_fingerprint_prefers_collection_metadata_then_manifest():
     assert stored_fingerprint({}, {}) is None
 
 
-def test_ingest_stamps_the_fingerprint_on_the_live_collection(rollback_index):
-    client = chromadb.PersistentClient(path=settings.chroma_path)
-    meta = client.get_collection("ws_default").metadata
-    assert meta[FINGERPRINT_KEY] == embedding_fingerprint()
-    assert meta["hnsw:space"] == "cosine"
-    names = [c.name for c in client.list_collections()]
-    assert "ws_default__build" not in names and "ws_default__old" not in names
+def test_ingest_stamps_the_fingerprint_on_the_live_index(rollback_index):
+    assert get_vector_store().collection_metadata("default")[FINGERPRINT_KEY] == embedding_fingerprint()
 
 
 # --- retrieval refuses to compare vectors from two models ----------------------
@@ -140,7 +135,6 @@ def test_legacy_collection_without_metadata_is_checked_against_the_manifest(roll
 
 def test_index_of_unknown_origin_is_queried(tmp_path, monkeypatch):
     """No metadata and no manifest: nothing to compare, so retrieval proceeds as before."""
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path))
     monkeypatch.setattr("rag_lab.pipeline.retrieval.embedding_fingerprint", lambda: OLLAMA_FINGERPRINT)
     assert _embedding_mismatch("default", {"hnsw:space": "l2"}) is None
     (tmp_path / "default_manifest.json").write_text("not json", encoding="utf-8")

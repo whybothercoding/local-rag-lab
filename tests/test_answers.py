@@ -78,15 +78,14 @@ def test_dense_outage_is_recorded_and_sparse_results_still_return(rollback_index
     def broken_client(*args, **kwargs):
         raise RuntimeError("vector store offline")
 
-    monkeypatch.setattr("chromadb.PersistentClient", broken_client)  # what ChromaStore opens
+    monkeypatch.setattr("rag_lab.storage.vector_store.VectorStore.query", broken_client)
     state = hybrid_retrieval_node(_retrieval_state(ROLLBACK_QUESTION))
     assert "dense_retrieval_unavailable: RuntimeError" in state["degraded"]
     assert state["documents"], "keyword retrieval should still answer from the index"
 
 
 def test_missing_index_is_reported_as_not_indexed(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "empty-chroma"))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "empty-bm25"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
     state = hybrid_retrieval_node(_retrieval_state(ROLLBACK_QUESTION, workspace="ghost"))
     assert any(note.startswith("not_indexed") for note in state["degraded"])
     assert state["documents"] == []
@@ -110,8 +109,7 @@ def test_model_failure_gives_a_labelled_extractive_answer(monkeypatch):
 
 
 def test_seeded_documents_cannot_bypass_retrieval(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "empty-chroma"))
-    monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "empty-bm25"))
+    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
     state = hybrid_retrieval_node({
         "sanitized_question": ROLLBACK_QUESTION,
         "workspace_id": "ghost",
