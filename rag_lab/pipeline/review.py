@@ -29,26 +29,9 @@ def _normalize_decision(raw: Any) -> dict[str, str]:
 
 
 def _review_reasons(state: StateInput) -> list[str]:
-    """Why an answer must be looked at by a person even for an account on auto_approve."""
-    reasons: list[str] = []
-    hallucination = state.get("hallucination_status", "") or "grounded"
-    relevance = state.get("relevance_status", "") or "relevant"
-    telemetry = state.get("telemetry", {}) or {}
-    if hallucination != "grounded":
-        reasons.append(f"groundedness check did not pass ({hallucination})")
-        # Say why, so the reviewer knows what to look for without reading telemetry.
-        if telemetry.get("unsupported_numbers"):
-            reasons.append(
-                "answer states figures not found in the sources: " + ", ".join(telemetry["unsupported_numbers"])
-            )
-        if telemetry.get("generation_retry_skipped"):
-            reasons.append(f"not regenerated: {telemetry['generation_retry_skipped']}")
-    if relevance != "relevant":
-        reasons.append(f"relevance check did not pass ({relevance})")
-    # An abstention is no exception: "nothing found" from a search that was broken or tampered with is exactly the
-    # answer a person must look at. A clean abstention still releases like any other grounded, relevant answer.
-    reasons.extend(note for note in state.get("degraded", []) if note.startswith(BLOCKING_DEGRADED_PREFIXES))
-    return reasons
+    """Why an answer must be looked at by a person even for an account on auto_approve: evidence that may be
+    incomplete or contradictory. An abstention is no exception: "nothing found" from a broken search must be seen."""
+    return [note for note in state.get("degraded", []) if note.startswith(BLOCKING_DEGRADED_PREFIXES)]
 
 
 def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
@@ -131,9 +114,6 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
             "review_reasons": reasons,
             "answer_sha256": _sha256(gen),
             "citations": state.get("citations", []),
-            "groundedness_ratio": state.get("telemetry", {}).get("groundedness_ratio"),
-            "hallucination_status": state.get("hallucination_status", ""),
-            "relevance_status": state.get("relevance_status", ""),
             "degraded": state.get("degraded", []),
         },
     )

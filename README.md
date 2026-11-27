@@ -15,25 +15,17 @@ A local, offline retrieval-augmented generation pipeline (LangGraph) that checks
 - **Access control:** roles, per-document clearance, signed session tokens, hash-chained audit log, human review for answers that fail a check. See [Threat model](#threat-model).
 
 ```text
-[START] ──> [guardrail] ──(fail)──> [END]
-                 │ (pass)
+[START] ──> [guardrail] ──(denied)──> [END]
+                 │
           [contextualize]   (follow-up -> standalone question)
                  │
              [router] ──(chitchat)──> [chitchat] ──> [END]
-                 │ (rag)
-             [retrieve] <──────── [rewrite] <──────────────────┐
-                 │                    ▲                        │
-          [sanitize_context]          │                        │
-                 │                    │                        │
-            [grade_docs] ──(rewrite)──┘                        │
-                 │ (approved | circuit_break)                  │
-             [generate] <────────────────────┐                 │
-                 │                           │ (retry)         │
-        [grade_hallucination] ───────────────┘                 │
-                 │ (grounded)                                  │
-          [grade_relevance] ──(irrelevant)─────────────────────┘
-                 │ (relevant | circuit_break)
-          [human_approval] ──> [END]
+                 │
+             [retrieve]     (both searches, permitted files only; rerank; relevance gate)
+                 │
+             [generate]     (the model picks source lines; they are copied word for word)
+                 │
+          [human_approval] ──> [END]   (waits for an admin only on incomplete or conflicting evidence)
 ```
 
 The generated topology is [`docs/architecture.mmd`](docs/architecture.mmd) (`make graph`); a test fails when it goes stale.

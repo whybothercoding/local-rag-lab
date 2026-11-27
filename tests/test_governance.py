@@ -225,35 +225,6 @@ def test_a_forged_retention_base_cannot_cover_up_truncation(audit_path, anchor_p
     assert any("retention_prune" in problem for problem in problems), problems
 
 
-def test_idle_checkpoint_threads_are_pruned_but_threads_awaiting_review_are_kept(tmp_path, rollback_index):
-    from rag_lab.pipeline.graph import workflow
-    from conftest import token_for as token
-
-    uri = f"sqlite:///{tmp_path / 'checkpoints.db'}"
-    idle = {"configurable": {"thread_id": "idle-denied"}}
-    waiting = {"configurable": {"thread_id": "awaiting-review"}}
-    with get_checkpointer(uri=uri) as saver:
-        engine = workflow.compile(checkpointer=saver)
-        engine.invoke({"workspace_id": "default", "principal_token": token("dave"),
-                       "question": "anything", "telemetry": {}}, config=idle)
-        engine.invoke({
-            "workspace_id": "default", "session_id": "awaiting-review",
-            "principal_token": token("carol"), "question": "What is the rollback SLA?",
-            "sanitized_question": "", "documents": [], "citations": [], "generation": "",
-            "intent": "", "is_safe": True, "grade_status": "",
-            "hallucination_status": "", "relevance_status": "", "retry_count": 0,
-            "history": [], "telemetry": {}, "degraded": [],
-        }, config=waiting)
-        assert engine.get_state(waiting).next == ("human_approval",)
-
-    # A negative period makes every thread "older than the cutoff", so only the review gate can keep one.
-    removed = prune_checkpoints(-1, uri=uri)
-    assert removed == 1
-    with get_checkpointer(uri=uri) as saver:
-        assert saver.get_tuple(waiting) is not None
-        assert saver.get_tuple(idle) is None
-
-
 # --- G14: backups -----------------------------------------------------------
 
 def test_backup_verifies_excludes_keys_and_detects_tampering(tmp_path):
@@ -339,40 +310,6 @@ def test_verify_anchors_detects_malformed_lines_broken_chain_and_missing_fields(
     assert any("not a JSON object" in p for p in problems)
     assert any("chaining to the previous anchor is broken" in p for p in problems)
     assert any("missing or invalid seq/hash fields" in p for p in problems)
-
-
-def test_audit_cli_subcommands(capsys):
-    import rag_lab.security.audit as audit
-    # 1. anchor on empty log or populated log, head, tail, verify, feedback
-    record(
-        "hitl_decision",
-        workspace_id="default",
-        session_id="s-rej",
-        data={
-            "released": False,
-            "approver": "bob",
-            "reason": "Citation mismatch",
-            "groundedness_ratio": "0.50",
-            "degraded": [],
-            "citations": ["doc.md (chunk 0)"],
-        },
-    )
-    assert audit.main(["anchor"]) == 0
-    assert "Anchored seq" in capsys.readouterr().out
-
-    assert audit.main(["head"]) == 0
-    assert len(capsys.readouterr().out.strip()) == 64
-
-    assert audit.main(["verify"]) == 0
-    assert "Chain OK" in capsys.readouterr().out
-
-    assert audit.main(["tail", "-n", "5", "--workspace", "default"]) == 0
-    assert "hitl_decision" in capsys.readouterr().out
-
-    assert audit.main(["feedback", "-n", "5", "--workspace", "default"]) == 0
-    fb_out = capsys.readouterr().out
-    assert "Citation mismatch" in fb_out
-    assert "approver=bob" in fb_out
 
 
 def test_backup_verify_edge_cases_and_cli(tmp_path, monkeypatch, capsys):
@@ -494,3 +431,65 @@ def test_ui_sign_out_session_expiry_and_review_flows(rollback_index):
         assert st_after.next == ()
         assert st_after.values.get("generation")
 
+
+def test_idle_checkpoint_threads_are_pruned_but_threads_awaiting_review_are_kept(tmp_path, rollback_index):
+    from rag_lab.pipeline.graph import workflow
+    from conftest import token_for as token
+
+    uri = f"sqlite:///{tmp_path / 'checkpoints.db'}"
+    idle = {"configurable": {"thread_id": "idle-denied"}}
+    waiting = {"configurable": {"thread_id": "awaiting-review"}}
+    with get_checkpointer(uri=uri) as saver:
+        engine = workflow.compile(checkpointer=saver)
+        engine.invoke({"workspace_id": "default", "principal_token": token("dave"),
+                       "question": "anything", "telemetry": {}}, config=idle)
+        engine.invoke({
+            "workspace_id": "default", "session_id": "awaiting-review",
+            "principal_token": token("carol"), "question": "What is the rollback SLA?",
+            "sanitized_question": "", "documents": [], "citations": [], "generation": "",
+            "intent": "", "is_safe": True, "grade_status": "",
+            "hallucination_status": "", "relevance_status": "", "retry_count": 0,
+            "history": [], "telemetry": {}, "degraded": [],
+        }, config=waiting)
+        assert engine.get_state(waiting).next == ("human_approval",)
+
+    # A negative period makes every thread "older than the cutoff", so only the review gate can keep one.
+    removed = prune_checkpoints(-1, uri=uri)
+    assert removed == 1
+    with get_checkpointer(uri=uri) as saver:
+        assert saver.get_tuple(waiting) is not None
+        assert saver.get_tuple(idle) is None
+
+
+def test_audit_cli_subcommands(capsys):
+    import rag_lab.security.audit as audit
+    # 1. anchor on empty log or populated log, head, tail, verify, feedback
+    record(
+        "hitl_decision",
+        workspace_id="default",
+        session_id="s-rej",
+        data={
+            "released": False,
+            "approver": "bob",
+            "reason": "Citation mismatch",
+            "groundedness_ratio": "0.50",
+            "degraded": [],
+            "citations": ["doc.md (chunk 0)"],
+        },
+    )
+    assert audit.main(["anchor"]) == 0
+    assert "Anchored seq" in capsys.readouterr().out
+
+    assert audit.main(["head"]) == 0
+    assert len(capsys.readouterr().out.strip()) == 64
+
+    assert audit.main(["verify"]) == 0
+    assert "Chain OK" in capsys.readouterr().out
+
+    assert audit.main(["tail", "-n", "5", "--workspace", "default"]) == 0
+    assert "hitl_decision" in capsys.readouterr().out
+
+    assert audit.main(["feedback", "-n", "5", "--workspace", "default"]) == 0
+    fb_out = capsys.readouterr().out
+    assert "Citation mismatch" in fb_out
+    assert "approver=bob" in fb_out

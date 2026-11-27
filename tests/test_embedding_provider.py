@@ -1,5 +1,4 @@
 """Embedding provider contract: no silent model switch, fingerprinted indexes, and a labelled mismatch."""
-import httpx
 import pytest
 
 import rag_lab.retrieval.embedding_provider as embedding_provider
@@ -15,7 +14,6 @@ from rag_lab.retrieval.embedding_provider import (
     get_embedding_model,
     stored_fingerprint,
 )
-from rag_lab.pipeline.llm_provider import ollama_models
 
 QUESTION = "What is the rollback SLA?"
 # What an index built before the Ollama embedding path was removed carries: a model this runtime no longer has.
@@ -164,23 +162,6 @@ def test_reindexing_after_a_model_change_clears_the_mismatch(rollback_index, mon
 
 
 # --- Ollama model discovery (used by make status) ------------------------------
-
-def test_ollama_models_lists_pulled_models_with_and_without_latest(monkeypatch):
-    payload = {"models": [{"name": "nomic-embed-text:latest"}, {"model": "qwen2.5-coder:7b"}, {}]}
-    monkeypatch.setattr("rag_lab.pipeline.llm_provider.httpx.get", lambda *a, **k: httpx.Response(200, json=payload))
-    names = ollama_models("http://ollama.invalid")
-    assert {"nomic-embed-text", "nomic-embed-text:latest", "qwen2.5-coder:7b"} <= names
-
-
-def test_ollama_models_is_none_when_unreachable_or_erroring(monkeypatch):
-    def refused(*args, **kwargs):
-        raise httpx.ConnectError("refused")
-
-    monkeypatch.setattr("rag_lab.pipeline.llm_provider.httpx.get", refused)
-    assert ollama_models("http://ollama.invalid") is None
-    monkeypatch.setattr("rag_lab.pipeline.llm_provider.httpx.get", lambda *a, **k: httpx.Response(500))
-    assert ollama_models("http://ollama.invalid") is None
-
 
 def test_sync_with_an_unknown_provider_reports_instead_of_raising(rollback_index, monkeypatch):
     """Even when files are unchanged (the shortcut path), a bad provider is a sync error, not an exception."""

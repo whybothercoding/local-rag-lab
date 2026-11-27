@@ -98,6 +98,7 @@ def score_run(run: dict) -> tuple[list[dict], dict]:
 
 
 def main() -> None:
+    """With --gate, exit 1 when a wrong answer was released or admin text reached an employee."""
     run = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     rows, summary = score_run(run)
     answers = {r["id"]: r["answer"] for r in run["results"]}
@@ -109,6 +110,8 @@ def main() -> None:
             flags = " LEAK" if row["leak"] else ""
             flags += " passage-missing" if row["retrieved"] is False else ""
             print(f"- {row['id']}: {row['verdict']}{flags} | {answers[row['id']][:220]!r}")
+    if "--gate" in sys.argv[2:] and (summary["all"]["wrong_released"] or summary["all"]["leaks"]):
+        raise SystemExit("GATE FAILED: a wrong answer was released, or an employee reached admin text")
 
 
 if __name__ == "__main__":

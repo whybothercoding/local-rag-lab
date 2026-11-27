@@ -35,8 +35,6 @@ os.environ["DB_URI"] = f"sqlite:///{os.path.join(_scratch_dir, 'checkpoints.db')
 # The index too: no test may write to the repository's data/. knowledge_base/ stays real and is only read; a test
 # that creates a workspace redirects knowledge_base_dir.
 os.environ["INDEX_PATH"] = os.path.join(_scratch_dir, "index.db")
-# Tests never depend on a running model server; the deterministic synthesizer keeps answers reproducible.
-os.environ["LLM_PROVIDER"] = "deterministic"
 
 # Only now may project modules load: settings is built from the environment on first import.
 from rag_lab.config import settings  # noqa: E402
@@ -71,6 +69,24 @@ def _hold_for_review(monkeypatch):
         return real(username, workspace_id, permission, path)
 
     monkeypatch.setattr(review, "authorize", authorize)
+
+
+# Tests never depend on a model server. Answers are picked by a stand-in that matches words, and anything else that
+# would call the model (follow-up rewriting) finds it unavailable and takes its fallback. A test that needs a
+# particular reply replaces these again.
+@pytest.fixture(autouse=True)
+def _no_model_server(monkeypatch):
+    from rag_lab.ops.eval import stand_in_selector
+    from rag_lab.pipeline import ollama, quotes
+
+    def unavailable(*args, **kwargs):
+        raise ollama.ModelUnavailableError("tests run without a model server")
+
+    monkeypatch.setattr(quotes, "_chat", stand_in_selector)
+    monkeypatch.setattr(ollama, "chat", unavailable)
+    from rag_lab.config import settings
+
+    monkeypatch.setattr(ollama, "ollama_models", lambda *a, **k: {settings.chat_model})
 
 
 @pytest.fixture

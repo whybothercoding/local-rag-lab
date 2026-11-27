@@ -11,9 +11,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-import httpx
-
 from rag_lab.config import settings
+from rag_lab.pipeline import ollama
 from rag_lab.pipeline.text import split_prose
 
 SELECT_PROMPT = (
@@ -99,23 +98,14 @@ def numbered_context(passages: list[str]) -> tuple[str, list[tuple[int, str, str
 
 
 def _chat(system: str, user: str, transport: Any = None) -> dict[str, Any]:
-    payload = {
-        "model": settings.chat_model, "stream": False, "think": False, "format": _SCHEMA,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        "options": {"temperature": 0, "seed": settings.ollama_seed, "num_ctx": settings.ollama_num_ctx},
-    }
     try:
-        with httpx.Client(timeout=settings.ollama_timeout_sec, transport=transport) as client:
-            response = client.post(f"{settings.ollama_base_url.rstrip('/')}/api/chat", json=payload)
-        response.raise_for_status()
-        body = response.json()
-        reply = json.loads(body["message"]["content"])
-        numbers = reply["lines"]
+        reply = ollama.chat(system, user, schema=_SCHEMA, transport=transport)
+        numbers = json.loads(reply.content)["lines"]
         if not isinstance(numbers, list):
             raise ValueError("lines is not a list")
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+    except (ollama.ModelUnavailableError, ValueError, KeyError, TypeError) as exc:
         raise SelectorUnavailableError(f"{type(exc).__name__}: {exc}") from exc
-    return {"lines": numbers, "prompt_tokens": int(body.get("prompt_eval_count") or 0)}
+    return {"lines": numbers, "prompt_tokens": reply.prompt_tokens}
 
 
 def select_quotes(question: str, passages: list[str], transport: Any = None) -> Selection:

@@ -37,7 +37,10 @@ def provenance(label: str) -> dict:
 def main() -> None:
     from rag_lab.ops import eval as lab_eval
 
-    lab_eval.redirect_stores(OUT, True)
+    import inspect
+
+    # The baseline's runner took a second argument; the current one does not.
+    lab_eval.redirect_stores(*([OUT, True][: len(inspect.signature(lab_eval.redirect_stores).parameters)]))
     label = sys.argv[2] if len(sys.argv) > 2 else "lab-v1"
     measured = provenance(label)
     from langgraph.checkpoint.memory import MemorySaver

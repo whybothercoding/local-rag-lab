@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help status setup models verify-models calibrate-models ollama-pull test test-offline lint typecheck coverage workspaces create-workspace delete-workspace sync ingest ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-external eval-unanswerable eval-judge eval-llm eval-calibrate graph clean reviews review approve reject
+.PHONY: help status setup models verify-models ollama-pull test test-offline lint typecheck coverage workspaces create-workspace delete-workspace sync ingest ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
 
 # 0. Command Reference & System Readiness
 help:
@@ -9,7 +9,6 @@ help:
 	@echo "  make setup                                     Create venv and install Python dependencies"
 	@echo "  make models [PROFILE=multilingual|multilingual-large|en]  Download & verify the profile's pinned models"
 	@echo "  make verify-models [PROFILE=...]               Verify cached ONNX model SHA-256 hashes offline"
-	@echo "  make calibrate-models [PROFILE=...]            Suggest the profile's thresholds from the eval calibration split"
 	@echo "  make ollama-pull                               Pull the optional Ollama chat model"
 	@echo "  make lan-tls                                   Optional HTTPS for the UI on the LAN (Caddy profile, README.md)"
 	@echo "  make lan-tls-down                              Stop the LAN TLS proxy"
@@ -63,12 +62,10 @@ help:
 	@echo "  make lint                                      Lint with ruff (pinned rule set)"
 	@echo "  make typecheck                                 Type-check the rag_lab package with mypy"
 	@echo "  make coverage                                  Run the suite with a per-module coverage report"
-	@echo "  make eval                                      Run offline RAG evaluation gate (eval/golden.json)"
+	@echo "  make eval                                      Offline retrieval and access gates (eval/golden.json, no model needed)"
+	@echo "  make eval-business                             Small-business set with the local model; fails on a wrong answer"
 	@echo "  make eval-external                             Public XQuAD slice (en/de/el), reported not gated (eval/external/)"
 	@echo "  make eval-unanswerable                         Unanswerable XQuAD questions, every one must abstain (reported, not gated)"
-	@echo "  make eval-judge                                Run evaluation with local Ollama LLM-as-a-judge"
-	@echo "  make eval-llm [SUITE=en]                       Evaluate answers from the local Ollama model, judge gated"
-	@echo "  make eval-calibrate                            Print retrieval calibration split signals"
 	@echo "  make graph                                     Export LangGraph architecture diagram to docs/"
 	@echo "  make clean                                     Remove caches and temporary artifacts"
 	@echo "  make factory-reset [CONFIRM=yes]               Wipe all data, keys, users, indexes, and logs"
@@ -96,11 +93,6 @@ models:
 # 3. Check the cached model against its pins without any network access
 verify-models:
 	$(if $(PROFILE),MODEL_PROFILE=$(PROFILE) ,)./venv/bin/python -m rag_lab.ops.fetch_models --verify-only
-
-# Suggest the model-dependent thresholds for a profile from the eval calibration split (runs make eval first)
-calibrate-models:
-	$(if $(PROFILE),MODEL_PROFILE=$(PROFILE) ,)./venv/bin/python -m rag_lab.ops.eval > /dev/null || true
-	$(if $(PROFILE),MODEL_PROFILE=$(PROFILE) ,)./venv/bin/python -m rag_lab.ops.calibrate
 
 # Optional LAN TLS (compose profile "caddy"): Caddy terminates HTTPS with its own local CA and proxies to the
 # Streamlit UI on the host. Set RAG_LAN_HOST and RAG_HTTPS_PORT in .env.
@@ -270,6 +262,12 @@ reject:
 eval:
 	./venv/bin/python -m rag_lab.ops.eval
 
+# The small-business set with the real model (needs 'ollama serve'): fails on any wrong or leaked answer
+eval-business:
+	@mkdir -p eval/out
+	HF_HUB_OFFLINE=1 PYTHONPATH=. ./venv/bin/python eval/business/run_lab_v1.py eval/out/business.json current
+	./venv/bin/python eval/business/score.py eval/out/business.json --gate
+
 # Public XQuAD slice (eval/external/): reported, never gated; takes about 10 minutes
 eval-external:
 	./venv/bin/python -m rag_lab.ops.eval --external
@@ -277,18 +275,6 @@ eval-external:
 # Questions the public slice's documents cannot answer, asked in every language pair (eval/external/): reported, never gated
 eval-unanswerable:
 	./venv/bin/python -m rag_lab.ops.eval --unanswerable
-
-# Same gates, plus an advisory answer-support check by the local Ollama model
-eval-judge:
-	./venv/bin/python -m rag_lab.ops.eval --judge
-
-# Answer with the local Ollama model and gate the LLM judge too (needs 'ollama serve'; SUITE=en limits it)
-eval-llm:
-	./venv/bin/python -m rag_lab.ops.eval --llm $(if $(SUITE),--suite $(SUITE),)
-
-# Print retrieval similarity and coverage signals for the calibration split
-eval-calibrate:
-	./venv/bin/python -m rag_lab.ops.eval --calibrate
 
 # Export LangGraph topology to docs/architecture.mmd (and .png if mmdc is installed)
 graph:

@@ -6,10 +6,13 @@ import pytest
 from langgraph.checkpoint.memory import MemorySaver
 
 from rag_lab.config import settings
-from rag_lab.pipeline import quotes
+from rag_lab.pipeline import ollama, quotes
 from rag_lab.pipeline.graph import workflow
 from rag_lab.pipeline.state import ABSTAIN_MESSAGE, SERVICE_UNAVAILABLE_MESSAGE
 from conftest import token_for
+
+# The real functions, taken before the autouse stand-ins replace them.
+_REAL_CHAT, _REAL_OLLAMA = quotes._chat, ollama.chat
 
 PASSAGE = ("# File: closing\n# Closing the shop\n## Checklist\n1. Count the till twice.\n2. Set the alarm.\n"
            "The keys stay with the duty manager. Nobody takes them\nhome overnight.")
@@ -31,8 +34,8 @@ def _model(monkeypatch, lines, prompt_tokens=100, seen=None):
         return httpx.Response(200, json={"message": {"content": json.dumps({"lines": lines})}, "prompt_eval_count": prompt_tokens})
 
     transport = httpx.MockTransport(handler)
-    real = quotes._chat
-    monkeypatch.setattr(quotes, "_chat", lambda system, user, _t=None: real(system, user, transport))
+    monkeypatch.setattr(ollama, "chat", _REAL_OLLAMA)
+    monkeypatch.setattr(quotes, "_chat", lambda system, user, _t=None: _REAL_CHAT(system, user, transport))
 
 
 def test_picked_lines_come_back_word_for_word_in_document_order(monkeypatch):
@@ -55,14 +58,15 @@ def test_a_passage_that_does_not_fit_is_left_out_whole_and_counted(monkeypatch):
 
 @pytest.mark.parametrize("reply", [httpx.Response(500), httpx.Response(200, json={"message": {"content": "not json"}}),
                                    httpx.Response(200, json={"message": {"content": '{"lines": "1"}'}})])
-def test_a_broken_reply_is_an_error_not_an_answer(reply):
+def test_a_broken_reply_is_an_error_not_an_answer(reply, monkeypatch):
+    monkeypatch.setattr(ollama, "chat", _REAL_OLLAMA)
+    monkeypatch.setattr(quotes, "_chat", _REAL_CHAT)
     with pytest.raises(quotes.SelectorUnavailableError):
         quotes.select_quotes("q", [PASSAGE], transport=httpx.MockTransport(lambda request: reply))
 
 
 @pytest.fixture
 def quoting(monkeypatch, rollback_index):
-    monkeypatch.setattr(settings, "answer_mode", "quotes")
     return rollback_index
 
 
@@ -85,7 +89,6 @@ def test_a_quoted_answer_is_released_without_graders_or_masking(quoting, monkeyp
     state = _ask("What is the on-call address for the rollback SLA?")
     assert not state.next
     assert state.values["generation"] == "The on-call address for the rollback SLA is oncall@shop.example."
-    assert state.values["telemetry"]["groundedness_grader"] == "quoted"
     assert [c.split("] ", 1)[1] for c in state.values["citations"]] == ["contacts.md"]
 
 
@@ -112,11 +115,11 @@ def test_a_possibly_cut_prompt_waits_for_a_person(quoting, monkeypatch):
 
 
 def test_a_follow_up_is_selected_on_the_users_words_beside_the_earlier_question(monkeypatch):
-    from rag_lab.pipeline.generation import quote_node
+    from rag_lab.pipeline.generation import generate_node
 
     asked: list[str] = []
     monkeypatch.setattr(quotes, "_chat", lambda system, user, _t=None: asked.append(user) or {"lines": [], "prompt_tokens": 1})
-    quote_node({"documents": [PASSAGE], "citations": ["[a] closing.md"], "asked_question": "And the alarm?",
+    generate_node({"documents": [PASSAGE], "citations": ["[a] closing.md"], "asked_question": "And the alarm?",
                 "original_question": "And the alarm? (till count)", "telemetry": {"contextualized": True},
                 "history": [{"question": "How is the till counted?", "released": True}]})
     assert asked[0].endswith("Question: And the alarm? (a follow-up to: How is the till counted?)")

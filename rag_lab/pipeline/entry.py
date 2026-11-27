@@ -1,4 +1,4 @@
-"""Entry stages: identity and injection guardrail, intent routing, chitchat."""
+"""Entry stages: identity, intent routing, chitchat."""
 from __future__ import annotations
 
 from typing import Any
@@ -9,10 +9,9 @@ from rag_lab.security.access import authorize
 from rag_lab.security.access import get_user_clearance
 from rag_lab.security.access import verify_token
 from rag_lab.security.audit import record as audit_record
-from rag_lab.security.context_sanitizer import scan_user_input
 from rag_lab.security.redaction import redact_pii
 
-from rag_lab.pipeline.state import ACCESS_DENIED_MESSAGE, SECURITY_VIOLATION_MESSAGE, StateInput
+from rag_lab.pipeline.state import ACCESS_DENIED_MESSAGE, StateInput
 from rag_lab.config import settings
 from rag_lab.lang import CHITCHAT_EXAMPLES, CHITCHAT_PHRASES, CHITCHAT_REPLY, CHITCHAT_WORDS, words
 from rag_lab.retrieval.embedding_provider import embedding_fingerprint, get_embedding_model
@@ -46,12 +45,6 @@ def prepare_pipeline_input(
         "quotes": [],
         "intent": "",
         "is_safe": True,
-        "grade_status": "",
-        "hallucination_status": "",
-        "relevance_status": "",
-        "retry_count": 0,
-        "generation_retry_count": 0,
-        "grader_feedback": "",
         "telemetry": {},
         **kwargs,
     }
@@ -88,25 +81,6 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
             "telemetry": telemetry,
         }
 
-    # Same pattern set as retrieved documents, after Unicode and whitespace normalization.
-    input_safe, injection_reason = scan_user_input(raw)
-    if not input_safe:
-        telemetry["guardrail_latency_ms"] = round((time.perf_counter() - t0) * 1000, 2)
-        safe_query = redact_pii(raw)
-        audit_record(
-            "query_received",
-            workspace_id=ws_id,
-            session_id=session_id,
-            data={"status": "blocked", "reason": "prompt_injection", "pattern": injection_reason, "query": safe_query},
-        )
-        return {
-            "is_safe": False,
-            "question": safe_query,
-            "generation": SECURITY_VIOLATION_MESSAGE,
-            "sanitized_question": safe_query,
-            "telemetry": telemetry,
-        }
-
     sanitized = redact_pii(raw)
     audit_record(
         "query_received",
@@ -126,12 +100,8 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
         "sanitized_question": sanitized,
         "telemetry": telemetry,
         "quotes": [],
-        # A conversation reuses its thread: every question starts with full retry budgets and no carried-over notes.
-        "retry_count": 0,
-        "generation_retry_count": 0,
-        "grader_feedback": "",
+        # A conversation reuses its thread: no question carries over another's notes.
         "degraded": [],
-        "dropped_chunks": [],
     }
 
 

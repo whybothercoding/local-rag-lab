@@ -452,37 +452,6 @@ def test_approve_main_cli_modes(mocker, monkeypatch, capsys):
     assert "Aborted without changes." in capsys.readouterr().out
 
 
-def test_a_failed_check_holds_the_answer_whoever_asked(mocker):
-    from rag_lab.pipeline.review import human_in_the_loop_node
-
-    interrupt = mocker.patch("rag_lab.pipeline.review.interrupt",
-                             return_value={"decision": "approved", "approver_token": token_for("alice")})
-    result = human_in_the_loop_node({
-        "workspace_id": "default", "principal": "dave", "principal_clearance": "public",
-        "sanitized_question": "what is the sla", "generation": "Unverified claim after circuit break.",
-        "citations": ["[c1] doc.md"], "hallucination_status": "circuit_break", "relevance_status": "relevant",
-        "degraded": [], "history": [], "telemetry": {},
-    })
-    interrupt.assert_called_once()
-    assert result["generation"] == "Unverified claim after circuit break."
-    event = list_events(limit=1, workspace_id="default")[0]
-    assert event["data"]["approver"] == "alice"
-    assert "groundedness check did not pass (circuit_break)" in event["data"]["review_reasons"]
-
-
-def test_an_employee_cannot_approve_an_answer(mocker):
-    from rag_lab.pipeline.review import human_in_the_loop_node
-
-    mocker.patch("rag_lab.pipeline.review.interrupt",
-                 return_value={"decision": "approved", "approver_token": token_for("dave")})
-    result = human_in_the_loop_node({
-        "workspace_id": "default", "principal": "carol", "principal_clearance": "public",
-        "sanitized_question": "q", "generation": "Answer.", "citations": [], "hallucination_status": "grounded",
-        "relevance_status": "relevant", "degraded": [], "history": [], "telemetry": {},
-    })
-    assert "rejected by human compliance" in result["generation"].lower()
-
-
 def _abstention_state(degraded: list[str]) -> dict:
     from rag_lab.pipeline.state import ABSTAIN_MESSAGE
 
@@ -518,7 +487,7 @@ def test_clean_abstention_still_releases_for_an_auto_approve_account(mocker):
     [
         "dense_retrieval_unavailable: RuntimeError",
         "sparse_retrieval_unavailable: the keyword index is missing; re-index the workspace",
-        "security_warning: a retrieved chunk carried injected instructions",
+        "conflicting_versions: a.md and b.md state different figures",
     ],
 )
 def test_abstention_after_broken_retrieval_goes_to_a_person(mocker, note):
@@ -532,3 +501,32 @@ def test_abstention_after_broken_retrieval_goes_to_a_person(mocker, note):
     human_in_the_loop_node(_abstention_state([note]))
     interrupt.assert_called_once()
     assert note in interrupt.call_args.args[0]["review_reasons"]
+
+
+def test_incomplete_or_conflicting_evidence_holds_the_answer(mocker):
+    from rag_lab.pipeline.review import human_in_the_loop_node
+
+    interrupt = mocker.patch("rag_lab.pipeline.review.interrupt",
+                             return_value={"decision": "approved", "approver_token": token_for("alice")})
+    result = human_in_the_loop_node({
+        "workspace_id": "default", "principal": "dave", "principal_clearance": "public",
+        "sanitized_question": "what is the sla", "generation": "Unverified claim after circuit break.",
+        "citations": ["[c1] doc.md"], "degraded": ["conflicting_versions: a.md and b.md state different figures"], "history": [], "telemetry": {},
+    })
+    interrupt.assert_called_once()
+    assert result["generation"] == "Unverified claim after circuit break."
+    event = list_events(limit=1, workspace_id="default")[0]
+    assert event["data"]["approver"] == "alice"
+    assert event["data"]["review_reasons"] == ["conflicting_versions: a.md and b.md state different figures"]
+
+
+def test_an_employee_cannot_approve_an_answer(mocker):
+    from rag_lab.pipeline.review import human_in_the_loop_node
+
+    mocker.patch("rag_lab.pipeline.review.interrupt",
+                 return_value={"decision": "approved", "approver_token": token_for("dave")})
+    result = human_in_the_loop_node({
+        "workspace_id": "default", "principal": "carol", "principal_clearance": "public",
+        "sanitized_question": "q", "generation": "Answer.", "citations": [], "degraded": [], "history": [], "telemetry": {},
+    })
+    assert "rejected by human compliance" in result["generation"].lower()
