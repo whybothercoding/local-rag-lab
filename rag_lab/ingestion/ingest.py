@@ -67,7 +67,7 @@ class IngestResult:
 # Bump when chunk text changes for the same input, so unchanged files are still re-indexed.
 # Bump when parser or chunker output changes: every workspace then re-indexes its unchanged files on the next sync.
 # v2: DOCX in document order with headings, table rows labelled by column. v3: PDFs chunked per page.
-CHUNKER_VERSION = "sections-v5"
+CHUNKER_VERSION = "sections-v6"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
@@ -414,8 +414,9 @@ def ingest_workspace(
             if not safe:
                 result.warnings.append(
                     f"{doc['source']}: chunk {chunk_idx} contains an injected-instruction pattern ({reason}); "
-                    "it will be withheld from answers"
+                    "it was not indexed"
                 )
+                continue  # never searchable, so it can never be quoted
             chunks.append(chunk_text)
             metadatas.append({
                 "source": doc["source"],
