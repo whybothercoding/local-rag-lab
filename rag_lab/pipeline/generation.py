@@ -1,6 +1,7 @@
 """Answer generation from retrieved context, with grader feedback on retries and a labelled fallback."""
 from __future__ import annotations
 
+import logging
 import re
 import time
 from typing import Any
@@ -12,7 +13,11 @@ from rag_lab.pipeline import llm_provider
 from rag_lab.pipeline.llm_provider import DeterministicContextLLM
 from rag_lab.security.redaction import redact_pii
 
-from rag_lab.pipeline.state import ABSTAIN_MESSAGE, StateInput
+from rag_lab.config import settings
+from rag_lab.pipeline.quotes import SelectorUnavailableError, select_quotes
+from rag_lab.pipeline.state import ABSTAIN_MESSAGE, SERVICE_UNAVAILABLE_MESSAGE, StateInput
+
+logger = logging.getLogger("generation")
 
 
 SYSTEM_PROMPT = (
@@ -56,7 +61,55 @@ def _clean_output(text: str) -> str:
     return _THINK.sub("", text).strip()
 
 
+def _selection_question(state: StateInput) -> str:
+    """What the selector is asked. For a follow-up: the user's own words, with the earlier question beside them. The
+    standalone form is built to find documents, and its borrowed keywords pull the selection back to the last answer."""
+    standalone = state.get("original_question") or state.get("sanitized_question", "")
+    asked = state.get("asked_question") or ""
+    if not state.get("telemetry", {}).get("contextualized") or not asked:
+        return standalone
+    earlier = [t["question"] for t in state.get("history", []) if isinstance(t, dict) and t.get("released")]
+    return f"{asked} (a follow-up to: {earlier[-1]})" if earlier else standalone
+
+
+def quote_node(state: StateInput) -> dict[str, Any]:
+    """Answer with source lines picked by the model. Nothing is written by the model, so nothing is masked either:
+    an address or phone number in a cleared document is what the reader asked for."""
+    t0 = time.perf_counter()
+    docs = state.get("documents", [])
+    citations = list(state.get("citations", []))
+    question = _selection_question(state)
+    telemetry = dict(state.get("telemetry", {}))
+    degraded = list(state.get("degraded", []))
+    telemetry["quoted"] = True
+    telemetry["generator_deterministic"] = True  # the same lines give the same answer: no regeneration loop
+    answer, cited, abstained = ABSTAIN_MESSAGE, [], True
+    if docs:
+        try:
+            selection = select_quotes(question, docs)
+        except SelectorUnavailableError as exc:
+            logger.warning("Quote selection failed: %s", exc)
+            answer = SERVICE_UNAVAILABLE_MESSAGE
+            degraded.append("answer_unavailable: the model server could not be asked")
+            telemetry["answer_unavailable"] = True
+        else:
+            telemetry["passages_skipped"] = selection.skipped
+            # A cut prompt or a passage left out can hide part of the answer: a person decides.
+            if selection.truncated:
+                degraded.append("context_truncated: the prompt reached the model's context size")
+            if selection.skipped:
+                degraded.append(f"context_incomplete: {selection.skipped} passage(s) did not fit the context")
+            if selection.quotes:
+                answer, abstained = "\n".join(selection.quotes), False
+                cited = [citations[i] for i in selection.passages if i < len(citations)]
+    telemetry["abstained"] = abstained
+    telemetry["generation_latency_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+    return {"generation": answer, "citations": cited, "telemetry": telemetry, "degraded": degraded}
+
+
 def generate_node(state: StateInput) -> dict[str, Any]:
+    if settings.answer_mode == "quotes":
+        return quote_node(state)
     t0 = time.perf_counter()
     docs = state.get("documents", [])
     # A model answers the user's own question. The extractive synthesizer matches sentences by shared words,

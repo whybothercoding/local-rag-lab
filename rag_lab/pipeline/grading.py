@@ -79,7 +79,11 @@ def grade_hallucination_node(state: StateInput) -> dict[str, Any]:
     semantic_score: float | None = None
     grader_method = "lexical_pass"
 
-    if gen == ABSTAIN_MESSAGE or telemetry.get("abstained"):
+    if telemetry.get("quoted"):
+        # Lines copied from the sources by the app: grounded by construction.
+        status = "grounded"
+        grader_method = "quoted"
+    elif gen == ABSTAIN_MESSAGE or telemetry.get("abstained"):
         status = "grounded"
         grader_method = "abstain"
     elif not gen or not str(gen).strip():
@@ -156,6 +160,10 @@ def grade_hallucination_node(state: StateInput) -> dict[str, Any]:
 def grade_answer_relevance_node(state: StateInput) -> dict[str, Any]:
     gen = state.get("generation", "")
     telemetry = dict(state.get("telemetry", {}))
+    if telemetry.get("quoted"):
+        # Selecting the lines that answer was the relevance judgement.
+        telemetry["relevance_grader"] = "quoted"
+        return {"relevance_status": "relevant", "telemetry": telemetry}
     if gen == ABSTAIN_MESSAGE or telemetry.get("abstained"):
         telemetry["relevance_grader"] = "abstain"
         return {"relevance_status": "relevant", "telemetry": telemetry}
