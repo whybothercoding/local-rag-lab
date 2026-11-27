@@ -29,7 +29,7 @@ If the NLI model is unavailable, the grader falls back, with a visible label, to
 
 ## Degradation
 
-If dense search, the reranker, the accelerator or the LLM is unavailable, the system falls back deterministically with a labelled warning. It never fails silently.
+If dense search, the reranker or the LLM is unavailable, the system falls back deterministically with a labelled warning. It never fails silently.
 If the LLM fails during a question, the answer falls back to the labelled extractive answer.
 
 ## Question state

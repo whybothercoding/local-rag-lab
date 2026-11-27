@@ -66,9 +66,6 @@ dev = [
     "pytest-mock>=3.14.0",
     "pytest-cov>=5.0.0",
 ]
-rust = [
-    "maturin>=1.7.0",
-]
 
 [project.scripts]
 local-rag = "rag_lab.storage.workspace_manager:main"
@@ -114,7 +111,6 @@ exclude = [
     ".pytest_cache",
     "venv",
     "chroma_data",
-    "crates",
     "models",
     "backups",
     "eval/out",

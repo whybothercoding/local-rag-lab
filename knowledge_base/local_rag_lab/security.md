@@ -35,7 +35,6 @@ Records are chained with HMAC-SHA256, and database triggers block updates and de
 Questions are normalized (Unicode NFKC, zero-width characters stripped) and matched against the patterns in `rag_lab/security/injection_patterns.tsv`. A match ends the run before retrieval.
 Retrieved chunks are screened again before generation. Poisoned chunks are dropped and replaced by the next clean candidate.
 PII such as card numbers, IBANs and phone numbers is masked before it reaches logs, prompts or checkpoints.
-After editing the patterns file, run `make rust-build`.
 
 ## Known limits
 

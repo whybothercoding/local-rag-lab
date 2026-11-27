@@ -314,18 +314,10 @@ def print_status() -> int:
         list_users,
         review_mode_report,
     )
-    from rag_lab import accel
     from rag_lab.config import settings
 
-    try:
-        # Importing the pipeline imports the sanitizer, which refuses to load under RAG_ACCEL=required without the
-        # accelerator. The status check is the tool that should say so, not crash with it.
-        from rag_lab.ops.approve import list_pending_threads
-        from rag_lab.pipeline.graph import workflow
-    except accel.AcceleratorUnavailableError as exc:
-        print("=== Local RAG Lab: System Status ===")
-        print(f"[!!] Context sanitizer   : {exc}")
-        return 1
+    from rag_lab.ops.approve import list_pending_threads
+    from rag_lab.pipeline.graph import workflow
     from rag_lab.security.audit import verify_anchors, verify_chain
     from rag_lab.storage.checkpointer import get_checkpointer
     from rag_lab.retrieval.embedding_provider import EmbeddingUnavailableError, embedding_fingerprint
@@ -358,14 +350,7 @@ def print_status() -> int:
             print(f"[!!] Model unverified    : {model_name} ({exc})")
             ok = False
 
-    # 2. Rust accelerator & Ollama. Ollama is optional unless a setting depends on it.
-    native = accel.status()
-    if native.active:
-        print(f"[OK] Context sanitizer   : native accelerator active (rag-accel {native.version}, RAG_ACCEL={native.mode})")
-    else:
-        # Loud on purpose: the pure-Python scanner gives the same verdicts but is slower, and Rust is the default.
-        print(f"[!!] Context sanitizer   : DEGRADED, pure-Python fallback ({native.reason}). {accel.HOW_TO_FIX}")
-        ok = False
+    # 2. Ollama. Optional unless a setting depends on it.
     pulled = ollama_models(settings.ollama_base_url)
     chat_provider = settings.llm_provider.lower().strip()
     if chat_provider not in ("auto", "ollama", "deterministic"):

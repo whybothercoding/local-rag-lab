@@ -7,7 +7,7 @@ Standards for AI assistants working on **Local RAG Lab**. Commands: `make help`.
 ## 1. Invariants
 
 * **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make models`.
-* **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`, thinking off), in-process ONNX embeddings + reranker + NLI chosen by `MODEL_PROFILE` (default `multilingual`; also `multilingual-large`, `en`), EN/DE/FR/EL (`rag_lab/lang/`), ChromaDB, SQLite FTS5/BM25, SQLite, Streamlit, optional Rust accelerator (`crates/rag_accel`).
+* **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`, thinking off), in-process ONNX embeddings + reranker + NLI chosen by `MODEL_PROFILE` (default `multilingual`; also `multilingual-large`, `en`), EN/DE/FR/EL (`rag_lab/lang/`), ChromaDB, SQLite FTS5/BM25, SQLite, Streamlit.
 * **Fail closed**: Policy v3 RBAC, hierarchical document clearance, signed revocable session tokens, HMAC hash-chained audit log, optional TOTP for owners/admins, keys in the OS keychain (else owner-only files), AES-256-GCM sealing of state.
 
 ---
@@ -73,7 +73,7 @@ Code is the `rag_lab/` package (`security/ retrieval/ ingestion/ storage/ pipeli
 * **Human review**: an answer releases automatically only if the user holds `auto_approve` and it is grounded, relevant and free of blocking degradation (an abstention follows the same rule: a clean one releases, one after a broken search waits); otherwise `interrupt()` waits for a reviewer with `review`, not the requester, whose clearance covers the thread's.
 * **Graders** ([`grading.py`](rag_lab/pipeline/grading.py)): stated figures absent from the sources are rejected first, then every answer sentence must be entailed (`groundedness_min_entailment`; premises are single source sentences, near pairs and heading-titled sentences, a verbatim quote passes) by the pinned NLI model in **full precision** — int8 weights scored one sentence 0.93 on arm64 and 0.12 on x86, so never pin quantized NLI weights. Without the model it falls back, labelled, to word overlap + cross-encoder.
 * **Models**: every model is pinned by SHA-256 in [`model_integrity.py`](rag_lab/security/model_integrity.py). Thresholds are per profile and calibrated with `make calibrate-models`: changing a model means recalibrating, never reusing another model's numbers. Indexes record their `embedding_fingerprint`; a mismatch skips dense retrieval until `make sync FORCE=1`. Before pinning a quantized model, compare its scores across CPU architectures.
-* **Degradation**: if dense search, reranking, the accelerator or the LLM is unavailable, fall back deterministically with labelled warnings; never fail silently. `RAG_ACCEL=preferred|required` (CI runs required); `make setup` installs a wheel from `wheelhouse/`, else builds with `cargo`, else uses the Python scanner. Injection patterns live in `rag_lab/security/injection_patterns.tsv`; rebuild with `make rust-build` after editing it.
+* **Degradation**: if dense search, reranking or the LLM is unavailable, fall back deterministically with labelled warnings; never fail silently. Injection patterns live in `rag_lab/security/injection_patterns.tsv`.
 
 ---
 
@@ -84,4 +84,4 @@ Code is the `rag_lab/` package (`security/ retrieval/ ingestion/ storage/ pipeli
 * **Access control**: every entry point validates identity through `principal_token` and workspace permissions via [`access.py`](rag_lab/security/access.py).
 * **Sanitization and redaction**: scan queries and chunks for prompt injection ([`context_sanitizer.py`](rag_lab/security/context_sanitizer.py)), sanitize paths, enforce parser resource limits ([`parser_worker.py`](rag_lab/ingestion/parser_worker.py)), mask PII ([`redaction.py`](rag_lab/security/redaction.py)) before logs or prompts.
 * **Testing**: every fix or feature needs tests in [`tests/`](tests/) and a green `make test`, `make test-offline`, `make lint`, `make typecheck`. The UI is tested with Streamlit `AppTest`; assert `not app.exception`.
-* **CI** (`.github/workflows`): `ci.yml` runs lint, mypy and the suite twice (online, offline); `eval-llm.yml` scores the real model weekly and on demand (never gates; read its run summary); `wheels.yml` builds the abi3 accelerator wheels; `security.yml` runs gitleaks, bandit and pip-audit on pushes, pull requests and weekly. `ci.yml` runs on pushes and pull requests to `main`; `wheels.yml` when `crates/**` or the injection patterns change, and on `v*` tags.
+* **CI** (`.github/workflows`): `ci.yml` runs lint, mypy and the suite twice (online, offline); `eval-llm.yml` scores the real model weekly and on demand (never gates; read its run summary); `security.yml` runs gitleaks, bandit and pip-audit on pushes, pull requests and weekly. `ci.yml` runs on pushes and pull requests to `main`.

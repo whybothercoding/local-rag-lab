@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help status setup rust-build models verify-models calibrate-models ollama-pull test test-offline lint typecheck coverage workspaces create-workspace delete-workspace sync ingest ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify add-user grant revoke set-clearance set-admin set-role set-default team-mode groups create-group delete-group add-to-group remove-from-group grant-group set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-external eval-unanswerable eval-judge eval-llm eval-calibrate graph clean reviews review approve reject
+.PHONY: help status setup models verify-models calibrate-models ollama-pull test test-offline lint typecheck coverage workspaces create-workspace delete-workspace sync ingest ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify add-user grant revoke set-clearance set-admin set-role set-default team-mode groups create-group delete-group add-to-group remove-from-group grant-group set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-external eval-unanswerable eval-judge eval-llm eval-calibrate graph clean reviews review approve reject
 
 # 0. Command Reference & System Readiness
 help:
@@ -10,12 +10,11 @@ help:
 	@echo "  make models [PROFILE=multilingual|multilingual-large|en]  Download & verify the profile's pinned models"
 	@echo "  make verify-models [PROFILE=...]               Verify cached ONNX model SHA-256 hashes offline"
 	@echo "  make calibrate-models [PROFILE=...]            Suggest the profile's thresholds from the eval calibration split"
-	@echo "  make rust-build                                Compile the native Rust accelerator (rag_accel) from source"
 	@echo "  make ollama-pull                               Pull the optional Ollama chat model"
 	@echo "  make lan-tls                                   Optional HTTPS for the UI on the LAN (Caddy profile, README.md)"
 	@echo "  make lan-tls-down                              Stop the LAN TLS proxy"
 	@echo "  make lan-tls-ca                                Export Caddy's local root certificate for client devices"
-	@echo "  make status                                    Check models, accelerator, LLM, keys, workspaces, and audit health"
+	@echo "  make status                                    Check models, LLM, keys, workspaces, and audit health"
 	@echo "  make migrate-keys [REVERSE=1]                  Move the keys into the OS keychain (REVERSE=1: back into their files)"
 	@echo ""
 	@echo "RBAC & User Management (Admin-Only after first admin is created):"
@@ -95,20 +94,12 @@ setup:
 	./venv/bin/pip install --upgrade pip
 	./venv/bin/pip install -r requirements.txt
 	./venv/bin/pip install -e . --no-build-isolation
-	./venv/bin/python -m rag_lab.ops.install_accel
 	@echo "Setup complete. Next steps:"
 	@echo "  1. 'make models' (one-time download; requires network)"
-	@echo "  2. 'make status' shows whether the native accelerator is active (wheelhouse/ wheel, else cargo, else Python fallback)"
-	@echo "  3. 'make add-user ACCOUNT=<name> ADMIN=1' to create your admin account"
-	@echo "  4. (optional) 'make add-user ACCOUNT=<colleague> ADMIN=<name>' adds accounts; you choose a role for each"
-	@echo "  5. 'make sync ADMIN=<name>' to index knowledge_base/ workspaces"
-	@echo "  6. 'make ui' to launch the application"
-
-# 1b. Build the native Rust accelerator module (rag_accel) from source. 'make setup' installs a prebuilt wheel from
-# wheelhouse/ first, then falls back to this when cargo exists, then to pure Python (see rag_lab/ops/install_accel.py).
-rust-build:
-	@./venv/bin/pip show maturin >/dev/null 2>&1 || ./venv/bin/pip install "maturin>=1.7.0"
-	VIRTUAL_ENV=$$PWD/venv ./venv/bin/maturin develop --release --locked -m crates/rag_accel/Cargo.toml
+	@echo "  2. 'make add-user ACCOUNT=<name> ADMIN=1' to create your admin account"
+	@echo "  3. (optional) 'make add-user ACCOUNT=<colleague> ADMIN=<name>' adds accounts; you choose a role for each"
+	@echo "  4. 'make sync ADMIN=<name>' to index knowledge_base/ workspaces"
+	@echo "  5. 'make ui' to launch the application"
 
 # 2. One-time, network-enabled: download the pinned embedding model and verify its SHA-256
 models:
