@@ -2,7 +2,8 @@
 import pytest
 
 import rag_lab.retrieval.embedding_provider as embedding_provider
-from rag_lab.pipeline.state import BLOCKING_DEGRADED_PREFIXES
+from rag_lab.pipeline.generation import generate_node
+from rag_lab.pipeline.state import BLOCKING_DEGRADED_PREFIXES, SERVICE_UNAVAILABLE_MESSAGE
 from rag_lab.pipeline.retrieval import _embedding_mismatch, hybrid_retrieval_node
 from rag_lab.config import settings
 from rag_lab.storage.vector_store import get_vector_store
@@ -109,12 +110,13 @@ def test_an_index_built_by_another_model_skips_dense_with_a_labelled_note(rollba
     monkeypatch.setattr("rag_lab.pipeline.retrieval.get_embedding_model", must_not_embed)
     state = hybrid_retrieval_node(_retrieval_state())
 
-    notes = [n for n in state["degraded"] if "re-index" in n]
-    assert len(notes) == 1
-    assert notes[0].startswith(BLOCKING_DEGRADED_PREFIXES), "a mismatch must block auto-approval"
-    assert FASTEMBED_FINGERPRINT in notes[0] and OLLAMA_FINGERPRINT in notes[0]
-    assert state["telemetry"]["dense_candidates_count"] == 0
-    assert state["documents"], "keyword retrieval still answers from the index"
+    [note] = state["degraded"]
+    assert note.startswith("index_outdated") and "make sync" in note
+    assert FASTEMBED_FINGERPRINT in note and OLLAMA_FINGERPRINT in note
+    assert state["documents"] == [] and state["citations"] == [], "half a search must not answer"
+    answer = generate_node({**_retrieval_state(), **state})
+    assert answer["generation"] == SERVICE_UNAVAILABLE_MESSAGE and answer["quotes"] == []
+    assert not any(n.startswith(BLOCKING_DEGRADED_PREFIXES) for n in answer["degraded"]), "nothing to review"
 
 
 def test_matching_fingerprint_queries_dense_normally(rollback_index):
@@ -128,7 +130,7 @@ def test_legacy_collection_without_metadata_is_checked_against_the_manifest(roll
     assert _embedding_mismatch("default", legacy_meta) is None
     monkeypatch.setattr("rag_lab.pipeline.retrieval.embedding_fingerprint", lambda: OLLAMA_FINGERPRINT)
     note = _embedding_mismatch("default", legacy_meta)
-    assert note and note.startswith("dense_retrieval_unavailable")
+    assert note and note.startswith("index_outdated")
 
 
 def test_index_of_unknown_origin_is_queried(tmp_path, monkeypatch):
@@ -158,7 +160,7 @@ def test_reindexing_after_a_model_change_clears_the_mismatch(rollback_index, mon
     assert ingest_workspace("default", str(rollback_index.parent), force=True).ok
     monkeypatch.setattr("rag_lab.pipeline.retrieval.embedding_fingerprint", lambda: OLLAMA_FINGERPRINT)
     state = hybrid_retrieval_node(_retrieval_state())
-    assert not any("re-index" in n for n in state["degraded"])
+    assert not any(n.startswith("index_outdated") for n in state["degraded"])
 
 
 # --- Ollama model discovery (used by make status) ------------------------------

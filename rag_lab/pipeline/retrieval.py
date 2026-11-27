@@ -29,23 +29,19 @@ logger = logging.getLogger("retrieval")
 
 
 
-class _EmbeddingMismatch(RuntimeError):
-    """Raised inside dense retrieval to skip it with a labelled note."""
-
-
 def _embedding_mismatch(ws_id: str, collection_metadata: Any) -> str | None:
     """A labelled note when the index was built by another embedding model than the runtime uses.
 
-    Vectors from two models are not comparable (and usually differ in size), so dense retrieval is
-    skipped instead of returning wrong neighbours or failing with an opaque dimension error.
+    Vectors from two models are not comparable, and half a search is not a safe answer: no passage is retrieved
+    and no answer is produced until the documents are indexed again.
     """
     built_with = stored_fingerprint(collection_metadata, get_vector_store().manifest(ws_id))
     runtime = embedding_fingerprint()
     if built_with is None or built_with == runtime:
         return None
     return (
-        f"dense_retrieval_unavailable: the index was built with {built_with} but the runtime uses {runtime}; "
-        "re-index with 'make sync FORCE=1' (or restore the model it was built with)"
+        f"index_outdated: the documents were indexed with {built_with} but the runtime uses {runtime}; "
+        "an administrator must run 'make sync ADMIN=<admin> FORCE=1'"
     )
 
 
@@ -111,27 +107,29 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
     authorized_clrs = allowed_clearances(user_clr)
 
     # 1. Dense retrieval: clearance filter in the store, then the fail-closed guard of VectorStore.query() on every hit.
+    outdated = None
     try:
         store = get_vector_store()
-        mismatch = _embedding_mismatch(ws_id, store.collection_metadata(ws_id))
-        if mismatch:
-            raise _EmbeddingMismatch(mismatch)
-        q_vec = get_embedding_model().embed_query(query)
-        for hit in store.query(ws_id, q_vec, settings.retrieval_dense_k, authorized_clrs):
-            dense_candidates.append({
-                "id": hit.id,
-                "content": hit.document,
-                "citation": f"[{hit.id}] {source_label(hit.metadata.get('source', 'document'), hit.metadata.get('page'))}",
-                "similarity": hit.similarity,
-            })
+        outdated = _embedding_mismatch(ws_id, store.collection_metadata(ws_id))
+        if not outdated:
+            q_vec = get_embedding_model().embed_query(query)
+            for hit in store.query(ws_id, q_vec, settings.retrieval_dense_k, authorized_clrs):
+                dense_candidates.append({
+                    "id": hit.id,
+                    "content": hit.document,
+                    "citation": f"[{hit.id}] {source_label(hit.metadata.get('source', 'document'), hit.metadata.get('page'))}",
+                    "similarity": hit.similarity,
+                })
     except WorkspaceNotIndexed:
         degraded.append("not_indexed: the documents have not been indexed yet")
-    except _EmbeddingMismatch as exc:
-        degraded.append(str(exc))
     except EmbeddingUnavailableError as exc:
         degraded.append(f"dense_retrieval_unavailable: {exc}")
     except Exception as exc:
         degraded.append(f"dense_retrieval_unavailable: {type(exc).__name__}")
+    if outdated:
+        audit_record("retrieval", workspace_id=ws_id, session_id=state.get("session_id", ""),
+                     data={"citations": [], "relevant": False, "degraded": [outdated]})
+        return {"documents": [], "citations": [], "telemetry": telemetry, "degraded": [outdated]}
 
     # 2. Sparse retrieval (SQLite FTS5 with BM25 ranking, filtered by clearance, legacy fallback)
     try:
