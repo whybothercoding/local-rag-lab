@@ -25,60 +25,17 @@ DEFAULT_SQLITE_PATH = str(ROOT / "data" / "checkpoints.db")
 DEFAULT_DB_URI = f"sqlite:///{DEFAULT_SQLITE_PATH}"
 
 
-# Chosen by `make eval-llm` (eval/README.md): multilingual, Apache 2.0, about 5 GB in memory.
+# The chat model (eval/README.md, Chat model choice): Apache 2.0, about 6 GB at the context size sent.
 DEFAULT_CHAT_MODEL = "qwen3:8b"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
 
 
-# Model profiles: each fixes the embedding model, the reranker, the prefixes the embedder expects, and the
-# thresholds calibrated for those models' score scales with `make calibrate-models` on the eval
-# calibration split (distributions in eval/README.md). MODEL_PROFILE picks one;
-# any single variable (FASTEMBED_MODEL, RELEVANCE_MIN_SIMILARITY, ...) still overrides its field.
-# Every model must be pinned in rag_lab/security/model_integrity.py; `make models` fetches the profile's.
-MODEL_PROFILES: dict[str, dict[str, str]] = {
-    "en": {
-        "fastembed_model": "BAAI/bge-small-en-v1.5",
-        "reranker_model": "Xenova/ms-marco-MiniLM-L-6-v2",
-        "embedding_query_prefix": "",
-        "embedding_passage_prefix": "",
-        "relevance_min_similarity": "0.65",
-        "relevance_min_rerank_score": "0.0",
-        "relevance_gate": "similarity",
-        "rerank_keep_margin": "1000",
-        "chitchat_min_similarity": "2.0",
-    },
-    "multilingual": {
-        "fastembed_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-        "reranker_model": "BAAI/bge-reranker-v2-m3-int8",
-        "embedding_query_prefix": "",
-        "embedding_passage_prefix": "",
-        "relevance_min_similarity": "0.30",
-        "relevance_min_rerank_score": "-4.5",
-        "relevance_gate": "reranker",
-        "rerank_keep_margin": "5.0",
-        "chitchat_min_similarity": "0.56",
-    },
-    "multilingual-large": {
-        "fastembed_model": "intfloat/multilingual-e5-large",
-        "reranker_model": "BAAI/bge-reranker-v2-m3",
-        # e5 was trained with these prefixes; without them its similarities are not meaningful.
-        "embedding_query_prefix": "query: ",
-        "embedding_passage_prefix": "passage: ",
-        "relevance_min_similarity": "0.81",
-        "relevance_min_rerank_score": "-4.5",
-        "relevance_gate": "reranker",
-        "rerank_keep_margin": "5.0",
-        "chitchat_min_similarity": "0.88",
-    },
-}
-DEFAULT_MODEL_PROFILE = "multilingual"
-
-
-def _profile() -> dict[str, str]:
-    name = os.getenv("MODEL_PROFILE", DEFAULT_MODEL_PROFILE)
-    if name not in MODEL_PROFILES:
-        raise ValueError(f"Unknown MODEL_PROFILE {name!r}. Use one of: {', '.join(MODEL_PROFILES)}.")
-    return MODEL_PROFILES[name]
+# The models and the numbers measured for them (eval/README.md, "Choosing the models"). The cutoffs live on these
+# models' score scales: changing a model means measuring them again on the calibration questions, never reusing them.
+EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
+# The query prefix the embedder's authors recommend; passages take none.
+EMBEDDING_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+RERANKER_MODEL = "BAAI/bge-reranker-v2-m3-int8"
 
 
 def _env(name: str, default: str) -> str:
@@ -131,7 +88,6 @@ class Settings:
     # A hung model server must not hang the app: every chat request gives up after this many seconds.
     ollama_timeout_sec: float
     embedding_provider: str
-    model_profile: str
     fastembed_model: str
     reranker_model: str
     embedding_query_prefix: str
@@ -144,15 +100,12 @@ class Settings:
     # coverage 0.50-1.00; out-of-scope ones 0.42-0.54 and 0.00-0.25. The thresholds sit in those gaps.
     relevance_min_similarity: float
     # Relevance gate: "reranker" (the best passage's cross-encoder logit, used when the reranker runs) or
-    # "similarity" (vector similarity or word coverage). The English profile's reranker cannot judge other
-    # languages, so it keeps the similarity gate.
+    # "similarity" (vector similarity or word coverage).
     relevance_gate: str
     relevance_min_rerank_score: float
-    # Reranker-gated profiles keep a passage only if it clears the relevance floor and scores within this
+    # With the reranker gate, a passage is kept only if it clears the relevance floor and scores within this
     # many logits of the best one; the best passage is always kept.
     rerank_keep_margin: float
-    # Router: a short question this similar to a greeting or thanks example is chitchat (above 1 = off).
-    chitchat_min_similarity: float
     relevance_min_coverage: float
     # Candidate retrieval widths: dense candidates, sparse candidates, fused candidate pool, and reranked top passages
     retrieval_dense_k: int
@@ -162,7 +115,6 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
-        profile = _profile()
         return cls(
             db_uri=_env("DB_URI", DEFAULT_DB_URI),
             index_path=_env("INDEX_PATH", str(ROOT / "data" / "index.db")),
@@ -187,23 +139,21 @@ class Settings:
             chat_model=_env("OLLAMA_MODEL", DEFAULT_CHAT_MODEL),
             ollama_timeout_sec=float(_env("OLLAMA_TIMEOUT_SEC", "120")),
             embedding_provider=_env("EMBEDDING_PROVIDER", "fastembed"),
-            model_profile=_env("MODEL_PROFILE", DEFAULT_MODEL_PROFILE),
-            fastembed_model=_env("FASTEMBED_MODEL", profile["fastembed_model"]),
-            reranker_model=_env("RERANKER_MODEL", profile["reranker_model"]),
-            embedding_query_prefix=_env("EMBEDDING_QUERY_PREFIX", profile["embedding_query_prefix"]),
-            embedding_passage_prefix=_env("EMBEDDING_PASSAGE_PREFIX", profile["embedding_passage_prefix"]),
+            fastembed_model=_env("FASTEMBED_MODEL", EMBEDDING_MODEL),
+            reranker_model=_env("RERANKER_MODEL", RERANKER_MODEL),
+            embedding_query_prefix=_env("EMBEDDING_QUERY_PREFIX", EMBEDDING_QUERY_PREFIX),
+            embedding_passage_prefix=_env("EMBEDDING_PASSAGE_PREFIX", ""),
             enable_reranker=_flag("ENABLE_RERANKER", "true"),
             models_dir=_env("MODELS_DIR", str(ROOT / "models")),
-            relevance_min_similarity=float(_env("RELEVANCE_MIN_SIMILARITY", profile["relevance_min_similarity"])),
-            relevance_gate=_env("RELEVANCE_GATE", profile["relevance_gate"]),
-            relevance_min_rerank_score=float(_env("RELEVANCE_MIN_RERANK_SCORE", profile["relevance_min_rerank_score"])),
-            rerank_keep_margin=float(_env("RERANK_KEEP_MARGIN", profile["rerank_keep_margin"])),
-            chitchat_min_similarity=float(_env("CHITCHAT_MIN_SIMILARITY", profile["chitchat_min_similarity"])),
+            relevance_min_similarity=float(_env("RELEVANCE_MIN_SIMILARITY", "0.65")),
+            relevance_gate=_env("RELEVANCE_GATE", "reranker"),
+            relevance_min_rerank_score=float(_env("RELEVANCE_MIN_RERANK_SCORE", "-9")),
+            rerank_keep_margin=float(_env("RERANK_KEEP_MARGIN", "5.0")),
             relevance_min_coverage=float(_env("RELEVANCE_MIN_COVERAGE", "0.40")),
-            retrieval_dense_k=int(_env("RETRIEVAL_DENSE_K", "5")),
-            retrieval_sparse_k=int(_env("RETRIEVAL_SPARSE_K", "5")),
-            retrieval_fusion_top_n=int(_env("RETRIEVAL_FUSION_TOP_N", "8")),
-            retrieval_rerank_top_k=int(_env("RETRIEVAL_RERANK_TOP_K", "3")),
+            retrieval_dense_k=int(_env("RETRIEVAL_DENSE_K", "20")),
+            retrieval_sparse_k=int(_env("RETRIEVAL_SPARSE_K", "20")),
+            retrieval_fusion_top_n=int(_env("RETRIEVAL_FUSION_TOP_N", "20")),
+            retrieval_rerank_top_k=int(_env("RETRIEVAL_RERANK_TOP_K", "5")),
         )
 
 

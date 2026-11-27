@@ -33,7 +33,6 @@ STOPWORDS: frozenset[str] = _folded_set("stopwords")
 NEGATIONS: frozenset[str] = _folded_set("negations")
 CHITCHAT_WORDS: frozenset[str] = _folded_set("chitchat_words")
 CHITCHAT_PHRASES: tuple[str, ...] = tuple(sorted(" ".join(words(p)) for p in _DATA["chitchat_phrases"]))
-CHITCHAT_EXAMPLES: tuple[str, ...] = tuple(_DATA["chitchat_examples"])
 CHITCHAT_REPLY: str = str(_DATA["chitchat_reply"])
 NUMBER_WORDS: dict[str, str] = {fold(k): v for k, v in _DATA["number_words"].items()}
 # "one" is also an article-like word: counting it as a stated "1" would make answers look like they invent a figure.

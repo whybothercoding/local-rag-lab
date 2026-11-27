@@ -373,3 +373,29 @@ Measured on `lab-v1` (`7bc0f55`) with Ollama 0.40.16, `qwen3:8b` `500a1f067a9f`,
 | Median seconds per question | 2.3 |
 
 The four questions where the needed text never reached the model all word things differently from the document (ill, spring time off, plaster, wage slip) and were released as "not found". Four wrong or incomplete answers were held: two contact details masked as personal data, a refund procedure cut to two of four steps, and a missed discount rule. The author wrote both the documents and the questions, and 46 cases cannot show a wrong-answer rate below roughly 7%.
+
+## Choosing the models
+
+One configuration, chosen on the calibration questions only (17 answerable ones in the retrieval comparison, over the 243 chunks of the small-business set at the time).
+
+**Embedder, meaning search alone** (all needed text among the first 3 / 20 results): `paraphrase-multilingual-MiniLM` (the previous one) 13 / 14, `bge-small-en-v1.5` 15 / 16, `bge-base-en-v1.5` 15 / 15, `snowflake-arctic-embed-m` 15 / 16, `nomic-embed-text-v1.5` 14 / 16. `bge-small` is the smallest of the leaders and about four times faster to index than the other two.
+
+**Reranker over 20 candidates** (all needed text among the first 3 / 5): `bge-reranker-v2-m3` int8 17 / 17 with any English embedder (16 / 16 with the previous one), `ms-marco-MiniLM-L-12` 16 / 16, `bge-reranker-base` 15 / 15. The kept reranker costs about 1.7 s a question against 0.25 s for MiniLM, and is the only one that lost nothing.
+
+**Relevance floor**, with the real chat model on the calibration questions: at -4.5 (the old value) 16 of 18 answerable questions were answered; at -9, with a keep margin of 5, 18 of 18, nothing wrong, nothing held. A low floor works because the second line of defence is the chat model picking no line: on 67 public questions whose answer is not in the corpus (XQuAD, `make eval-unanswerable`) it declined all 67.
+
+**Result on all 46 small-business questions** (`make eval-business`, same machine and model as the baseline):
+
+| Measure | `lab-v1` | now |
+|---|---|---|
+| Wrong answers released | 0 | 0 |
+| Answerable questions answered correctly without a reviewer | 21 of 35 | 34 of 35 |
+| Questions held for a reviewer | 10 of 46 | 1 of 46 |
+| All needed sentences reached the model | 32 of 36 | 35 of 36 |
+| Admin text reaching an employee | 0 | 0 |
+| Median seconds per question | 2.3 | 3.6 |
+
+Held-out questions alone: 16 of 17 answerable correct, 0 wrong. The one miss asks about a "wage slip" where the document says something else; it was left as it is. Read these figures with care: the author wrote the documents and the questions, and the held-out questions were looked at after earlier changes, so they are no longer unseen. 46 questions cannot show a wrong-answer rate below roughly 7%.
+
+The embedder is a quantized ONNX build. Its scores were measured on Apple silicon; `tests/test_embedding_provider.py` pins three of them so that CI checks x86.
+

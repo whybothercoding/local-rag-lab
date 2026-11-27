@@ -7,8 +7,8 @@ help:
 	@echo ""
 	@echo "Setup & Health:"
 	@echo "  make setup                                     Create venv and install Python dependencies"
-	@echo "  make models [PROFILE=multilingual|multilingual-large|en]  Download & verify the profile's pinned models"
-	@echo "  make verify-models [PROFILE=...]               Verify cached ONNX model SHA-256 hashes offline"
+	@echo "  make models                          Download and verify the pinned models"
+	@echo "  make verify-models               Verify cached ONNX model SHA-256 hashes offline"
 	@echo "  make ollama-pull                               Pull the optional Ollama chat model"
 	@echo "  make lan-tls                                   Optional HTTPS for the UI on the LAN (Caddy profile, README.md)"
 	@echo "  make lan-tls-down                              Stop the LAN TLS proxy"
@@ -88,11 +88,11 @@ setup:
 
 # 2. One-time, network-enabled: download the pinned embedding model and verify its SHA-256
 models:
-	$(if $(PROFILE),MODEL_PROFILE=$(PROFILE) ,)./venv/bin/python -m rag_lab.ops.fetch_models
+	./venv/bin/python -m rag_lab.ops.fetch_models
 
 # 3. Check the cached model against its pins without any network access
 verify-models:
-	$(if $(PROFILE),MODEL_PROFILE=$(PROFILE) ,)./venv/bin/python -m rag_lab.ops.fetch_models --verify-only
+	./venv/bin/python -m rag_lab.ops.fetch_models --verify-only
 
 # Optional LAN TLS (compose profile "caddy"): Caddy terminates HTTPS with its own local CA and proxies to the
 # Streamlit UI on the host. Set RAG_LAN_HOST and RAG_HTTPS_PORT in .env.

@@ -216,3 +216,15 @@ def test_the_question_vector_memory_is_bounded(monkeypatch):
     for i in range(ep._QUERY_VECTORS_MAX + 20):
         embedder.embed_query(f"question {i}")
     assert len(ep._QUERY_VECTORS) == ep._QUERY_VECTORS_MAX
+
+
+def test_the_quantized_embedder_scores_the_same_on_every_processor():
+    """The pinned build is quantized: these were measured on Apple silicon, so CI on x86 checks they carry over."""
+    model = embedding_provider.get_embedding_model()
+    question = model.embed_query("How many days of holiday do I get?")
+    passages = model.embed_documents(["Full time staff have 25 days of annual leave each year.",
+                                      "Receipts must be filed within 30 days.",
+                                      "The shop opens at nine on weekdays."])
+    scores = [sum(a * b for a, b in zip(question, p)) / (sum(a * a for a in question) * sum(b * b for b in p)) ** 0.5
+              for p in passages]
+    assert scores == pytest.approx([0.5579, 0.5378, 0.4357], abs=0.02)

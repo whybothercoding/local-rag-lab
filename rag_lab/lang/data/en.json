@@ -117,19 +117,8 @@
   "chitchat_phrases": [
     "who are you",
     "what can you do",
-    "thank you"
-  ],
-  "chitchat_examples": [
-    "hello",
-    "hi there",
-    "good morning",
-    "how are you?",
-    "thanks a lot",
-    "who are you?",
-    "what can you do?",
-    "nice to meet you",
-    "goodbye",
-    "have a nice day"
+    "thank you",
+    "how are you"
   ],
   "chitchat_reply": "Hello! I am your local knowledge assistant. Ask me anything about the documents in this workspace.",
   "no_info_markers": [

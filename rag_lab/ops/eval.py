@@ -29,7 +29,9 @@ GOLDEN_PATH = EVAL_DIR / "golden.json"
 # `--external`: a fixed slice of public XQuAD data (eval/external/README.md), reported and never gated.
 EXTERNAL_DIR = EVAL_DIR / "external"
 
-_GATES = {"context_recall": 0.9, "abstention_accuracy": 0.8, "security_accuracy": 1.0, "chitchat_accuracy": 1.0}
+# Declining is mostly the model's call now (the relevance cutoff only stops the clearly unrelated), so abstention is
+# reported for English and gated only where the cutoff alone must catch it.
+_GATES = {"context_recall": 0.9, "security_accuracy": 1.0, "chitchat_accuracy": 1.0}
 SUITE_GATES: dict[str, dict[str, float]] = {
     "en": _GATES,
     "conversation": {"context_recall": 0.9},

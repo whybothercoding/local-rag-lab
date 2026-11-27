@@ -5,7 +5,7 @@ Standards for AI assistants working on **Local RAG Lab**: a local, zero-trust RA
 ## 1. Invariants
 
 * **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make models` and `make ollama-pull`.
-* **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`) over HTTP, in-process ONNX embeddings + reranker (`MODEL_PROFILE`), one SQLite index (vectors + FTS5), SQLite checkpoints, Streamlit. English only. Aim: simple and measured; no second backend or fallback path.
+* **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`) over HTTP, in-process ONNX embeddings (`bge-small-en-v1.5`) + reranker (`bge-reranker-v2-m3` int8), one SQLite index (vectors + FTS5), SQLite checkpoints, Streamlit. English only. Aim: simple and measured; no second backend or fallback path.
 * **Fail closed**: two roles, document clearance, signed revocable session tokens, mandatory admin TOTP, HMAC hash-chained audit log, keys in the OS keychain, AES-256-GCM sealing of state.
 
 ## 2. Commands
@@ -49,7 +49,7 @@ Use `make` targets (`WS=`, never `WORKSPACE`).
 * **Access** ([`access.py`](rag_lab/security/access.py)): `employee` = query + release; `admin` adds review and management. Clearance follows the role (admin: all; employee: `public`). Admins need TOTP before managing or reviewing. The last admin stays. Account changes revoke tokens. Older policy files are refused, never converted.
 * **Index** ([`vector_store.py`](rag_lab/storage/vector_store.py)): one file; `publish()` replaces a workspace in one transaction; clearance stored once and filtered in both searches, plus `guard_hits()`. Exact cosine search.
 * **Ingestion**: one chunk per section, else split between list items, rows or paragraphs, never inside one; every chunk starts with `# File:` and its headings. A passage matching [`injection_patterns.tsv`](rag_lab/security/injection_patterns.tsv) is not indexed. Same-clearance files that differ only in figures are flagged ([`conflicts.py`](rag_lab/ingestion/conflicts.py)). Changing parser or chunker output means bumping `CHUNKER_VERSION`. Non-text formats parse in a sandboxed child.
-* **Retrieval**: dense + BM25, reciprocal rank fusion, cross-encoder rerank, relevance gate. Thresholds are per model profile: changing a model means measuring new ones, never reusing another's. Models are pinned by SHA-256 ([`model_integrity.py`](rag_lab/security/model_integrity.py)).
+* **Retrieval**: dense + BM25, reciprocal rank fusion, cross-encoder rerank, relevance gate. The cutoffs belong to these models: changing a model means measuring new ones (`eval/README.md`, Choosing the models). Models are pinned by SHA-256 ([`model_integrity.py`](rag_lab/security/model_integrity.py)).
 * **Degradation** is labelled, never silent.
 
 ## 4. Rules

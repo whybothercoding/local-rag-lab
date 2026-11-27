@@ -10,7 +10,7 @@ from conftest import token_for
 from rag_lab.config import settings
 
 ROLLBACK_QUESTION = "What is the rollback SLA?"
-OFF_TOPIC_QUESTION = "What is the office dress code policy?"
+OFF_TOPIC_QUESTION = "How do I bake sourdough bread?"
 
 
 def _retrieval_state(question: str, workspace: str = "default") -> dict:
