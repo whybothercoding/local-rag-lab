@@ -18,6 +18,8 @@ Plain text decodes in-process. Other formats are parsed in a sandboxed child pro
 Table rows are written one per line with their column names, for example `Grade: G5 | Hotel cap EUR: 240`.
 DOCX keeps paragraphs and tables in document order and turns heading styles into `#` lines.
 PDFs are chunked page by page, and citations carry the page, for example `annual.pdf (p. 12)`.
+A section becomes one chunk where it fits. A longer one is split between list items, table rows or paragraphs, never inside one, with no overlap.
+Every chunk starts with its file name and headings.
 
 ## Limits by design
 
