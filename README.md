@@ -57,7 +57,7 @@ make models                   # download and verify the pinned models (the only 
 make add-user ACCOUNT=me ADMIN=1   # first account becomes the owner; prompts for a password
 make sync ADMIN=me            # index knowledge_base/: one workspace, local_rag_lab, which describes this project (prompts for the password)
 make ui ADMIN=me              # Streamlit on 127.0.0.1
-make test                     # 1,000+ tests; those needing Postgres skip without it
+make test                     # the full suite; needs no service
 make eval                     # offline benchmark gates over eval/golden.json
 ```
 
@@ -117,7 +117,6 @@ make reviews                       # paused threads; then make review / approve 
 - On macOS the keychain item belongs to the Python binary that created it: a rebuilt `venv` can prompt or be refused (`KEY_STORE=file` avoids it).
 - `make audit-verify | audit-tail | audit-feedback | audit-harvest | audit-anchor | audit-export`. Set `AUDIT_ANCHOR_COPY_DIR` to a second disk so a rewound anchor file is detected.
 - `make retention [DAYS=183]`, `make backup`, `make backup-verify DIR=<dir>`, `make factory-reset` (also deletes `knowledge_base/` and `uploads/`).
-- PostgreSQL checkpoints: `make up` writes a random password to `.env`; uncomment `DB_URI` there. A volume from an older version needs `make db-password` once. A single container has no high availability.
 
 ### Documents
 
@@ -168,7 +167,7 @@ make typecheck      # mypy
 make graph          # re-export docs/architecture.mmd after changing graph edges
 ```
 
-CI runs lint, mypy and the suite twice (online and offline) against PostgreSQL. Separate workflows score the real model (weekly, never gating), run security scans and build the accelerator wheels.
+CI runs lint, mypy and the suite twice (online and offline). Separate workflows score the real model (weekly, never gating), run security scans and build the accelerator wheels.
 
 ```text
 rag_lab/         pipeline, retrieval, ingestion, security, storage, lang, ops, ui

@@ -6,7 +6,7 @@ that redirects stores through the environment (eval, the test setup) must do so 
 import. Code reads `settings.<field>` when it runs, never a copy taken at import, so tests and tools
 can override a field with `monkeypatch.setattr(settings, "<field>", value)`.
 
-Defaults match docker-compose.yml and the models a fresh `make setup` machine downloads.
+Defaults match the models a fresh `make setup` machine downloads.
 """
 from __future__ import annotations
 
@@ -23,20 +23,6 @@ load_dotenv(ROOT / ".env")
 # Fixed values: not configuration, so they stay plain constants.
 DEFAULT_SQLITE_PATH = str(ROOT / "data" / "checkpoints.db")
 DEFAULT_DB_URI = f"sqlite:///{DEFAULT_SQLITE_PATH}"
-
-
-def postgres_uri_from_env() -> str:
-    """The URI of the docker-compose PostgreSQL server, built from POSTGRES_USER / POSTGRES_PASSWORD (.env).
-
-    Empty when they are not set: there is no default password anywhere in the code.
-    """
-    from urllib.parse import quote
-
-    user, password = os.getenv("POSTGRES_USER", "rag_user"), os.getenv("POSTGRES_PASSWORD", "")
-    if not password:
-        return ""
-    database, port = os.getenv("POSTGRES_DB", "rag_checkpoints"), os.getenv("POSTGRES_PORT", "5432")
-    return f"postgresql://{quote(user, safe='')}:{quote(password, safe='')}@localhost:{port}/{quote(database, safe='')}"
 
 
 # Chosen by `make eval-llm` (eval/README.md): multilingual, Apache 2.0, about 5 GB in memory.
@@ -113,8 +99,6 @@ def _flag(name: str, default: str) -> bool:
 class Settings:
     # --- storage -------------------------------------------------------------------------------
     db_uri: str
-    # PostgreSQL connections the long-lived UI checkpointer keeps open, shared by every browser session.
-    checkpoint_pool_size: int
     chroma_path: str
     bm25_dir: str
     uploads_dir: str
@@ -205,7 +189,6 @@ class Settings:
         profile = _profile()
         return cls(
             db_uri=_env("DB_URI", DEFAULT_DB_URI),
-            checkpoint_pool_size=int(_env("CHECKPOINT_POOL_SIZE", "5")),
             chroma_path=_env("CHROMA_PATH", str(ROOT / "chroma_data")),
             bm25_dir=_env("BM25_DIR", str(ROOT / "bm25_indices")),
             uploads_dir=_env("UPLOADS_DIR", str(ROOT / "uploads")),

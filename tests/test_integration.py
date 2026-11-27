@@ -59,32 +59,3 @@ def test_full_pipeline_to_sqlite_and_approve_cli(tmp_path, rollback_index):
         final_state = engine.get_state(config)
         assert final_state.next == ()
         assert "rollback sla is strictly under 5 minutes" in final_state.values.get("generation", "").lower()
-
-
-def test_full_pipeline_to_postgres_and_approve_cli(postgres_uri, rollback_index):
-    """The production PostgreSQL path: encrypted, thread-bound saver from open_checkpointer, shared pool reuse."""
-    import uuid
-
-    from rag_lab.storage.checkpointer import close_checkpointer, open_checkpointer, shared_pool
-
-    thread = f"test-integration-{uuid.uuid4().hex}"
-    config: RunnableConfig = {"configurable": {"thread_id": thread}}
-    saver = open_checkpointer(postgres_uri)
-    try:
-        engine = workflow.compile(checkpointer=saver)
-        for _ in engine.stream(_inputs(thread), config=config):
-            pass
-        assert engine.get_state(config).next == ("human_approval",)
-
-        pool = shared_pool(saver)
-        assert pool is not None
-        assert thread in fetch_checkpoint_threads(uri=postgres_uri, prefix="test-integration-", pool=pool)
-        assert thread in fetch_checkpoint_threads(uri=postgres_uri, prefix="test-integration-")
-
-        for _ in engine.stream(Command(resume=REVIEW), config=config):
-            pass
-        final_state = engine.get_state(config)
-        assert final_state.next == ()
-        assert "rollback sla is strictly under 5 minutes" in final_state.values.get("generation", "").lower()
-    finally:
-        close_checkpointer(saver)

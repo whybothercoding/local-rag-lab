@@ -7,7 +7,7 @@ Standards for AI assistants working on **Local RAG Lab**. Commands: `make help`.
 ## 1. Invariants
 
 * **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make models`.
-* **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`, thinking off), in-process ONNX embeddings + reranker + NLI chosen by `MODEL_PROFILE` (default `multilingual`; also `multilingual-large`, `en`), EN/DE/FR/EL (`rag_lab/lang/`), ChromaDB, SQLite FTS5/BM25, SQLite or PostgreSQL, Streamlit, optional Rust accelerator (`crates/rag_accel`).
+* **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`, thinking off), in-process ONNX embeddings + reranker + NLI chosen by `MODEL_PROFILE` (default `multilingual`; also `multilingual-large`, `en`), EN/DE/FR/EL (`rag_lab/lang/`), ChromaDB, SQLite FTS5/BM25, SQLite, Streamlit, optional Rust accelerator (`crates/rag_accel`).
 * **Fail closed**: Policy v3 RBAC, hierarchical document clearance, signed revocable session tokens, HMAC hash-chained audit log, optional TOTP for owners/admins, keys in the OS keychain (else owner-only files), AES-256-GCM sealing of state.
 
 ---
@@ -28,7 +28,6 @@ make add-user ACCOUNT=<u> [ADMIN=1] [ROLE=<owner|admin|reviewer|trusted|member|n
 make set-role | grant | revoke | create-group | grant-group | set-clearance | team-mode | totp-enroll | recover ...   # see `make help`
 make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]   # index knowledge_base/ + uploads/
 make ui [ADMIN=<admin>] [LAN=1]
-make up | down | db-password   # PostgreSQL on 127.0.0.1 (password in .env, created by `make up`)
 make clean | factory-reset [CONFIRM=yes]   # factory-reset also purges the source documents (`knowledge_base/`, `uploads/`)
 ```
 
@@ -84,5 +83,5 @@ Code is the `rag_lab/` package (`security/ retrieval/ ingestion/ storage/ pipeli
 * **Packaging**: metadata, dependencies, scripts and tool config live in [`pyproject.toml`](pyproject.toml); `requirements.txt` and `requirements.lock` (CI) must stay in step with it.
 * **Access control**: every entry point validates identity through `principal_token` and workspace permissions via [`access.py`](rag_lab/security/access.py).
 * **Sanitization and redaction**: scan queries and chunks for prompt injection ([`context_sanitizer.py`](rag_lab/security/context_sanitizer.py)), sanitize paths, enforce parser resource limits ([`parser_worker.py`](rag_lab/ingestion/parser_worker.py)), mask PII ([`redaction.py`](rag_lab/security/redaction.py)) before logs or prompts.
-* **Testing**: every fix or feature needs tests in [`tests/`](tests/) and a green `make test`, `make test-offline`, `make lint`, `make typecheck`. A test that needs a service probes it and skips when it is unreachable (CI sets `REQUIRE_POSTGRES=1` and fails instead), because a URI derived from `.env` proves nothing. The UI is tested with Streamlit `AppTest`; assert `not app.exception`.
-* **CI** (`.github/workflows`): `ci.yml` runs lint, mypy and the suite twice (online, offline) with a PostgreSQL service (about 20 minutes); `eval-llm.yml` scores the real model weekly and on demand (never gates; read its run summary); `wheels.yml` builds the abi3 accelerator wheels; `security.yml` runs gitleaks, bandit and pip-audit on pushes, pull requests and weekly. `ci.yml` runs on pushes and pull requests to `main`; `wheels.yml` when `crates/**` or the injection patterns change, and on `v*` tags.
+* **Testing**: every fix or feature needs tests in [`tests/`](tests/) and a green `make test`, `make test-offline`, `make lint`, `make typecheck`. The UI is tested with Streamlit `AppTest`; assert `not app.exception`.
+* **CI** (`.github/workflows`): `ci.yml` runs lint, mypy and the suite twice (online, offline); `eval-llm.yml` scores the real model weekly and on demand (never gates; read its run summary); `wheels.yml` builds the abi3 accelerator wheels; `security.yml` runs gitleaks, bandit and pip-audit on pushes, pull requests and weekly. `ci.yml` runs on pushes and pull requests to `main`; `wheels.yml` when `crates/**` or the injection patterns change, and on `v*` tags.

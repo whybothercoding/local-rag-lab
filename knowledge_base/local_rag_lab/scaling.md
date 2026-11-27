@@ -7,10 +7,6 @@ Every option below is off by default, starts nothing on its own, and can be turn
 
 Vectors are stored in embedded Chroma. Chunk text is stored unencrypted, so use disk encryption.
 
-## PostgreSQL
-
-`make up` starts an optional PostgreSQL checkpointer in Docker on 127.0.0.1 and creates `.env` with a random password. `make down` stops it. `make db-password` gives an existing PostgreSQL volume the password in `.env`, once, after an upgrade.
-
 ## LAN TLS
 
 `make lan-tls` puts a Caddy reverse proxy with a local CA in front of the UI on port 8443. `make ui LAN=1` exposes the UI to the network. See LAN HTTPS in `README.md`.

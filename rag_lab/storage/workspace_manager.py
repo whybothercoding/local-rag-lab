@@ -7,10 +7,9 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
-from psycopg_pool import ConnectionPool
 
 from rag_lab.config import settings
-from rag_lab.storage.checkpointer import is_postgres_uri, get_sqlite_path
+from rag_lab.storage.checkpointer import get_sqlite_path
 from rag_lab.ingestion.parsers import SUPPORTED_EXTENSIONS
 from rag_lab.retrieval.sparse_search import delete_sparse_index, has_sparse_index
 from rag_lab.storage.vector_store import WorkspaceNotIndexed, get_vector_store, vector_store_status
@@ -218,32 +217,21 @@ def delete_workspace(raw_name: str, actor: str | None = None) -> bool:
     # 6. Clean up checkpoint records for this workspace prefix
     escaped_ws = ws_id.replace("\\", "\\\\").replace("_", "\\_").replace("%", "\\%")
     like_pattern = f"ui-{escaped_ws}-%"
-    if is_postgres_uri(settings.db_uri):
-        try:
-            with ConnectionPool(conninfo=settings.db_uri, max_size=2, open=True, kwargs={"autocommit": True}) as pool:
-                with pool.connection() as conn:
-                    with conn.cursor() as cur:
-                        cur.execute("DELETE FROM checkpoints WHERE thread_id LIKE %s ESCAPE '\\';", (like_pattern,))
-                        cur.execute("DELETE FROM checkpoint_blobs WHERE thread_id LIKE %s ESCAPE '\\';", (like_pattern,))
-                        cur.execute("DELETE FROM checkpoint_writes WHERE thread_id LIKE %s ESCAPE '\\';", (like_pattern,))
-        except Exception as exc:
-            logger.warning("Could not delete checkpoints for %s: %s", ws_id, exc)
-    else:
-        try:
-            sqlite_db = get_sqlite_path(settings.db_uri)
-            if os.path.exists(sqlite_db):
-                with closing(sqlite3.connect(sqlite_db)) as conn:
-                    tables = {
-                        row[0]
-                        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()
-                    }
-                    if "checkpoints" in tables:
-                        conn.execute("DELETE FROM checkpoints WHERE thread_id LIKE ? ESCAPE '\\';", (like_pattern,))
-                    if "writes" in tables:
-                        conn.execute("DELETE FROM writes WHERE thread_id LIKE ? ESCAPE '\\';", (like_pattern,))
-                    conn.commit()
-        except Exception as exc:
-            logger.warning("Could not delete SQLite checkpoints for %s: %s", ws_id, exc)
+    try:
+        sqlite_db = get_sqlite_path(settings.db_uri)
+        if os.path.exists(sqlite_db):
+            with closing(sqlite3.connect(sqlite_db)) as conn:
+                tables = {
+                    row[0]
+                    for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()
+                }
+                if "checkpoints" in tables:
+                    conn.execute("DELETE FROM checkpoints WHERE thread_id LIKE ? ESCAPE '\\';", (like_pattern,))
+                if "writes" in tables:
+                    conn.execute("DELETE FROM writes WHERE thread_id LIKE ? ESCAPE '\\';", (like_pattern,))
+                conn.commit()
+    except Exception as exc:
+        logger.warning("Could not delete SQLite checkpoints for %s: %s", ws_id, exc)
 
     # 7. Remove stale grants for this workspace from the access policy
     try:
