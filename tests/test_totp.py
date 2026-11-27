@@ -44,7 +44,7 @@ def env(tmp_path):
 @pytest.fixture
 def policy(env):
     add_user("root", TEST_PASSWORD, admin=True, path=env["path"])
-    add_user("ann", TEST_PASSWORD, path=env["path"], role="member")
+    add_user("ann", TEST_PASSWORD, path=env["path"])
     return env["path"]
 
 
@@ -83,14 +83,14 @@ def test_enrolment_is_two_step_and_stores_nothing_in_the_clear(policy, clock):
     assert recovery_codes_left("root", policy) == 10
 
 
-def test_only_the_account_itself_enrols_and_only_owners_and_admins(policy, clock):
+def test_only_the_account_itself_enrols_and_only_admins(policy, clock):
     with pytest.raises(PermissionError, match="the account itself"):
         begin_totp_enrollment("root", path=policy, actor="ann")
     with pytest.raises(PermissionError, match="the account itself"):
         begin_totp_enrollment("ann", path=policy, actor="root")
     with pytest.raises(PermissionError, match="the account itself"):
         begin_totp_enrollment("root", path=policy, actor=None)
-    with pytest.raises(PermissionError, match="owners and administrators"):
+    with pytest.raises(PermissionError, match="for administrators"):
         begin_totp_enrollment("ann", path=policy, actor="ann")
     enrol(policy, "root", clock)
     with pytest.raises(ValueError, match="already on"):
@@ -200,7 +200,7 @@ def test_regenerating_recovery_codes_retires_the_old_ones(policy, env, clock):
 def test_a_demoted_account_keeps_its_second_factor(policy, env, clock):
     add_user("bea", TEST_PASSWORD, admin=True, path=policy, actor="root")
     secret, _ = enrol(policy, "bea", clock)
-    set_role("bea", "member", path=policy, actor="root")
+    set_role("bea", "employee", path=policy, actor="root")
     assert sign(env, "bea").reason == "totp_required", "enforcement follows the enrolment, not the role"
     assert sign(env, "bea", code=code(secret, clock["t"])).ok
 
@@ -219,18 +219,14 @@ def test_turning_it_off_needs_a_valid_code(policy, clock):
     assert "totp" not in load_policy(policy)["users"]["root"]
 
 
-def test_only_an_owner_resets_someone_elses_second_factor_and_it_signs_them_out(policy, env, clock):
+def test_only_an_admin_resets_someone_elses_second_factor_and_it_signs_them_out(policy, env, clock):
     add_user("bea", TEST_PASSWORD, admin=True, path=policy, actor="root")
-    add_user("cy", TEST_PASSWORD, admin=True, path=policy, actor="root")
     bea_secret, _ = enrol(policy, "bea", clock)
-    enrol(policy, "root", clock)
     token = sign(env, "bea", code=code(bea_secret, clock["t"])).token
     assert verify_token(token, path=policy) == "bea"
 
-    with pytest.raises(PermissionError, match="Only an owner"):
-        disable_totp("bea", None, path=policy, actor="cy")  # an admin, not an owner
-    with pytest.raises(PermissionError, match="Only an owner"):
-        disable_totp("root", None, path=policy, actor="bea")
+    with pytest.raises(PermissionError, match="Only an administrator"):
+        disable_totp("bea", None, path=policy, actor="ann")  # an employee
     with pytest.raises(PermissionError, match="signed-in"):
         disable_totp("bea", None, path=policy, actor=None)
 
@@ -275,10 +271,10 @@ def test_cli_enrols_then_requires_the_code_for_every_admin_command(policy, monke
 
     clock["t"] += 30
     prompts.clear()
-    assert access.main(["--as", "root", "create-group", "team"]) == 0
+    assert access.main(["--as", "root", "revoke-sessions", "ann"]) == 0
     assert any(p.startswith("Authentication code") for p in prompts), "an enrolled admin is asked for the code"
     assert access.main(["list"]) == 0
-    assert "root owner 2fa" in capsys.readouterr().out
+    assert "root admin 2fa" in capsys.readouterr().out
 
     clock["t"] += 30
     assert access.main(["--as", "root", "totp-disable"]) == 0
@@ -293,7 +289,7 @@ def test_the_ui_form_has_a_code_field_after_the_password_and_enforces_it():
     from rag_lab.security.access import delete_user
 
     ui = str(Path(__file__).resolve().parent.parent / "ui.py")
-    add_user("uitotp", TEST_PASSWORD, role="admin")
+    add_user("uitotp", TEST_PASSWORD, admin=True)
     try:
         enrolment = begin_totp_enrollment("uitotp", actor="uitotp")
         confirm_totp_enrollment("uitotp", pyotp.TOTP(enrolment.secret).now(), actor="uitotp")
@@ -329,7 +325,7 @@ def test_the_ui_panel_enrols_shows_recovery_codes_once_and_turns_it_off():
     from rag_lab.security.access import delete_user
 
     ui = str(Path(__file__).resolve().parent.parent / "ui.py")
-    add_user("uipanel", TEST_PASSWORD, role="admin")
+    add_user("uipanel", TEST_PASSWORD, admin=True)
     try:
         app = AppTest.from_file(ui, default_timeout=120).run()
         app.text_input[0].input("uipanel")

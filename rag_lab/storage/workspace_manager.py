@@ -153,7 +153,7 @@ def delete_workspace(raw_name: str, actor: str | None = None) -> bool:
 
     With `actor`, that account must be an administrator. The deletion is recorded in the audit log.
     """
-    from rag_lab.security.access import remove_workspace_grants, require_admin
+    from rag_lab.security.access import require_admin
 
     who = require_admin(actor) if actor is not None else "system"
     ws_id = sanitize_workspace_id(raw_name)
@@ -198,12 +198,6 @@ def delete_workspace(raw_name: str, actor: str | None = None) -> bool:
                 conn.commit()
     except Exception as exc:
         logger.warning("Could not delete SQLite checkpoints for %s: %s", ws_id, exc)
-
-    # 7. Remove stale grants for this workspace from the access policy
-    try:
-        remove_workspace_grants(ws_id)
-    except Exception as exc:
-        logger.warning("Could not prune grants for %s: %s", ws_id, exc)
 
     _audit_workspace("workspace_deleted", ws_id, who)
     return True
@@ -268,15 +262,7 @@ def get_workspace_stats(raw_name: str) -> Dict[str, Any]:
 
 def print_status() -> int:
     """Print an end-to-end operational readiness and health summary."""
-    from rag_lab.security.access import (
-        PolicyIntegrityError,
-        describe_review_mode,
-        get_default_role,
-        growth_suggestions,
-        list_groups,
-        list_users,
-        review_mode_report,
-    )
+    from rag_lab.security.access import PolicyIntegrityError, list_users
     from rag_lab.config import settings
 
     from rag_lab.ops.approve import list_pending_threads
@@ -337,20 +323,10 @@ def print_status() -> int:
     # 3. Accounts & RBAC policy
     try:
         users = list_users()
-        roles: dict[str, int] = {}
-        for u in users:
-            roles[u["role"] or "default"] = roles.get(u["role"] or "default", 0) + 1
-        breakdown = ", ".join(f"{n} {r}" for r, n in sorted(roles.items()))
-        print(f"[OK] RBAC accounts       : {len(users)} user(s){f' ({breakdown})' if breakdown else ''}, "
-              f"{len(list_groups())} group(s), default role {get_default_role() or 'custom'}")
-        # Advisory: a release-mode gap is a governance choice to review, not a broken installation.
-        report = review_mode_report(list_workspaces())
-        for line in describe_review_mode(report):
-            print(f"[OK] {line}")
-        for warning in report.warnings:
-            print(f"[--] Review coverage     : {warning}")
-        for suggestion in growth_suggestions(list_workspaces()):
-            print(f"[->] Next step           : {suggestion}")
+        admins = sum(1 for u in users if u["admin"])
+        print(f"[OK] Accounts            : {len(users)} ({admins} admin, {len(users) - admins} employee)")
+        if users and not admins:
+            print("[--] Review coverage     : no administrator, so a held answer would wait forever")
     except PolicyIntegrityError as exc:
         print(f"[!!] RBAC policy error   : {exc}")
         ok = False

@@ -6,7 +6,7 @@ Otherwise the pipeline pauses with `interrupt()` and waits for a reviewer.
 
 ## Who can review
 
-A reviewer needs the `review` permission, must not be the requester, and must hold a clearance that covers the thread's clearance.
+A reviewer must be an administrator, must not be the requester, and must hold a clearance that covers the thread's clearance.
 This separation of duties is enforced inside the pipeline node, not only in the UI.
 The UI disables input for a conversation while its review is pending.
 
@@ -20,7 +20,8 @@ The UI disables input for a conversation while its review is pending.
 
 ## Managing accounts
 
-`make add-user ACCOUNT=<name>` creates an account. The first account must be an administrator and becomes the owner.
-`make set-role`, `make grant`, `make revoke`, `make create-group`, `make grant-group` and `make set-clearance` manage access.
+There are two roles. Employees ask questions and read public documents. Administrators also review held answers, read every document and manage accounts.
+`make add-user ACCOUNT=<name> ADMIN=1` creates the first account, an administrator. Later ones use `ADMIN=<admin>` and are employees unless `MAKE_ADMIN=1`.
+`make set-role ACCOUNT=<name> ROLE=<admin|employee> ADMIN=<admin>` changes a role and signs the account out.
+The last administrator cannot be removed or demoted.
 Once the first administrator exists, user and workspace commands need `ADMIN=<admin>`.
-`make team-mode ADMIN=<admin>` changes the default role from trusted to member, so answers need a reviewer.

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help status setup models verify-models calibrate-models ollama-pull test test-offline lint typecheck coverage workspaces create-workspace delete-workspace sync ingest ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify add-user grant revoke set-clearance set-admin set-role set-default team-mode groups create-group delete-group add-to-group remove-from-group grant-group set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-external eval-unanswerable eval-judge eval-llm eval-calibrate graph clean reviews review approve reject
+.PHONY: help status setup models verify-models calibrate-models ollama-pull test test-offline lint typecheck coverage workspaces create-workspace delete-workspace sync ingest ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-external eval-unanswerable eval-judge eval-llm eval-calibrate graph clean reviews review approve reject
 
 # 0. Command Reference & System Readiness
 help:
@@ -18,27 +18,15 @@ help:
 	@echo "  make migrate-keys [REVERSE=1]                  Move the keys into the OS keychain (REVERSE=1: back into their files)"
 	@echo ""
 	@echo "RBAC & User Management (Admin-Only after first admin is created):"
-	@echo "  Roles: owner, admin (+administration) | reviewer (query,review) | trusted (query,auto_approve) | member (query) | none"
-	@echo "  Resolution: account grant > group grants (any denial wins) > account role > default role"
-	@echo "  make users                                     List accounts, roles, groups, clearance levels, and grants"
-	@echo "  make add-user ACCOUNT=<u> [ADMIN=1|<admin>] [MAKE_ADMIN=1] [ROLE=<role>] [CLEARANCE=public|internal|confidential|secret]"
-	@echo "  make set-role ACCOUNT=<u> ROLE=<role|default> ADMIN=<admin>  Only an owner assigns or removes 'owner'"
-	@echo "  make set-clearance ACCOUNT=<u> CLEARANCE=<lvl> ADMIN=<admin>"
-	@echo "  make set-admin ACCOUNT=<u> ADMIN=<admin> [REVOKE=1]  Shortcut for ROLE=admin / ROLE=default"
-	@echo "  make set-default ROLE=<member|trusted|reviewer|none> ADMIN=<admin>  (or PERMS=<list>)"
-	@echo "  make team-mode ADMIN=<admin>                   Default role trusted -> member (needs a reviewer)"
-	@echo "  make totp-enroll ADMIN=<me>                    Turn on two-factor sign-in for yourself (owners and admins)"
+	@echo "  Roles: employee (asks) | admin (also reviews held answers and manages)"
+	@echo "  make users                                     List accounts and roles"
+	@echo "  make add-user ACCOUNT=<u> ADMIN=1                The first account: an administrator"
+	@echo "  make add-user ACCOUNT=<u> ADMIN=<admin> [MAKE_ADMIN=1]  Another account: an employee, or an administrator"
+	@echo "  make set-role ACCOUNT=<u> ROLE=<admin|employee> ADMIN=<admin>"
+	@echo "  make totp-enroll ADMIN=<me>                    Turn on two-factor sign-in for yourself (administrators)"
 	@echo "  make totp-recovery ADMIN=<me>                  Replace your recovery codes"
-	@echo "  make totp-disable ADMIN=<me> [ACCOUNT=<u>]     Turn it off (yours; another account's: owner only)"
+	@echo "  make totp-disable ADMIN=<me> [ACCOUNT=<u>]     Turn it off (yours; another account's: administrators)"
 	@echo "  make recover ACCOUNT=<u> [RESET_TOTP=1] [RESET_PASSWORD=1]  Operator break-glass at this machine for a locked-out account"
-	@echo "  make groups                                    List groups, members, and workspace roles"
-	@echo "  make create-group GROUP=<g> ADMIN=<admin>"
-	@echo "  make delete-group GROUP=<g> ADMIN=<admin>      Members keep their own access"
-	@echo "  make add-to-group ACCOUNT=<u> GROUP=<g> ADMIN=<admin>"
-	@echo "  make remove-from-group ACCOUNT=<u> GROUP=<g> ADMIN=<admin>"
-	@echo "  make grant-group GROUP=<g> WS=<ws|w1,w2|all> ROLE=<reviewer|trusted|member|none|default> ADMIN=<admin>"
-	@echo "  make grant ACCOUNT=<u> WS=<ws|w1,w2|all> [PERMS=query,review,auto_approve | ROLE=<role>] ADMIN=<admin>"
-	@echo "  make revoke ACCOUNT=<u> WS=<ws|w1,w2|all> ADMIN=<admin>"
 	@echo "  make set-password ACCOUNT=<u> ADMIN=<admin>    Reset a user's password and revoke active tokens"
 	@echo "  make revoke-sessions ACCOUNT=<u> ADMIN=<admin> Sign a user out everywhere"
 	@echo "  make delete-user ACCOUNT=<u> ADMIN=<admin> [YES=1]"
@@ -97,7 +85,7 @@ setup:
 	@echo "Setup complete. Next steps:"
 	@echo "  1. 'make models' (one-time download; requires network)"
 	@echo "  2. 'make add-user ACCOUNT=<name> ADMIN=1' to create your admin account"
-	@echo "  3. (optional) 'make add-user ACCOUNT=<colleague> ADMIN=<name>' adds accounts; you choose a role for each"
+	@echo "  3. (optional) 'make add-user ACCOUNT=<colleague> ADMIN=<name>' adds employees (MAKE_ADMIN=1 for another administrator)"
 	@echo "  4. 'make sync ADMIN=<name>' to index knowledge_base/ workspaces"
 	@echo "  5. 'make ui' to launch the application"
 
@@ -218,39 +206,19 @@ users:
 	./venv/bin/python -m rag_lab.security.access list
 
 add-user:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" || (echo "Usage: make add-user ACCOUNT=<username> [ADMIN=1|<admin>] [MAKE_ADMIN=1] [CLEARANCE=public|internal|confidential|secret]" && exit 1)
-	@if [ "$(ADMIN)" = "1" ] || [ "$(ADMIN)" = "true" ] || [ "$(ADMIN)" = "yes" ]; then \
-		./venv/bin/python -m rag_lab.security.access $(if $(AS),--as $(AS),) add-user $(or $(ACCOUNT),$(USERNAME)) --admin $(if $(ROLE),--role $(ROLE),) $(if $(CLEARANCE),--clearance $(CLEARANCE),); \
+	@test -n "$(or $(ACCOUNT),$(USERNAME))" || (echo "Usage: make add-user ACCOUNT=<username> [ADMIN=1|<admin>] [MAKE_ADMIN=1]" && exit 1)
+	@if [ "$(ADMIN)" = "1" ]; then \
+		./venv/bin/python -m rag_lab.security.access add-user $(or $(ACCOUNT),$(USERNAME)) --admin; \
 	else \
-		./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) add-user $(or $(ACCOUNT),$(USERNAME)) $(if $(or $(MAKE_ADMIN),$(IS_ADMIN)),--admin,) $(if $(ROLE),--role $(ROLE),) $(if $(CLEARANCE),--clearance $(CLEARANCE),); \
+		./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) add-user $(or $(ACCOUNT),$(USERNAME)) $(if $(or $(MAKE_ADMIN),$(IS_ADMIN)),--admin,); \
 	fi
 
-grant:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" && test -n "$(WS)" || (echo "Usage: make grant ACCOUNT=<username> WS=<workspace|ws1,ws2|all> [PERMS=query,review,auto_approve] ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) grant $(or $(ACCOUNT),$(USERNAME)) $(WS) $(if $(PERMS),--perms $(PERMS),) $(if $(ROLE),--role $(ROLE),)
-
-revoke:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" && test -n "$(WS)" || (echo "Usage: make revoke ACCOUNT=<username> WS=<workspace|ws1,ws2|all> ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) revoke $(or $(ACCOUNT),$(USERNAME)) $(WS)
-
-set-clearance:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" && test -n "$(CLEARANCE)" || (echo "Usage: make set-clearance ACCOUNT=<username> CLEARANCE=public|internal|confidential|secret ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) set-clearance $(or $(ACCOUNT),$(USERNAME)) $(CLEARANCE)
-
-set-admin:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" || (echo "Usage: make set-admin ACCOUNT=<username> ADMIN=<admin> [REVOKE=1]" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) set-admin $(or $(ACCOUNT),$(USERNAME)) $(if $(REVOKE),--revoke,)
-
 set-role:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" && test -n "$(ROLE)" || (echo "Usage: make set-role ACCOUNT=<username> ROLE=<owner|admin|reviewer|trusted|member|none|default> ADMIN=<admin>" && exit 1)
+	@test -n "$(or $(ACCOUNT),$(USERNAME))" && test -n "$(ROLE)" || (echo "Usage: make set-role ACCOUNT=<username> ROLE=<admin|employee> ADMIN=<admin>" && exit 1)
 	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) set-role $(or $(ACCOUNT),$(USERNAME)) $(ROLE)
 
-set-default:
-	@test -n "$(or $(ROLE),$(PERMS))" || (echo "Usage: make set-default ROLE=<member|trusted|reviewer|none> ADMIN=<admin>  (or PERMS=query,auto_approve)" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) set-default $(if $(ROLE),--role $(ROLE),--perms $(PERMS))
-
 # Break-glass for an account that cannot sign in (lost authenticator and codes, forgotten password), including a sole
-# owner. No sign-in: run it at the machine, from a terminal. See README "When someone is locked out".
+# admin. No sign-in: run it at the machine, from a terminal. See README "When someone is locked out".
 recover:
 	@test -n "$(ACCOUNT)" && { test -n "$(RESET_TOTP)" || test -n "$(RESET_PASSWORD)"; } || (echo "Usage: make recover ACCOUNT=<account> [RESET_TOTP=1] [RESET_PASSWORD=1]" && exit 1)
 	./venv/bin/python -m rag_lab.security.access recover $(ACCOUNT) $(if $(RESET_TOTP),--totp,) $(if $(RESET_PASSWORD),--password,)
@@ -264,35 +232,8 @@ totp-recovery:
 	./venv/bin/python -m rag_lab.security.access --as $(ADMIN) totp-recovery
 
 totp-disable:
-	@test -n "$(ADMIN)" || (echo "Usage: make totp-disable ADMIN=<your account> [ACCOUNT=<account to reset, owner only>]" && exit 1)
+	@test -n "$(ADMIN)" || (echo "Usage: make totp-disable ADMIN=<your account> [ACCOUNT=<account to reset>]" && exit 1)
 	./venv/bin/python -m rag_lab.security.access --as $(ADMIN) totp-disable $(ACCOUNT)
-
-groups:
-	./venv/bin/python -m rag_lab.security.access groups
-
-create-group:
-	@test -n "$(GROUP)" || (echo "Usage: make create-group GROUP=<group> ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) create-group $(GROUP)
-
-delete-group:
-	@test -n "$(GROUP)" || (echo "Usage: make delete-group GROUP=<group> ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) delete-group $(GROUP)
-
-add-to-group:
-	@test -n "$(ACCOUNT)" && test -n "$(GROUP)" || (echo "Usage: make add-to-group ACCOUNT=<username> GROUP=<group> ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) add-to-group $(ACCOUNT) $(GROUP)
-
-remove-from-group:
-	@test -n "$(ACCOUNT)" && test -n "$(GROUP)" || (echo "Usage: make remove-from-group ACCOUNT=<username> GROUP=<group> ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) remove-from-group $(ACCOUNT) $(GROUP)
-
-grant-group:
-	@test -n "$(GROUP)" && test -n "$(WS)" && test -n "$(ROLE)" || (echo "Usage: make grant-group GROUP=<group> WS=<ws|w1,w2|all> ROLE=<reviewer|trusted|member|none|default> ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) grant-group $(GROUP) $(WS) --role $(ROLE)
-
-team-mode:
-	@test -n "$(ADMIN)" || (echo "Usage: make team-mode ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access --as $(ADMIN) team-mode
 
 set-password:
 	@test -n "$(or $(ACCOUNT),$(USERNAME))" || (echo "Usage: make set-password ACCOUNT=<username> ADMIN=<admin>" && exit 1)

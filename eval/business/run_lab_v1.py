@@ -4,8 +4,7 @@
     PYTHONPATH=. venv/bin/python eval/business/run_lab_v1.py run.json
 
 Run it from a checkout of lab-v1 (`git worktree add <dir> lab-v1`, then PYTHONPATH=<dir>) once the redesign
-has changed rag_lab. A second argument labels a run of changed code instead, while it still has the lab-v1 pipeline
-and permission model. Needs `ollama serve`. Stores go to eval/out/business/, never to the real ones.
+has changed rag_lab. A second argument labels a run of changed code instead, while it still has the lab-v1 pipeline. Needs `ollama serve`. Stores go to eval/out/business/, never to the real ones.
 """
 from __future__ import annotations
 
@@ -47,12 +46,16 @@ def main() -> None:
     from rag_lab.pipeline.graph import workflow
     from rag_lab.security.access import issue_token, save_policy
 
-    def account(uid: str, clearance: str) -> dict:
-        return {"password_hash": "", "clearance": clearance, "uid": uid, "token_version": 0,
-                "grants": {WORKSPACE: ["query", "auto_approve"]}}
+    if label == "lab-v1":
+        def account(uid: str, clearance: str) -> dict:
+            return {"password_hash": "", "clearance": clearance, "uid": uid, "token_version": 0,
+                    "grants": {WORKSPACE: ["query", "auto_approve"]}}
 
-    save_policy({"version": 3, "defaults": {"role": "none"}, "groups": {},
-                 "users": {"employee": account("emp00001", "public"), "admin": account("adm00001", "secret")}})
+        save_policy({"version": 3, "defaults": {"role": "none"}, "groups": {},
+                     "users": {"employee": account("emp00001", "public"), "admin": account("adm00001", "secret")}})
+    else:  # two roles: what an account reads follows its role
+        save_policy({"users": {name: {"password_hash": "", "role": name, "uid": uid, "token_version": 0}
+                               for name, uid in (("employee", "emp00001"), ("admin", "adm00001"))}})
     sync = ingest_workspace(WORKSPACE, str(HERE / "corpus"))
     if not sync.ok:
         raise SystemExit(f"ingest failed: {sync.error}")

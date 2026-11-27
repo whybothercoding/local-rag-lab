@@ -136,31 +136,14 @@ EXTERNAL_SUITE = "external"
 
 
 def seed_policy() -> None:
-    """Evaluation accounts need no passwords; they exist only to exercise authorization and clearance."""
+    """Evaluation accounts need no passwords; they exist only to exercise authorization and clearance.
+    "eval-outsider" is deliberately absent: an unknown account is denied."""
     from rag_lab.security.access import save_policy
 
-    save_policy({
-        "version": 3,
-        "defaults": {"role": "none"},
-        "groups": {},
-        "users": {
-            "eval": {
-                "password_hash": "", "clearance": "public",
-                "uid": "eval0001", "token_version": 0,
-                "grants": {ws: ["query", "auto_approve"] for ws in WORKSPACES},
-            },
-            "eval-secret": {
-                "password_hash": "", "clearance": "secret",
-                "uid": "eval0002", "token_version": 0,
-                "grants": {"engineering": ["query", "auto_approve"], "zurich": ["query", "auto_approve"]},
-            },
-            "eval-outsider": {
-                "password_hash": "", "clearance": "public",
-                "uid": "eval0003", "token_version": 0,
-                "grants": {},
-            },
-        },
-    })
+    save_policy({"users": {
+        "eval": {"password_hash": "", "role": "employee", "uid": "eval0001", "token_version": 0},
+        "eval-secret": {"password_hash": "", "role": "admin", "uid": "eval0002", "token_version": 0},
+    }})
 
 
 def build_indices(corpus_dir: Path = CORPUS_DIR) -> None:

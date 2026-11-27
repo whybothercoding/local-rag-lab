@@ -139,42 +139,36 @@ def test_rejections_are_listed_with_their_reasons(tmp_path):
     assert rejections[0]["data"]["reason"] == "Missing the sign-off clause"
 
 
-def test_auto_approve_grant_releases_answer_without_human_pause(rollback_index):
-    from rag_lab.security.access import set_grant
+def test_an_employees_clean_answer_is_released_without_a_pause(rollback_index):
+    engine = workflow.compile(checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": "auto-approve-thread-1"}}
+    inputs = {
+        "workspace_id": "default",
+        "session_id": "auto-approve-thread-1",
+        "principal_token": token_for("dave"),
+        "question": ROLLBACK_QUESTION,
+        "original_question": ROLLBACK_QUESTION,
+        "sanitized_question": "",
+        "documents": [],
+        "citations": [],
+        "generation": "",
+        "intent": "",
+        "is_safe": True,
+        "grade_status": "",
+        "hallucination_status": "",
+        "relevance_status": "",
+        "retry_count": 0,
+        "history": [],
+        "telemetry": {},
+        "degraded": [],
+    }
 
-    set_grant("dave", "default", ["query", "auto_approve"])
-    try:
-        engine = workflow.compile(checkpointer=MemorySaver())
-        config = {"configurable": {"thread_id": "auto-approve-thread-1"}}
-        inputs = {
-            "workspace_id": "default",
-            "session_id": "auto-approve-thread-1",
-            "principal_token": token_for("dave"),
-            "question": ROLLBACK_QUESTION,
-            "original_question": ROLLBACK_QUESTION,
-            "sanitized_question": "",
-            "documents": [],
-            "citations": [],
-            "generation": "",
-            "intent": "",
-            "is_safe": True,
-            "grade_status": "",
-            "hallucination_status": "",
-            "relevance_status": "",
-            "retry_count": 0,
-            "history": [],
-            "telemetry": {},
-            "degraded": [],
-        }
+    for _ in engine.stream(inputs, config=config):
+        pass
 
-        for _ in engine.stream(inputs, config=config):
-            pass
-
-        state = engine.get_state(config)
-        assert state.next == ()
-        assert "rollback sla is strictly under 5 minutes" in state.values.get("generation", "").lower()
-    finally:
-        set_grant("dave", "default", [])
+    state = engine.get_state(config)
+    assert state.next == ()
+    assert "rollback sla is strictly under 5 minutes" in state.values.get("generation", "").lower()
 
 
 @pytest.mark.parametrize("reply, refusal", [
@@ -212,20 +206,17 @@ def test_the_extractive_answerer_quoting_such_a_sentence_is_not_an_abstention(mo
     assert state["telemetry"]["abstained"] is False and "right of appeal" in state["generation"]
 
 
-def test_a_worded_refusal_is_released_without_citations(rollback_index, monkeypatch, request):
+def test_a_worded_refusal_is_released_without_citations(rollback_index, monkeypatch):
     from langchain_core.messages import AIMessage
-    from rag_lab.security.access import set_grant
 
     class Model:
         def invoke(self, prompt):
             return AIMessage(content="The documents do not mention who approves a rollback.")
 
-    set_grant("carol", "default", ["query", "auto_approve"])
-    request.addfinalizer(lambda: set_grant("carol", "default", ["query"]))
     monkeypatch.setattr("rag_lab.pipeline.llm_provider.get_chat_llm", lambda *a, **k: Model())
     engine = workflow.compile(checkpointer=MemorySaver())
     config = {"configurable": {"thread_id": "t-worded-refusal"}}
-    for _ in engine.stream({"workspace_id": "default", "session_id": "s", "principal_token": token_for("carol"),
+    for _ in engine.stream({"workspace_id": "default", "session_id": "s", "principal_token": token_for("dave"),
                             "question": ROLLBACK_QUESTION, "history": []}, config=config):
         pass
     state = engine.get_state(config)

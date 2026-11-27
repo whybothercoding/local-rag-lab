@@ -54,7 +54,7 @@ Needs Python 3.11–3.14, about 2 GB for the pinned models (network needed once)
 ```bash
 make setup                    # virtualenv and dependencies
 make models                   # download and verify the pinned models (the only network use)
-make add-user ACCOUNT=me ADMIN=1   # first account becomes the owner; prompts for a password
+make add-user ACCOUNT=me ADMIN=1   # the first account: an admin; prompts for a password
 make sync ADMIN=me            # index knowledge_base/: one workspace, local_rag_lab, which describes this project (prompts for the password)
 make ui ADMIN=me              # Streamlit on 127.0.0.1
 make test                     # the full suite; needs no service
@@ -88,24 +88,21 @@ Relevance and grading thresholds are calibrated per model profile (`make calibra
 
 ### Accounts, roles and review
 
-- **Roles:** `owner` and `admin` (everything, plus administration), `reviewer` (query, review), `trusted` (query, auto_approve), `member` (query), `none`. Only an owner assigns `owner`; the last owner stays. Clearance (`public`, `internal`, `confidential`, `secret`) is separate.
-- **Resolution on a workspace:** the account's grant there, then its all-workspaces grant, then its groups' grants (any `none` wins), then its role, then the default role.
-- **Review modes:** a fresh install is open (default role `trusted`), so answers that pass every check are released unread; failed ones still wait. For a team, appoint a reviewer and run `make team-mode ADMIN=<admin>`. Nobody can approve their own query.
-- **Second factor:** `make totp-enroll ADMIN=<you>` (owners and admins) prints ten single-use recovery codes.
-
-```bash
-make add-user ACCOUNT=bob ROLE=reviewer CLEARANCE=internal ADMIN=alice
-make create-group GROUP=finance-team ADMIN=alice
-make grant-group GROUP=finance-team WS=accounting ROLE=reviewer ADMIN=alice
-make reviews                       # paused threads; then make review / approve / reject THREAD=<id> ACCOUNT=<u>
-```
-
-| Locked out | Fix |
+| Role | May |
 |---|---|
-| Lost the authenticator, has a recovery code | sign in with it, then `make totp-recovery` or `make totp-disable` |
-| Lost authenticator and codes | an owner: `make totp-disable ADMIN=<owner> ACCOUNT=<them>`; a sole owner: `make recover ACCOUNT=<them> RESET_TOTP=1` |
-| Forgot password | `make set-password ACCOUNT=<them> ADMIN=<admin>` (an owner's: another owner); a sole owner: `make recover ACCOUNT=<them> RESET_PASSWORD=1` |
-| Five failed sign-ins | ends by itself within 15 minutes |
+| employee | ask questions; clean answers are released; reads `public` documents |
+| admin | the same, plus review other people's held answers, read every clearance level, manage accounts, workspaces and indexing |
+
+`make add-user ACCOUNT=<name> ADMIN=1` creates the first account (an admin). After that: `make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role ACCOUNT=<name> ROLE=<admin|employee> ADMIN=<admin>`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. A policy file written by an earlier version is refused, not converted.
+
+When someone is locked out:
+
+| Situation | Fix |
+|---|---|
+| Lost authenticator, has a recovery code | sign in with the code |
+| Lost authenticator and codes | another admin: `make totp-disable ADMIN=<admin> ACCOUNT=<name>` |
+| Forgot the password | any admin: `make set-password ACCOUNT=<name> ADMIN=<admin>` |
+| A sole admin, either of the above | at the machine: `make recover ACCOUNT=<name> RESET_TOTP=1` or `RESET_PASSWORD=1` |
 | Lost the access or data key | no remedy except the key kept in custody |
 
 `make recover` runs only from a terminal at the machine and is audited; `LOCAL_RECOVERY=off` disables it.

@@ -55,6 +55,25 @@ if not settings.db_uri.startswith(f"sqlite:///{_scratch_dir}"):
 TEST_PASSWORD = "correct-horse-battery"
 
 
+# Accounts whose answers always wait for review in tests. Both roles release clean answers, so this stands in for a
+# failed check: tests of the review flow need a paused thread without staging a grader failure.
+HELD_ACCOUNTS = {"alice", "bob", "carol"}
+
+
+@pytest.fixture(autouse=True)
+def _hold_for_review(monkeypatch):
+    from rag_lab.pipeline import review
+
+    real = review.authorize
+
+    def authorize(username, workspace_id, permission, path=None):
+        if permission == "auto_approve" and username in HELD_ACCOUNTS:
+            return False
+        return real(username, workspace_id, permission, path)
+
+    monkeypatch.setattr(review, "authorize", authorize)
+
+
 @pytest.fixture
 def rollback_index(tmp_path, monkeypatch):
     """A real, indexed workspace named 'default'. The pipeline retrieves from it; nothing is injected."""
@@ -81,25 +100,12 @@ def token_for(name: str) -> str:
 
 
 def _seed_access_policy() -> None:
-    from rag_lab.security.access import add_user, set_grant, set_user_permissions_everywhere
+    from rag_lab.security.access import add_user
 
     add_user("alice", TEST_PASSWORD, admin=True)
-    set_user_permissions_everywhere("alice", [])
-    set_grant("alice", "default", ["query", "review"])
-    set_grant("alice", "ops", ["query", "review"])
-    set_grant("alice", "local_rag_lab", ["query", "review"])
-
-    add_user("bob", TEST_PASSWORD)
-    set_user_permissions_everywhere("bob", [])
-    set_grant("bob", "default", ["query", "review"])
-    set_grant("bob", "ops", ["query", "review"])
-
+    add_user("bob", TEST_PASSWORD, admin=True)
     add_user("carol", TEST_PASSWORD)
-    set_user_permissions_everywhere("carol", [])
-    set_grant("carol", "default", ["query"])
-
     add_user("dave", TEST_PASSWORD)
-    set_user_permissions_everywhere("dave", [])
 
 
 _seed_access_policy()
