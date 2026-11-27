@@ -55,17 +55,13 @@ from rag_lab.security.audit import export_events, list_events, record, verify_an
 from rag_lab.ops.approve import list_pending_threads
 from rag_lab.storage.checkpointer import close_checkpointer, fetch_checkpoint_threads, open_checkpointer
 from rag_lab.config import settings
-from rag_lab.ingestion.ingest import ingest_workspace
-from rag_lab.ingestion.parsers import SUPPORTED_EXTENSIONS
 from rag_lab.storage.workspace_manager import (
     list_workspaces,
     create_workspace,
     delete_workspace,
     get_workspace_stats,
     sanitize_workspace_id,
-    staged_path,
 )
-from pathlib import Path
 
 st.set_page_config(page_title="Local Knowledge Hub", layout="wide")
 
@@ -681,42 +677,6 @@ if admin:
             st.success(f"Removed '{active_ws}'.")
             st.rerun()
 
-    st.sidebar.divider()
-
-    # 4. Multi-Format Document Ingestion into Active Workspace
-    st.sidebar.subheader(f"Add Files to [{active_ws}]")
-    uploaded_files = st.sidebar.file_uploader(
-        "Upload Documents",
-        accept_multiple_files=True,
-        type=[ext.lstrip(".") for ext in sorted(SUPPORTED_EXTENSIONS)],
-    )
-
-    if st.sidebar.button(f"Index into '{active_ws}'", use_container_width=True) and uploaded_files:
-        accepted = 0
-        for uf in uploaded_files:
-            if uf.size > settings.max_source_bytes:
-                st.sidebar.error(f"'{uf.name}' is larger than {settings.max_source_bytes // (1024 * 1024)} MB and was not saved.")
-                continue
-            try:
-                staged = staged_path(active_ws, uf.name)
-            except ValueError as exc:
-                st.sidebar.error(f"'{uf.name}' was not saved: {exc}")
-                continue
-            staged.parent.mkdir(parents=True, exist_ok=True)
-            with open(staged, "wb") as handle:
-                handle.write(uf.getbuffer())
-            accepted += 1
-
-        if accepted:
-            with st.spinner(f"Parsing, chunking, and embedding into '{active_ws}'..."):
-                res = ingest_workspace(active_ws, str(Path(settings.uploads_dir) / active_ws), actor=user)
-            for skipped_note in res.skipped:
-                st.sidebar.warning(f"Skipped {skipped_note}")
-            if not res.ok:
-                st.sidebar.error(f"Indexing failed: {res.error}")
-            else:
-                st.sidebar.success(f"Successfully indexed {res.documents} file(s) ({res.chunks} chunks).")
-                st.rerun()
 
 # --- MAIN CHAT AREA ---
 st.title(f"Workspace: `{active_ws}`")

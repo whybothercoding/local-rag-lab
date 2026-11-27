@@ -1,6 +1,6 @@
 # Workspaces and document ingestion
 
-A workspace is a folder of documents. Place files under `knowledge_base/<workspace>/` or upload them under `uploads/<workspace>/`.
+A workspace is a folder of documents. Place files under `knowledge_base/<workspace>/` on the server. There are no uploads.
 The two folders merge into one workspace, and when both hold the same relative path the `knowledge_base` copy wins.
 Workspace names are sanitized, so `Accounting & Tax` becomes `accounting_tax`. Indexes are named `ws_<id>`.
 

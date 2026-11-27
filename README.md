@@ -115,11 +115,11 @@ make reviews                       # paused threads; then make review / approve 
 - Keys go to the OS keychain when one is usable, else to owner-only files (`KEY_STORE=auto|file|keyring`; `make migrate-keys`, `REVERSE=1` to go back). **`make backup` excludes keys, and a keychain-only key is lost with an OS reinstall: keep a copy in custody** (`make migrate-keys REVERSE=1` writes the files).
 - On macOS the keychain item belongs to the Python binary that created it: a rebuilt `venv` can prompt or be refused (`KEY_STORE=file` avoids it).
 - `make audit-verify | audit-tail | audit-feedback | audit-harvest | audit-anchor | audit-export`. Set `AUDIT_ANCHOR_COPY_DIR` to a second disk so a rewound anchor file is detected.
-- `make retention [DAYS=183]`, `make backup`, `make backup-verify DIR=<dir>`, `make factory-reset` (also deletes `knowledge_base/` and `uploads/`).
+- `make retention [DAYS=183]`, `make backup`, `make backup-verify DIR=<dir>`, `make factory-reset` (also deletes `knowledge_base/`).
 
 ### Documents
 
-Put files in `knowledge_base/<workspace>/` or upload them to `uploads/<workspace>/` (merged; `knowledge_base/` wins). `make workspaces`, `make create-workspace WS=<ws>` and `make delete-workspace WS=<ws>` manage them. Then `make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]`; unchanged files are skipped. A `clearance:` front-matter tag or a folder `.clearance` file sets the level, and an unknown one rejects the file. Limits, by design: no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order), headings only from Markdown and DOCX, no images, charts or legacy `.doc`/`.xls`/`.ppt`.
+Put files in `knowledge_base/<workspace>/` on the server; there are no uploads. `make workspaces`, `make create-workspace WS=<ws>` and `make delete-workspace WS=<ws>` manage them. Then `make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]`; unchanged files are skipped. A `clearance:` front-matter tag or a folder `.clearance` file sets the level, and an unknown one rejects the file. Limits, by design: no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order), headings only from Markdown and DOCX, no images, charts or legacy `.doc`/`.xls`/`.ppt`.
 
 ## Scaling limits
 
