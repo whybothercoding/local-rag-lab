@@ -58,6 +58,20 @@ def render_citations(citations):
             st.markdown(f"**[{idx}]** `{citation}`")
 
 
+def render_answer(content: str, quotes=None) -> None:
+    """A quote answer is shown line by line with where each came from; as plain text, never as markdown, so a
+    document cannot put a link or a remote image on the reader's screen."""
+    if not quotes:
+        st.write(content)
+        return
+    for quote in quotes:
+        where = [quote.get("source", ""), quote.get("section", "")]
+        if quote.get("modified"):
+            where.append(f"file dated {quote['modified']}")
+        st.text(quote.get("text", ""))
+        st.text("from " + " | ".join(part for part in where if part))
+
+
 def render_degraded(notes) -> None:
     """Shows what went wrong when an answer was produced in a reduced mode, so no one reads it as a full answer."""
     for note in notes or []:
@@ -195,6 +209,7 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
                 st.session_state.messages.append({
                     "role": "assistant",
                     "content": final_state.values.get("generation", ""),
+                    "quotes": final_state.values.get("quotes", []),
                     "citations": final_state.values.get("citations", []),
                     "degraded": final_state.values.get("degraded", []),
                 })
@@ -233,7 +248,8 @@ def thread_messages(thread: dict) -> list[dict]:
         msgs.append({"role": "user", "content": turn.get("asked") or turn.get("question", "")})
         # The warning stays with its answer after a reload.
         flags = [f"{UNVERIFIED_PREFIX} no second person checked this answer"] if turn.get("unverified") else []
-        msgs.append({"role": "assistant", "content": turn.get("answer") or REJECTION_NOTICE, "degraded": flags})
+        msgs.append({"role": "assistant", "content": turn.get("answer") or REJECTION_NOTICE, "quotes": turn.get("quotes"),
+                     "degraded": flags})
     last_asked = turns[-1].get("asked") if turns else None
     if thread["paused"] or thread["question"] != last_asked:
         msgs.append({"role": "user", "content": thread["question"]})
@@ -549,7 +565,10 @@ st.title(f"Workspace: `{active_ws}`")
 # Display conversation history
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
-        st.write(msg["content"])
+        if msg["role"] == "assistant":
+            render_answer(msg["content"], msg.get("quotes"))
+        else:
+            st.write(msg["content"])
         render_degraded(msg.get("degraded"))
         if msg.get("citations"):
             render_citations(msg["citations"])
@@ -568,10 +587,10 @@ if not paused and st.session_state.messages and st.session_state.messages[-1]["r
         rejected = gen_text == REJECTION_NOTICE
         cites = [] if rejected else completed_state.values.get("citations", [])
         deg = [] if rejected else completed_state.values.get("degraded", [])
-        telem = {} if rejected else completed_state.values.get("telemetry", {})
         st.session_state.messages.append({
             "role": "assistant",
             "content": gen_text,
+            "quotes": [] if rejected else completed_state.values.get("quotes", []),
             "citations": cites,
             "degraded": deg,
         })
@@ -614,11 +633,12 @@ if user_query:
     st.session_state.messages.append({
         "role": "assistant",
         "content": ans,
+        "quotes": state.values.get("quotes", []),
         "citations": citations,
         "degraded": degraded,
     })
     with st.chat_message("assistant"):
-        st.write(ans)
+        render_answer(ans, state.values.get("quotes", []))
         render_degraded(degraded)
         if citations:
             render_citations(citations)

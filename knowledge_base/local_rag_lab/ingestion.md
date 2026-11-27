@@ -20,6 +20,7 @@ DOCX keeps paragraphs and tables in document order and turns heading styles into
 PDFs are chunked page by page, and citations carry the page, for example `annual.pdf (p. 12)`.
 A section becomes one chunk where it fits. A longer one is split between list items, table rows or paragraphs, never inside one, with no overlap.
 Every chunk starts with its file name and headings.
+Indexing warns when two versions of a document state different figures for the same rule.
 
 ## Limits by design
 

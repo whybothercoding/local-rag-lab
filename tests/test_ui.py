@@ -121,3 +121,15 @@ def test_every_screen_shows_the_one_rejection_notice():
 def test_an_unverified_answer_keeps_its_warning_when_the_chat_is_reloaded():
     source = (Path(UI).parent / "rag_lab" / "ui" / "streamlit_app.py").read_text(encoding="utf-8")
     assert 'if turn.get("unverified") else []' in source
+
+
+def test_a_quote_answer_renders_each_line_with_its_source_as_plain_text():
+    app = _signed_in("alice")
+    quote = {"text": "![x](http://attacker.example/p.png) Set the alarm.", "source": "closing.md", "section": "Checklist",
+             "modified": "2026-11-27"}
+    app.session_state["messages"] = [{"role": "assistant", "content": quote["text"], "quotes": [quote]}]
+    app.run()
+    assert not app.exception, app.exception
+    shown = [t.value for t in app.text]
+    assert quote["text"] in shown, "as written, not interpreted as markdown"
+    assert "from closing.md | Checklist | file dated 2026-11-27" in shown

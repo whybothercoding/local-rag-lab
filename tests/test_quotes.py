@@ -50,7 +50,7 @@ def test_picked_lines_come_back_word_for_word_in_document_order(monkeypatch):
 def test_a_passage_that_does_not_fit_is_left_out_whole_and_counted(monkeypatch):
     monkeypatch.setattr(settings, "ollama_num_ctx", 1100)  # room for about 300 characters
     context, index, skipped = quotes.numbered_context([PASSAGE, "word " * 200 + "end.", PRICES])
-    assert skipped == 1 and "word word" not in context and {p for p, _ in index} == {0, 2}
+    assert skipped == 1 and "word word" not in context and {p for p, _, _ in index} == {0, 2}
 
 
 @pytest.mark.parametrize("reply", [httpx.Response(500), httpx.Response(200, json={"message": {"content": "not json"}}),
@@ -120,3 +120,53 @@ def test_a_follow_up_is_selected_on_the_users_words_beside_the_earlier_question(
                 "original_question": "And the alarm? (till count)", "telemetry": {"contextualized": True},
                 "history": [{"question": "How is the till counted?", "released": True}]})
     assert asked[0].endswith("Question: And the alarm? (a follow-up to: How is the till counted?)")
+
+
+# --- conflicting versions --------------------------------------------------------------------------------
+
+def _chunk(file: str, line: str) -> str:
+    name = file.rsplit(".", 1)[0].replace("_", " ")
+    return f"# File: {name}\n# {name.title()}\n## Allowance\n{line}"
+
+
+def test_versions_that_differ_only_in_figures_are_flagged_and_nothing_else():
+    from rag_lab.ingestion.conflicts import find_conflicts
+
+    rule = "Staff receive {} days of paid holiday per year."
+    files = {"holiday_2024.docx": rule.format(22), "holiday_2026.md": rule.format(25),
+             "holiday_2027.md": "Holiday is {} days.".format(26),      # reworded: not detected, by design
+             "bike_small.md": "It has 8 gears.", "bike_large.md": "It has 11 gears.",  # different things
+             "sick_2024.md": "Phone before 08:30.", "sick_2026.md": "Phone before 08:30."}  # same figure
+    chunks = [_chunk(f, line) for f, line in files.items()]
+    metas = [{"source": f, "clearance": "public"} for f in files]
+    found = {(metas[p]["source"], other) for p, _, other in find_conflicts(chunks, metas)}
+    assert found == {("holiday_2024.docx", "holiday_2026.md"), ("holiday_2026.md", "holiday_2024.docx")}
+    secret = [dict(metas[0], clearance="secret"), metas[1]]
+    assert find_conflicts(chunks[:2], secret) == [], "a warning must never name a file its reader may not see"
+
+
+def test_quoting_a_conflicting_sentence_waits_for_review_and_says_why(quoting, monkeypatch):
+    from rag_lab.ingestion.ingest import ingest_workspace
+
+    for year, days in ((2024, 22), (2026, 25)):
+        (quoting / f"holiday_policy_{year}.md").write_text(
+            f"# Holiday policy {year}\n\nFull-time staff receive {days} days of paid holiday per year.\n", encoding="utf-8")
+    result = ingest_workspace("default", str(quoting))
+    assert any("holiday_policy_2024.md and holiday_policy_2026.md state different figures" in w for w in result.warnings)
+    monkeypatch.setattr(quotes, "_chat", lambda system, user, _t=None: {
+        "lines": [int(line.split("]")[0][1:]) for line in user.splitlines() if "25 days" in line], "prompt_tokens": 50})
+
+    state = _ask("How many days of paid holiday do full-time staff receive?")
+
+    assert state.next == ("human_approval",)
+    assert any(d.startswith("conflicting_versions:") and "2024" in d for d in state.values["degraded"])
+    quote = state.values["quotes"][0]
+    assert quote["source"] == "holiday_policy_2026.md" and quote["section"] == "Holiday policy 2026" and quote["modified"]
+
+
+def test_quotes_are_shown_as_plain_text_with_their_source():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parent.parent / "rag_lab" / "ui" / "streamlit_app.py").read_text(encoding="utf-8")
+    body = source.split("def render_answer(")[1].split("\ndef ")[0]
+    assert 'st.text(quote.get("text", ""))' in body and "markdown(" not in body

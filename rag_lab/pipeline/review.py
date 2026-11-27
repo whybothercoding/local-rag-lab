@@ -140,6 +140,8 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
     if approved:
         # Only released answers become conversation context for later follow-ups.
         turn = {"question": display_q, "asked": asked, "answer": gen, "released": True}
+        if state.get("quotes"):
+            turn["quotes"] = state["quotes"]
         if not unverified:
             return {"generation": gen, "history": (history + [turn])[-MAX_HISTORY_TURNS:]}
         turn["unverified"] = True
@@ -148,4 +150,4 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
                 "degraded": [*state.get("degraded", []), note]}
 
     history = (history + [{"question": display_q, "asked": asked, "answer": "", "released": False}])[-MAX_HISTORY_TURNS:]
-    return {"generation": REJECTION_NOTICE, "citations": [], "degraded": [], "history": history}
+    return {"generation": REJECTION_NOTICE, "quotes": [], "citations": [], "degraded": [], "history": history}

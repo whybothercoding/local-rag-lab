@@ -22,6 +22,8 @@ class GraphState(TypedDict, total=False):
     documents: List[str]
     citations: List[str]
     generation: str
+    # Quote answers: [{"text", "source", "section", "modified"}], in the order shown.
+    quotes: List[Dict[str, str]]
     intent: str
     is_safe: bool
     grade_status: str
@@ -65,6 +67,7 @@ REJECTION_NOTICE = "[RESPONSE REJECTED BY HUMAN COMPLIANCE]"
 BLOCKING_DEGRADED_PREFIXES = (
     "context_truncated",
     "context_incomplete",
+    "conflicting_versions",
     "security_warning",
     "dense_retrieval_unavailable",
     "sparse_retrieval_unavailable",
