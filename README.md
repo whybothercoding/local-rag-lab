@@ -120,7 +120,7 @@ Put files in `knowledge_base/<workspace>/` on the server; there are no uploads. 
 
 ## Scaling limits
 
-**What does not scale** (local files): the vector index (`chroma_data/`, chunk text in the clear), the keyword index (`bm25_indices/`), source documents, the audit log (`data/audit.db`) and anchors, the access policy (`access_policy.json`) and the keys. SQLite over a network file system is not safe.
+**What does not scale** (local files): the index (`data/index.db`, chunk text in the clear), source documents, the audit log (`data/audit.db`) and anchors, the access policy (`access_policy.json`) and the keys. SQLite over a network file system is not safe.
 
 ## LAN HTTPS (optional)
 

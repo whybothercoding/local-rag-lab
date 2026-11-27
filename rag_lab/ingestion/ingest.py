@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Parse a folder of source documents into one workspace index.
 
-Dense vectors go to ChromaDB and keywords go to a SQLite FTS5 index. Embeddings are computed
+Vectors and keywords go into one SQLite index. Embeddings are computed
 before either store is replaced, so a failed embedding call leaves the previous index in place.
 
 Clearance comes from, in order: a `clearance:` tag in a file's front matter or first line, and a
@@ -11,9 +11,7 @@ higher level wins. Untagged files are public. A malformed or unrecognized tag re
 import argparse
 import getpass
 import hashlib
-import json
 import logging
-import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -35,8 +33,6 @@ from rag_lab.retrieval.embedding_provider import (
     stored_fingerprint,
 )
 from rag_lab.ingestion.parsers import PDF_PAGE_BREAK, SUPPORTED_EXTENSIONS, extract_text_from_file, unsupported_reason
-from rag_lab.retrieval.citation import source_label
-from rag_lab.retrieval.sparse_search import delete_sparse_index, has_sparse_index, index_sparse_chunks
 from rag_lab.storage.vector_store import get_vector_store
 from rag_lab.storage.workspace_manager import ensure_base_dirs, sanitize_workspace_id
 
@@ -179,44 +175,22 @@ def _reusable_vectors(ws_id: str, fingerprint: str, manifest: dict | None, force
         return {}
 
 
-def _get_manifest_path(ws_id: str) -> Path:
-    return Path(settings.bm25_dir) / f"{ws_id}_manifest.json"
-
-
 def _load_manifest(ws_id: str) -> dict | None:
-    path = _get_manifest_path(ws_id)
-    if path.exists():
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                loaded: dict = json.load(f)
-                return loaded
-        except Exception:
-            return None
-    return None
-
-
-def _save_manifest(ws_id: str, manifest_data: dict) -> None:
-    """Write the manifest atomically. A failure is raised: without a manifest the cache cannot tell index versions apart."""
-    path = _get_manifest_path(ws_id)
-    temporary = path.with_suffix(".json.tmp")
-    with open(temporary, "w", encoding="utf-8") as f:
-        json.dump(manifest_data, f, indent=2)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(temporary, path)
+    """What the live index recorded about its sources and settings, or None."""
+    try:
+        return get_vector_store().manifest(ws_id)
+    except Exception:
+        logger.warning("Could not read the manifest of %s; indexing as new", ws_id, exc_info=True)
+        return None
 
 
 def _clear_index(ws_id: str) -> None:
-    """Remove every index artifact of a workspace: vectors, keywords and manifest."""
+    """Remove everything the index holds about a workspace."""
     get_vector_store().delete(ws_id)
-    delete_sparse_index(ws_id, base_dir=settings.bm25_dir)
-    manifest = _get_manifest_path(ws_id)
-    if manifest.exists():
-        manifest.unlink()
 
 
 def _is_indexed(ws_id: str) -> bool:
-    return _get_manifest_path(ws_id).exists() or has_sparse_index(ws_id, base_dir=settings.bm25_dir)
+    return get_vector_store().exists(ws_id)
 
 
 def _folder_default(file_path: Path, root: Path, cache: dict[Path, str | None]) -> str | None:
@@ -350,7 +324,7 @@ def ingest_workspace(
 ) -> IngestResult:
     """Index every supported file under source_dir into one workspace.
 
-    Re-running replaces that workspace's Chroma collection and BM25 file.
+    Re-running replaces that workspace's part of the index in one transaction.
     Other workspaces are left untouched.
     """
     ws_id = sanitize_workspace_id(workspace_id)
@@ -405,12 +379,10 @@ def ingest_workspace(
             and manifest.get("chunk_size") == chunk_size
             and manifest.get("embedding") == fingerprint
             and manifest.get("passage_prefix") == settings.embedding_passage_prefix
-            and manifest.get("sparse_tokenizer", "porter") == settings.sparse_tokenizer
             and manifest.get("chunker") == CHUNKER_VERSION
         ):
             try:
-                fts_exists = os.path.exists(os.path.join(settings.bm25_dir, f"{ws_id}.db"))
-                if get_vector_store().exists(ws_id) and fts_exists:
+                if get_vector_store().exists(ws_id):
                     result.documents = len(raw_docs)
                     result.chunks = manifest.get("total_chunks", 0)
                     result.indexed_files = list(file_hashes.keys())
@@ -479,40 +451,22 @@ def ingest_workspace(
     result.reused = sum(1 for text in chunks if text in stored)
     result.embedded = len(to_embed)
 
-    bm25_dir = settings.bm25_dir
+    manifest_data = {
+        "workspace_id": ws_id,
+        "files": file_hashes,
+        "chunk_size": chunk_size,
+        "embedding": fingerprint,
+        "passage_prefix": settings.embedding_passage_prefix,
+        "chunker": CHUNKER_VERSION,
+        "total_chunks": len(chunks),
+        "total_docs": len(raw_docs),
+    }
+    # Text, vectors, keywords, clearance and manifest are one transaction: a failure leaves the old index serving.
     try:
-        get_vector_store().publish(ws_id, chunk_ids, chunks, metadatas, vectors, fingerprint)
+        get_vector_store().publish(ws_id, chunk_ids, chunks, metadatas, vectors, fingerprint, manifest_data)
     except Exception as exc:
-        logger.exception("Chroma write failed for workspace %s", ws_id)
-        result.error = f"Vector index write failed: {exc}"
-        return result
-
-    # 2. Write SQLite FTS5 safe keyword index
-    try:
-        sources = [source_label(m.get("source", "document"), m.get("page")) for m in metadatas]
-        clearances = [m.get("clearance", DEFAULT_CLEARANCE) for m in metadatas]
-        index_sparse_chunks(ws_id, chunk_ids, sources, chunks, clearances=clearances, base_dir=bm25_dir)
-    except Exception as exc:
-        logger.exception("FTS5 keyword write failed for workspace %s", ws_id)
-        result.error = f"Keyword index write failed: {exc}"
-        return result
-
-    # 3. Save ingestion manifest for idempotent verification
-    try:
-        _save_manifest(ws_id, {
-            "workspace_id": ws_id,
-            "files": file_hashes,
-            "chunk_size": chunk_size,
-            "embedding": fingerprint,
-            "passage_prefix": settings.embedding_passage_prefix,
-            "sparse_tokenizer": settings.sparse_tokenizer,
-            "chunker": CHUNKER_VERSION,
-            "total_chunks": len(chunks),
-            "total_docs": len(raw_docs),
-        })
-    except OSError as exc:
-        logger.exception("Manifest write failed for workspace %s", ws_id)
-        result.error = f"Index manifest write failed: {exc}"
+        logger.exception("Index write failed for workspace %s", ws_id)
+        result.error = f"Index write failed: {exc}. The existing index was not changed."
         return result
 
     result.documents = len(raw_docs)

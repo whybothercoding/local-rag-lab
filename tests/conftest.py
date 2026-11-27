@@ -11,8 +11,6 @@ import tempfile
 
 import pytest
 
-# Chroma's anonymous telemetry must never run in tests.
-os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
 # Audit log, access policy, and signing key for tests live in throwaway files, never in data/.
 _scratch_dir = tempfile.mkdtemp(prefix="rag-test-")
 atexit.register(shutil.rmtree, _scratch_dir, ignore_errors=True)
@@ -34,10 +32,9 @@ os.environ["AUDIT_ANCHOR_COPY_DIR"] = ""
 os.environ["ADMIN_TOTP_REQUIRED"] = "off"
 os.environ["BACKUP_DIR"] = os.path.join(_scratch_dir, "backups")
 os.environ["DB_URI"] = f"sqlite:///{os.path.join(_scratch_dir, 'checkpoints.db')}"
-# Indexes too: no test may write to the repository's chroma_data/ or bm25_indices/. knowledge_base/ stays real and
-# is only read; a test that creates a workspace redirects knowledge_base_dir.
-os.environ["CHROMA_PATH"] = os.path.join(_scratch_dir, "chroma")
-os.environ["BM25_DIR"] = os.path.join(_scratch_dir, "bm25")
+# The index too: no test may write to the repository's data/. knowledge_base/ stays real and is only read; a test
+# that creates a workspace redirects knowledge_base_dir.
+os.environ["INDEX_PATH"] = os.path.join(_scratch_dir, "index.db")
 # Tests never depend on a running model server; the deterministic synthesizer keeps answers reproducible.
 os.environ["LLM_PROVIDER"] = "deterministic"
 
@@ -46,7 +43,7 @@ from rag_lab.config import settings  # noqa: E402
 
 # Fail fast if anything imported settings before the redirect above: tests would write real keys and data.
 for _field in ("audit_db_path", "access_policy_path", "access_key_path", "data_key_path",
-               "anchor_path", "backup_dir", "chroma_path", "bm25_dir"):
+               "anchor_path", "backup_dir", "index_path"):
     if not str(getattr(settings, _field)).startswith(_scratch_dir):
         raise RuntimeError(f"settings.{_field} was built before the test redirect: {getattr(settings, _field)}")
 if settings.key_store != "file" or settings.key_envelope or settings.audit_anchor_copy_dir:
@@ -86,8 +83,7 @@ def rollback_index(tmp_path, monkeypatch):
     (source / "company_policy.md").write_text("Rollback SLA is strictly under 5 minutes.", encoding="utf-8")
 
     store = tmp_path / "store"
-    monkeypatch.setattr(settings, "chroma_path", str(store / "chroma"))
-    monkeypatch.setattr(settings, "bm25_dir", str(store / "bm25"))
+    monkeypatch.setattr(settings, "index_path", str(store / "index.db"))
     monkeypatch.setattr(settings, "knowledge_base_dir", str(store / "knowledge_base"))
 
     assert ingest_workspace("default", str(source)).ok
@@ -124,3 +120,30 @@ def offline_connect_guard(self, address):
 
 if os.getenv("RAG_OFFLINE") == "1":
     socket.socket.connect = offline_connect_guard
+
+
+def publish_chunks(workspace: str, ids: list[str], sources: list[str], texts: list[str],
+                   clearances: list[str] | None = None) -> None:
+    """Write chunks straight into the index, for keyword and clearance tests that need no real embedding."""
+    from rag_lab.storage.vector_store import get_vector_store
+
+    clearances = clearances or ["public"] * len(ids)
+    metas = [{"source": s, "workspace": workspace, "clearance": c, "id": i} for i, s, c in zip(ids, sources, clearances)]
+    get_vector_store().publish(workspace, ids, texts, metas, [[1.0, 0.0]] * len(ids), "test:model")
+
+
+def indexed_chunks(workspace: str) -> dict:
+    """{chunk id: (text, vector, metadata)} as the live index holds them."""
+    import json
+
+    import numpy as np
+
+    from rag_lab.storage.vector_store import connect
+
+    conn = connect()
+    try:
+        rows = conn.execute("SELECT id, text, vector, meta FROM chunks WHERE workspace = ?", (workspace,)).fetchall()
+    finally:
+        conn.close()
+    return {i: (text, np.frombuffer(blob, dtype=np.float32).astype(np.float64), json.loads(meta))
+            for i, text, blob, meta in rows}
