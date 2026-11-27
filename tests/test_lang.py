@@ -17,7 +17,6 @@ from rag_lab.lang import (
 from rag_lab.pipeline.entry import router_node
 from rag_lab.pipeline.grading import grade_hallucination_node
 from rag_lab.pipeline.text import _content_terms, _coverage, _keywords, _numbers, _stem_variants, _unsupported_numbers
-from rag_lab.retrieval.semantic_cache import _signature
 
 DATA = Path(__file__).resolve().parent.parent / "rag_lab" / "lang" / "data"
 
@@ -61,18 +60,6 @@ def test_attribution_is_stripped_even_when_folding_expands_the_text():
     after the attribution prefix, not keep it or eat the claim."""
     assert strip_attribution("Gemäß den Dokumenten ist die Frist fünf Tage.") == "Ist die Frist fünf Tage."
     assert strip_attribution("According to the documents, the SLA is 5 minutes.") == "The SLA is 5 minutes."
-
-
-def test_negated_questions_have_different_cache_signatures_in_every_language():
-    pairs = [
-        ("Are deployments allowed on Tuesday?", "Are deployments not allowed on Tuesday?"),
-        ("Ist Homeoffice am Montag erlaubt?", "Ist Homeoffice am Montag nicht erlaubt?"),
-        ("Le télétravail depuis l'étranger est-il autorisé ?", "Le télétravail depuis l'étranger n'est-il pas autorisé ?"),
-        ("Επιτρέπεται η τηλεργασία την Τετάρτη;", "Δεν επιτρέπεται η τηλεργασία την Τετάρτη;"),
-    ]
-    for positive, negative in pairs:
-        assert _signature(positive) != _signature(negative), negative
-    assert _signature("Ist Homeoffice erlaubt?") == _signature("IST HOMEOFFICE ERLAUBT?")
 
 
 def test_number_words_fold_to_digits_but_articles_do_not_count_as_stated_numbers():

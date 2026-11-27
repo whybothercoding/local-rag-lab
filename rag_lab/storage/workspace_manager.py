@@ -203,13 +203,6 @@ def delete_workspace(raw_name: str, actor: str | None = None) -> bool:
     # 2. Delete sparse index (SQLite FTS5 and any leftover legacy PKL)
     delete_sparse_index(ws_id, base_dir=settings.bm25_dir)
 
-    # 3. Delete semantic cache entries for this workspace
-    try:
-        from rag_lab.retrieval.semantic_cache import clear_workspace_cache
-        clear_workspace_cache(ws_id)
-    except Exception as exc:
-        logger.debug("Could not clear cache for %s: %s", ws_id, exc)
-
     # 4. Delete the manifest
     manifest_file = os.path.join(settings.bm25_dir, f"{ws_id}_manifest.json")
     if os.path.exists(manifest_file):
@@ -487,29 +480,6 @@ def print_status() -> int:
         else:
             print("[--] Anchor copy         : none (set AUDIT_ANCHOR_COPY_DIR to a second location so a rewound "
                   "anchor file is detectable)")
-
-    # 7. Semantic cache (SQLite file, or the shared PostgreSQL, which is asked rather than assumed)
-    try:
-        from rag_lab.retrieval.semantic_cache import cache_backend_status, cache_stats
-        healthy, where = cache_backend_status()
-        if not healthy:
-            print(f"[!!] Semantic cache      : {where}")
-            ok = False
-        else:
-            cs = cache_stats()
-            note = f" [{where}]" if settings.cache_backend != "sqlite" else ""
-            print(f"[OK] Semantic cache      : {cs['total_entries']} entry(s) across {len(cs['workspaces'])} workspace(s){note}")
-            lk = cs["lookups"]
-            if cs["hit_rate"] is None:
-                print("[--] Cache lookups       : none in the last 30 days")
-            else:
-                failed = lk.get("error", 0)
-                print(f"[{'!!' if failed else 'OK'}] Cache lookups       : {cs['hit_rate']:.0%} hit rate over {sum(lk.values())} "
-                      f"lookup(s) in 30 days ({lk.get('exact', 0)} exact, {lk.get('semantic', 0)} semantic, "
-                      f"{lk.get('miss', 0)} miss, {failed} failed)")
-    except Exception as exc:
-        print(f"[!!] Semantic cache error: {exc}")
-        ok = False
 
     return 0 if ok else 1
 

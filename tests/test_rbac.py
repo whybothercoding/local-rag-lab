@@ -224,41 +224,6 @@ def test_hybrid_retrieval_clearance_enforcement(tmp_path: Path, monkeypatch):
     assert found_secret is True
 
 
-def test_semantic_cache_partitioned_by_clearance(tmp_path: Path, monkeypatch):
-    """Ensure a secret-clearance cached answer is never served to a public-clearance user."""
-    from rag_lab.pipeline.entry import SEMANTIC_CACHE, cache_lookup_node
-    from rag_lab.retrieval.semantic_cache import cache_key
-
-    policy_path = str(tmp_path / "access_policy.json")
-    monkeypatch.setattr(settings, "access_policy_path", policy_path)
-    monkeypatch.setattr(settings, "access_policy_path", policy_path)
-
-    add_user("alice", "Password123!@#", clearance="secret", path=policy_path)
-    add_user("bob", "Password123!@#", clearance="public", path=policy_path)
-
-    SEMANTIC_CACHE.clear()
-    query = "what is the master key"
-    # Alice (secret) caches an answer
-    SEMANTIC_CACHE[cache_key("rbac_test", query, "secret")] = "The master key is XYZ-999."
-
-    # Alice hits the cache
-    alice_lookup = cache_lookup_node({
-        "workspace_id": "rbac_test",
-        "principal": "alice",
-        "sanitized_question": query,
-    })
-    assert alice_lookup["cache_hit"] is True
-    assert "XYZ-999" in alice_lookup["generation"]
-
-    # Bob (public) MUST miss the secret cache entry
-    bob_lookup = cache_lookup_node({
-        "workspace_id": "rbac_test",
-        "principal": "bob",
-        "sanitized_question": query,
-    })
-    assert bob_lookup["cache_hit"] is False
-
-
 def test_hybrid_retrieval_chroma_where_fallback_still_filters_clearance(tmp_path: Path, mocker, monkeypatch):
     """When Chroma's where filter raises an exception, the Python post-filter must still enforce clearance."""
     policy_path = str(tmp_path / "access_policy.json")
@@ -334,5 +299,3 @@ def test_legacy_pickle_sparse_search_is_refused_fail_closed(tmp_path: Path):
         base_dir=str(bm25_dir),
     )
     assert res == []
-
-

@@ -10,7 +10,7 @@ from langgraph.graph import START
 from langgraph.graph import StateGraph
 
 from rag_lab.pipeline.context import contextualize_node
-from rag_lab.pipeline.entry import cache_lookup_node, chitchat_node, guardrail_input_node, router_node
+from rag_lab.pipeline.entry import chitchat_node, guardrail_input_node, router_node
 from rag_lab.pipeline.generation import generate_node
 from rag_lab.pipeline.grading import grade_answer_relevance_node, grade_hallucination_node
 from rag_lab.pipeline.retrieval import grade_documents_node, hybrid_retrieval_node, query_rewrite_node, sanitize_context_node
@@ -20,10 +20,6 @@ from rag_lab.pipeline.state import GraphState, StateInput
 
 def route_safety(state: StateInput) -> str:
     return "pass" if state.get("is_safe", True) else "fail"
-
-
-def route_cache(state: StateInput) -> str:
-    return "hit" if state.get("cache_hit", False) else "miss"
 
 
 def route_intent(state: StateInput) -> str:
@@ -64,11 +60,10 @@ builder.add_node("guardrail", guardrail_input_node)
 
 
 builder.add_node("contextualize", contextualize_node)
-builder.add_edge("contextualize", "cache_lookup")
-builder.add_node("cache_lookup", cache_lookup_node)
 
 
 builder.add_node("router", router_node)
+builder.add_edge("contextualize", "router")
 
 
 builder.add_node("chitchat", chitchat_node)
@@ -105,13 +100,6 @@ builder.add_conditional_edges(
     "guardrail",
     route_safety,
     {"pass": "contextualize", "fail": END}
-)
-
-
-builder.add_conditional_edges(
-    "cache_lookup",
-    route_cache,
-    {"hit": END, "miss": "router"}
 )
 
 

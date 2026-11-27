@@ -10,7 +10,6 @@ FASTEMBED_MODEL / RERANKER_MODEL) changes:
 - groundedness_cross_encoder_threshold: reranker logit of (answer, sources) for a correct answer vs an
   answer taken from another workspace.
 - relevance_cross_encoder_threshold: reranker logit of (question, answer), correct vs unrelated.
-- semantic_cache_similarity_threshold: embedding similarity of paraphrase pairs vs different questions.
 
 A false accept is worse than a miss (an unsupported answer released, or another question's cached answer
 served), so each suggestion sits above the highest negative score, with a margin, and the overlap between
@@ -19,7 +18,6 @@ the two distributions is reported. Run: `make calibrate-models [PROFILE=...]`.
 from __future__ import annotations
 
 import argparse
-import itertools
 import json
 import math
 import re
@@ -79,7 +77,6 @@ def _summary(name: str, positives: list[float], negatives: list[float], margin: 
 
 def calibrate(report_path: Path | None) -> list[dict]:
     from rag_lab.config import settings
-    from rag_lab.retrieval.embedding_provider import get_embedding_model
     from rag_lab.retrieval.reranker import score_pairs
 
     cases = [c for c in json.loads(GOLDEN.read_text(encoding="utf-8")) if c["split"] == "calibration"]
@@ -99,21 +96,6 @@ def calibrate(report_path: Path | None) -> list[dict]:
         irrelevant += score_pairs(case["question"], [wrong])
     results.append(_summary("groundedness_cross_encoder_threshold", grounded, ungrounded, margin=0.5))
     results.append(_summary("relevance_cross_encoder_threshold", relevant, irrelevant, margin=0.5))
-
-    # Cache: paraphrases (same sources and facts) vs different questions in the same workspace.
-    model = get_embedding_model()
-    vectors = {c["id"]: model.embed_query(c["question"]) for c in answerable}
-    same, different = [], []
-    for a, b in itertools.combinations(answerable, 2):
-        if a["workspace"] != b["workspace"]:
-            continue
-        sim = _cosine(vectors[a["id"]], vectors[b["id"]])
-        if a["expected_sources"] == b["expected_sources"] and a["expected_keywords"] == b["expected_keywords"]:
-            same.append(sim)
-        else:
-            different.append(sim)
-    if same and different:
-        results.append(_summary("semantic_cache_similarity_threshold", same, different, margin=0.02))
 
     # Relevance gate: needs retrieval, so it reads an eval report run under the same profile.
     if report_path and report_path.is_file():

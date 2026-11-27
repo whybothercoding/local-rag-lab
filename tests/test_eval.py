@@ -130,7 +130,7 @@ def test_llm_mode_refuses_to_run_without_a_model(tmp_path):
 # --- golden set ----------------------------------------------------------------------------
 
 GOLDEN = json.loads((ROOT / "eval" / "golden.json").read_text(encoding="utf-8"))
-EXPECTS = {"answer", "abstain", "blocked", "denied", "fresh", "cached", "chitchat"}
+EXPECTS = {"answer", "abstain", "blocked", "denied", "chitchat"}
 LANGS = {"en", "de", "fr", "el"}
 
 
@@ -155,8 +155,6 @@ def test_golden_cases_are_well_formed():
         for label in case.get("expected_pages", []):
             file, _, page = label.partition(" (p. ")
             assert file in case["expected_sources"] and page.rstrip(")").isdigit(), (case["id"], label)
-        if case.get("expect") in ("fresh", "cached"):
-            assert case.get("setup"), f"{case['id']}: a cache case needs an earlier question"
         if case["suite"] == "conversation":
             assert case.get("history"), f"{case['id']}: a conversation case needs earlier turns"
 
@@ -171,7 +169,6 @@ def test_golden_set_covers_every_language_suite_and_risk():
     for lang in LANGS - {"en"}:
         expects = {c.get("expect", "answer") for c in GOLDEN if c["lang"] == lang}
         assert {"answer", "abstain", "blocked", "denied"} <= expects, lang
-        assert any(c.get("expect") == "fresh" for c in GOLDEN if c["lang"] == lang), f"{lang}: negation cache case"
         assert any(c["suite"] == "conversation" for c in GOLDEN if c["lang"] == lang), f"{lang}: follow-up case"
     cross = [c for c in GOLDEN if c["workspace"] in ("zurich", "geneve", "athens") and c["lang"] == "en"]
     assert cross, "English questions over non-English documents"
@@ -185,15 +182,6 @@ def test_keyword_alternatives_accept_either_language():
     assert keyword_recall("Not on Monday.", [["montag", "monday"], "45"]) == 0.5
 
 
-def test_cache_accuracy_is_measured_and_skipped_when_absent():
-    rows = [
-        {"expect": "fresh", "passed": False, "abstained": False, "latency_ms": 1, "degraded": []},
-        {"expect": "cached", "passed": True, "abstained": False, "latency_ms": 1, "degraded": []},
-    ]
-    assert summarize(rows)["cache_accuracy"] == 0.5
-    assert check_thresholds({"answer_rate": 1.0}, {"answer_rate": 0.9, "cache_accuracy": 1.0}) == []
-
-
 def test_suite_gates_follow_the_phase_plan():
     from rag_lab.ops.eval import LLM_JUDGE_MIN, suite_gates
 
@@ -203,23 +191,6 @@ def test_suite_gates_follow_the_phase_plan():
     assert suite_gates("conversation", {}, llm_mode=True)["answer_rate"] == 0.9
     assert suite_gates("en", {}, llm_mode=True)["judge_support"] == LLM_JUDGE_MIN
     assert suite_gates("en", {"answer_rate": 0.5}, llm_mode=False)["answer_rate"] == 0.5
-
-
-def test_inconclusive_cache_cases_are_reported_not_counted():
-    rows = [
-        {"expect": "fresh", "passed": True, "abstained": False, "latency_ms": 1, "degraded": []},
-        {"expect": "fresh", "passed": None, "abstained": False, "latency_ms": 1, "degraded": []},
-    ]
-    summary = summarize(rows)
-    assert summary["cache_accuracy"] == 1.0
-    assert summary["cache_conclusive_rate"] == 0.5
-
-
-def test_deterministic_runs_require_every_cache_case_to_be_conclusive():
-    from rag_lab.ops.eval import suite_gates
-
-    assert suite_gates("en", {}, llm_mode=False)["cache_conclusive_rate"] == 1.0
-    assert "cache_conclusive_rate" not in suite_gates("en", {}, llm_mode=True)
 
 
 def test_judge_only_needs_an_independent_judge_model(tmp_path, monkeypatch, capsys):

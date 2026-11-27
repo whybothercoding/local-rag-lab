@@ -128,15 +128,6 @@ def test_conversation_records_released_turns_and_rewrites_the_follow_up(rollback
     assert len(second.values["history"]) == 2
 
 
-def test_a_follow_up_is_cached_under_its_standalone_form(rollback_index, auto_user):
-    """'And is it strict?' alone means nothing; another conversation must not get this answer for it."""
-    engine = workflow.compile(checkpointer=MemorySaver())
-    _ask(engine, "conv-a", "What is the rollback SLA?")
-    _ask(engine, "conv-a", "And is it strict?")
-    fresh = _ask(engine, "conv-b", "And is it strict?")
-    assert fresh.values["telemetry"].get("cache_hit") is not True
-
-
 def test_review_payload_shows_the_literal_and_the_standalone_question(rollback_index, auto_user):
     from rag_lab.security.access import set_grant
 

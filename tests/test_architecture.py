@@ -107,7 +107,7 @@ def test_eval_documentation_tracks_golden_set():
     )
 
     # Invariants for the held-out test split vs calibration split
-    assert by_split["test"] == 131, f"Unexpected test split count: {by_split['test']}"
-    assert by_split["calibration"] == 58, f"Unexpected calibration split count: {by_split['calibration']}"
+    assert by_split["test"] == 125, f"Unexpected test split count: {by_split['test']}"
+    assert by_split["calibration"] == 57, f"Unexpected calibration split count: {by_split['calibration']}"
     assert test_conv == 9, f"Unexpected conversation test count: {test_conv}"
 

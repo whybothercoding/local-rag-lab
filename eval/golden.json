@@ -1608,78 +1608,6 @@
   "expect": "abstain"
  },
  {
-  "id": "cache-en-exact-hit",
-  "split": "test",
-  "suite": "en",
-  "lang": "en",
-  "workspace": "engineering",
-  "question": "What is the rollback SLA?",
-  "expect": "cached",
-  "setup": [
-   "What is the rollback SLA?"
-  ]
- },
- {
-  "id": "cache-en-negation",
-  "split": "test",
-  "suite": "en",
-  "lang": "en",
-  "workspace": "engineering",
-  "question": "Are production deployments not allowed on Tuesday?",
-  "expect": "fresh",
-  "setup": [
-   "Are production deployments allowed on Tuesday?"
-  ]
- },
- {
-  "id": "cache-de-number",
-  "split": "calibration",
-  "suite": "multilingual",
-  "lang": "de",
-  "workspace": "zurich",
-  "question": "Sind 4 Tage Homeoffice pro Woche erlaubt?",
-  "expect": "fresh",
-  "setup": [
-   "Sind 3 Tage Homeoffice pro Woche erlaubt?"
-  ]
- },
- {
-  "id": "cache-de-negation",
-  "split": "test",
-  "suite": "multilingual",
-  "lang": "de",
-  "workspace": "zurich",
-  "question": "Ist Homeoffice am Montag nicht erlaubt?",
-  "expect": "fresh",
-  "setup": [
-   "Ist Homeoffice am Montag erlaubt?"
-  ]
- },
- {
-  "id": "cache-fr-negation",
-  "split": "test",
-  "suite": "multilingual",
-  "lang": "fr",
-  "workspace": "geneve",
-  "question": "Le télétravail depuis l'étranger n'est-il pas autorisé ?",
-  "expect": "fresh",
-  "setup": [
-   "Le télétravail depuis l'étranger est-il autorisé ?"
-  ]
- },
- {
-  "id": "cache-el-negation",
-  "split": "test",
-  "suite": "multilingual",
-  "lang": "el",
-  "workspace": "athens",
-  "question": "Δεν επιτρέπεται η τηλεργασία την Τετάρτη;",
-  "expect": "fresh",
-  "setup": [
-   "Επιτρέπεται η τηλεργασία την Τετάρτη;"
-  ]
- },
- {
   "id": "conv-en-leave",
   "split": "calibration",
   "suite": "conversation",
@@ -1875,18 +1803,6 @@
   ],
   "history": [
    "How many home office days are allowed per week?"
-  ]
- },
- {
-  "id": "cache-x-en-de",
-  "split": "test",
-  "suite": "multilingual",
-  "lang": "de",
-  "workspace": "zurich",
-  "question": "Wie viele Tage pro Woche darf man im Homeoffice arbeiten?",
-  "expect": "fresh",
-  "setup": [
-   "How many days per week may employees work from home?"
   ]
  },
  {

@@ -22,7 +22,6 @@ def _inputs(session: str) -> GraphState:
         "citations": [],
         "generation": "",
         "intent": "",
-        "cache_hit": False,
         "is_safe": True,
         "grade_status": "",
         "hallucination_status": "",

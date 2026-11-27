@@ -240,7 +240,7 @@ def test_idle_checkpoint_threads_are_pruned_but_threads_awaiting_review_are_kept
             "workspace_id": "default", "session_id": "awaiting-review",
             "principal_token": token("carol"), "question": "What is the rollback SLA?",
             "sanitized_question": "", "documents": [], "citations": [], "generation": "",
-            "intent": "", "cache_hit": False, "is_safe": True, "grade_status": "",
+            "intent": "", "is_safe": True, "grade_status": "",
             "hallucination_status": "", "relevance_status": "", "retry_count": 0,
             "history": [], "telemetry": {}, "degraded": [],
         }, config=waiting)
@@ -429,7 +429,6 @@ def test_retention_cli(capsys):
     out = capsys.readouterr().out
     assert "Audit log: removed" in out
     assert "Checkpoints: removed" in out
-    assert "Cache: removed" in out
 
 
 def test_ui_sign_out_session_expiry_and_review_flows(rollback_index):

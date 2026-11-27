@@ -8,7 +8,7 @@ Standards for AI assistants working on **Local RAG Lab**. Commands: `make help`.
 
 * **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make models`.
 * **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`, thinking off), in-process ONNX embeddings + reranker + NLI chosen by `MODEL_PROFILE` (default `multilingual`; also `multilingual-large`, `en`), EN/DE/FR/EL (`rag_lab/lang/`), ChromaDB, SQLite FTS5/BM25, SQLite or PostgreSQL, Streamlit, optional Rust accelerator (`crates/rag_accel`).
-* **Fail closed**: Policy v3 RBAC, hierarchical document clearance, signed revocable session tokens, HMAC hash-chained audit log, optional TOTP for owners/admins, keys in the OS keychain (else owner-only files), AES-256-GCM sealing of state and cache.
+* **Fail closed**: Policy v3 RBAC, hierarchical document clearance, signed revocable session tokens, HMAC hash-chained audit log, optional TOTP for owners/admins, keys in the OS keychain (else owner-only files), AES-256-GCM sealing of state.
 
 ---
 
@@ -29,7 +29,7 @@ make set-role | grant | revoke | create-group | grant-group | set-clearance | te
 make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]   # index knowledge_base/ + uploads/
 make ui [ADMIN=<admin>] [LAN=1]
 make up | down | db-password   # PostgreSQL on 127.0.0.1 (password in .env, created by `make up`)
-make clean | factory-reset [CONFIRM=yes]   # factory-reset also purges a configured shared cache and the source documents (`knowledge_base/`, `uploads/`)
+make clean | factory-reset [CONFIRM=yes]   # factory-reset also purges the source documents (`knowledge_base/`, `uploads/`)
 ```
 
 ---
@@ -43,8 +43,6 @@ Code is the `rag_lab/` package (`security/ retrieval/ ingestion/ storage/ pipeli
                  │ (pass)
           [contextualize]   (follow-up -> standalone question)
                  │
-           [cache_lookup] ──(hit)──> [END]
-                 │ (miss)
              [router] ──(chitchat)──> [chitchat] ──> [END]
                  │ (rag)
              [retrieve] <──────── [rewrite] <──────────────────┐
@@ -64,10 +62,9 @@ Code is the `rag_lab/` package (`security/ retrieval/ ingestion/ storage/ pipeli
 
 `grade_hallucination` also exits to `human_approval` on `circuit_break`. Rewrites spend `MAX_RETRIEVAL_RETRIES`, regenerations `MAX_GENERATION_RETRIES` (with `grader_feedback` in the prompt). [`docs/architecture.mmd`](docs/architecture.mmd) is generated and authoritative; a test fails when it is stale.
 
-* **State**: `asked_question` is the user's redacted literal question (reviewer, audit, UI); `original_question` the standalone form ([`context.py`](rag_lab/pipeline/context.py) rewrites follow-ups from *released* turns only, then re-scans and re-masks); cache key, retrieval, generation and relevance grading use it; `sanitized_question` is the expandable search query. One UI thread per conversation; input is disabled while a review is pending.
+* **State**: `asked_question` is the user's redacted literal question (reviewer, audit, UI); `original_question` the standalone form ([`context.py`](rag_lab/pipeline/context.py) rewrites follow-ups from *released* turns only, then re-scans and re-masks); retrieval, generation and relevance grading use it; `sanitized_question` is the expandable search query. One UI thread per conversation; input is disabled while a review is pending.
 * **RBAC** ([`access.py`](rag_lab/security/access.py)): roles `owner/admin/reviewer/trusted/member/none` bundle `query/review/auto_approve` (`owner`/`admin` also administer). `effective_permissions` resolves: account's workspace grant, then its all-workspaces grant (`[]` denies), then groups' grants (any `none` wins), then own role, then the default role (`trusted` on a fresh install). Clearance is separate. Only authenticated administrators mutate accounts/roles/groups/grants/defaults/workspaces; only an owner assigns `owner`; the last owner stays. Older policy files migrate on load (old HMAC verified first, backup, `policy3:` MAC domain; `tests/test_roles.py` proves it lossless).
 * **Keys and second factor** ([`keystore.py`](rag_lab/security/keystore.py)): a key file holds the key, an OS-keychain pointer, or an envelope-wrapped key (stub). `KEY_STORE=auto|file|keyring`; files move only via `make migrate-keys`; a pointer whose entry is gone is an error, never a new key. Tests pin `KEY_STORE=file` and an inert keyring: nothing may touch the real keychain. TOTP: sealed secret (AAD `uid:name`), code spent under the policy lock for a newer time step only (`_match_totp_step` is ours; pyotp has no `verify_and_get_timecode`). Lockouts: owners reset others; a sole owner is recovered only by `recover_account` (CLI, tty, audited, `LOCAL_RECOVERY=off` disables).
-* **Sealed semantic cache** ([`semantic_cache.py`](rag_lab/retrieval/semantic_cache.py)): keyed `(workspace, clearance, index_fingerprint, original_question)`, where the fingerprint covers the indexed content, the embedding model and `answer_fingerprint()` (settings and prompt that shape answers: add a new one to `_ANSWER_SETTINGS`); rows are AES-GCM sealed; users without `auto_approve` read only reviewed entries. [`cache_index.py`](rag_lab/retrieval/cache_index.py) only proposes candidates: the winning row is re-read, opened, re-checked and its cosine recomputed. Never make the index the authority. A failed lookup is a miss with `error` (warned once, `cache_error` in telemetry), never a silent one; outcomes are counted per day in `cache_lookups` and shown by `make status`. `CACHE_BACKEND=postgres` shares the table (L1 off; same data key everywhere).
 * **Document clearance & retrieval**: unrecognized `clearance` tags are rejected at ingestion; dense and sparse retrieval filter by `allowed_clearances` and again with a fail-closed guard that drops hits without a valid clearance.
 * **Vector store**: all access goes through [`VectorStore`](rag_lab/storage/vector_store.py); `query()` runs `guard_hits()` after Chroma's own filter. Similarity must stay cosine on Chroma's `1 - distance` scale (the gates are calibrated on it). Chunk text is stored in the clear.
 * **Parsing**: table rows are written with their column names; DOCX keeps document order and headings; PDFs chunk per page and cite `file (p. N)` (`source_label`/`source_file` in `retrieval/citation.py`: strip the page wherever a citation is compared with a file). No OCR by design. Changing parser or chunker output means bumping `CHUNKER_VERSION`.
@@ -87,5 +84,5 @@ Code is the `rag_lab/` package (`security/ retrieval/ ingestion/ storage/ pipeli
 * **Packaging**: metadata, dependencies, scripts and tool config live in [`pyproject.toml`](pyproject.toml); `requirements.txt` and `requirements.lock` (CI) must stay in step with it.
 * **Access control**: every entry point validates identity through `principal_token` and workspace permissions via [`access.py`](rag_lab/security/access.py).
 * **Sanitization and redaction**: scan queries and chunks for prompt injection ([`context_sanitizer.py`](rag_lab/security/context_sanitizer.py)), sanitize paths, enforce parser resource limits ([`parser_worker.py`](rag_lab/ingestion/parser_worker.py)), mask PII ([`redaction.py`](rag_lab/security/redaction.py)) before logs or prompts.
-* **Testing**: every fix or feature needs tests in [`tests/`](tests/) and a green `make test`, `make test-offline`, `make lint`, `make typecheck`. Tests pin the shared cache off; a test that needs a service probes it and skips when it is unreachable (CI sets `REQUIRE_POSTGRES=1` and fails instead), because a URI derived from `.env` proves nothing. The UI is tested with Streamlit `AppTest`; assert `not app.exception`.
+* **Testing**: every fix or feature needs tests in [`tests/`](tests/) and a green `make test`, `make test-offline`, `make lint`, `make typecheck`. A test that needs a service probes it and skips when it is unreachable (CI sets `REQUIRE_POSTGRES=1` and fails instead), because a URI derived from `.env` proves nothing. The UI is tested with Streamlit `AppTest`; assert `not app.exception`.
 * **CI** (`.github/workflows`): `ci.yml` runs lint, mypy and the suite twice (online, offline) with a PostgreSQL service (about 20 minutes); `eval-llm.yml` scores the real model weekly and on demand (never gates; read its run summary); `wheels.yml` builds the abi3 accelerator wheels; `security.yml` runs gitleaks, bandit and pip-audit on pushes, pull requests and weekly. `ci.yml` runs on pushes and pull requests to `main`; `wheels.yml` when `crates/**` or the injection patterns change, and on `v*` tags.

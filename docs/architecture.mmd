@@ -7,7 +7,6 @@ graph TD;
 	__start__([<p>__start__</p>]):::first
 	guardrail(guardrail)
 	contextualize(contextualize)
-	cache_lookup(cache_lookup)
 	router(router)
 	chitchat(chitchat)
 	retrieve(retrieve)
@@ -20,9 +19,7 @@ graph TD;
 	human_approval(human_approval)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> guardrail;
-	cache_lookup -. &nbsp;hit&nbsp; .-> __end__;
-	cache_lookup -. &nbsp;miss&nbsp; .-> router;
-	contextualize --> cache_lookup;
+	contextualize --> router;
 	generate --> grade_hallucination;
 	grade_docs -. &nbsp;approved&nbsp; .-> generate;
 	grade_docs -.-> rewrite;

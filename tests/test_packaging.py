@@ -143,7 +143,7 @@ def test_runtime_data_defaults_resolve_to_the_repository_root(monkeypatch):
 
     repo = Path(__file__).resolve().parent.parent
     assert rag_lab.ROOT == repo
-    path_fields = ("chroma_path", "bm25_dir", "uploads_dir", "knowledge_base_dir", "audit_db_path", "cache_db_path",
+    path_fields = ("chroma_path", "bm25_dir", "uploads_dir", "knowledge_base_dir", "audit_db_path",
                    "access_policy_path", "access_key_path", "data_key_path", "anchor_path", "backup_dir", "models_dir")
     for field in path_fields + ("db_uri",):
         monkeypatch.delenv(field.upper(), raising=False)

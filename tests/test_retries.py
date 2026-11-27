@@ -248,10 +248,10 @@ def test_worst_case_path_terminates_within_both_budgets(rollback_index, monkeypa
     # (The first rewrite also asks the model for a keyword query; that call is not an answer.)
     answers = [p for p in model.prompts if p.startswith("Context:")]
     assert len(answers) == (settings.max_retrieval_retries + 1) + settings.max_generation_retries
-    # Exact step count: 4 entry nodes (guardrail, contextualize, cache, router), 6 nodes per retrieval round,
+    # Exact step count: 3 entry nodes (guardrail, contextualize, router), 6 nodes per retrieval round,
     # a rewrite per extra round, 2 per generation retry, and the review node. LangGraph >= 1.1 (the declared
-    # floor) allows 10,000 steps by default; 1.0 allowed 25, which this path (27 by default) would exceed.
-    expected = 4 + 6 * (settings.max_retrieval_retries + 1) + settings.max_retrieval_retries + 2 * settings.max_generation_retries + 1
+    # floor) allows 10,000 steps by default; 1.0 allowed 25, which this path (26 by default) would exceed.
+    expected = 3 + 6 * (settings.max_retrieval_retries + 1) + settings.max_retrieval_retries + 2 * settings.max_generation_retries + 1
     assert steps == expected, steps
 
 

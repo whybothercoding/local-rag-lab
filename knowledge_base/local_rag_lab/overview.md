@@ -7,7 +7,7 @@ It is a single-author lab project run on one machine, and it is not a deployed p
 
 ## What it does
 
-The pipeline is self-correcting: guardrail, cache, router, hybrid retrieval, relevance and groundedness grading, query rewriting and regeneration with bounded retries, then release or human review.
+The pipeline is self-correcting: guardrail, router, hybrid retrieval, relevance and groundedness grading, query rewriting and regeneration with bounded retries, then release or human review.
 Hybrid retrieval combines dense vectors with SQLite FTS5 BM25 keyword search and a reranker.
 Grounding works by sentence: figures absent from the sources are rejected first, then each answer sentence must be entailed by a source sentence.
 The NLI model is pinned in full precision (fp32).

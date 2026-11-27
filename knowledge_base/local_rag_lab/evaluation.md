@@ -4,7 +4,7 @@
 The corpus has six workspaces: engineering, finance, hr (English), zurich (German), geneve (French) and athens (Greek).
 The suites are en, multilingual, conversation, messy (DOCX, XLSX and PDF), graph (multi-hop) and stress (near-duplicate files).
 Each case is either `calibration`, which chooses thresholds, or `test`, which is held out and gated.
-Expected outcomes are answer, abstain, blocked (prompt injection), denied (no grant), fresh and cached.
+Expected outcomes are answer, abstain, blocked (prompt injection) and denied (no grant).
 
 ## Honest limits
 

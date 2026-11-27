@@ -6,15 +6,14 @@ Every question runs through a LangGraph state machine. The generated topology is
 
 1. **guardrail**: verifies the signed session token, checks the user's query permission and screens the question for prompt injection. A failure ends the run.
 2. **contextualize**: rewrites a follow-up question into a standalone question, using only released turns.
-3. **cache_lookup**: looks for a sealed semantic cache hit. A hit ends the run.
-4. **router**: sends small talk to the chitchat node and document questions to retrieval.
-5. **retrieve**: hybrid search combining dense vectors, BM25 keywords and a reranker, filtered by the user's clearance.
-6. **sanitize_context**: screens retrieved chunks for indirect prompt injection.
-7. **grade_docs**: grades relevance of the chunks. A weak result sends the question to **rewrite** and retrieval again.
-8. **generate**: writes the answer from the approved chunks.
-9. **grade_hallucination**: checks that every figure and every sentence is supported by the sources. A failure regenerates the answer.
-10. **grade_relevance**: checks the answer addresses the question. An irrelevant answer goes back to rewrite.
-11. **human_approval**: releases the answer automatically or waits for a reviewer.
+3. **router**: sends small talk to the chitchat node and document questions to retrieval.
+4. **retrieve**: hybrid search combining dense vectors, BM25 keywords and a reranker, filtered by the user's clearance.
+5. **sanitize_context**: screens retrieved chunks for indirect prompt injection.
+6. **grade_docs**: grades relevance of the chunks. A weak result sends the question to **rewrite** and retrieval again.
+7. **generate**: writes the answer from the approved chunks.
+8. **grade_hallucination**: checks that every figure and every sentence is supported by the sources. A failure regenerates the answer.
+9. **grade_relevance**: checks the answer addresses the question. An irrelevant answer goes back to rewrite.
+10. **human_approval**: releases the answer automatically or waits for a reviewer.
 
 ## Bounded retries
 
@@ -36,5 +35,5 @@ If the LLM fails during a question, the answer falls back to the labelled extrac
 ## Question state
 
 `asked_question` is the user's redacted literal question, shown to reviewers and in the audit log.
-`original_question` is the standalone form, used for the cache key, retrieval, generation and relevance grading.
+`original_question` is the standalone form, used for retrieval, generation and relevance grading.
 `sanitized_question` is the expandable search query.

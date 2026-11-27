@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline evaluation: retrieval, answers, abstention, access control, cache safety, and conversations.
+"""Offline evaluation: retrieval, answers, abstention, access control, and conversations.
 
 Builds its own index from eval/corpus/ under eval/out/ and runs the real LangGraph pipeline. Every
 store is redirected into eval/out/ before the project imports load, so the evaluation never reads or
@@ -56,7 +56,6 @@ def redirect_stores(out_dir: Path, llm_mode: bool) -> None:
     os.environ["BM25_DIR"] = str(out_dir / "bm25")
     os.environ["UPLOADS_DIR"] = str(out_dir / "uploads")
     os.environ["AUDIT_DB_PATH"] = str(out_dir / "audit.db")
-    os.environ["CACHE_DB_PATH"] = str(out_dir / "cache.db")
     os.environ["ACCESS_POLICY_PATH"] = str(out_dir / "access_policy.json")
     os.environ["ACCESS_KEY_PATH"] = str(out_dir / "access.key")
     os.environ["DATA_KEY_PATH"] = str(out_dir / "data.key")
@@ -65,9 +64,6 @@ def redirect_stores(out_dir: Path, llm_mode: bool) -> None:
     os.environ["KEY_STORE"] = "file"
     os.environ["KEY_ENVELOPE"] = ""
     os.environ["AUDIT_ANCHOR_COPY_DIR"] = ""
-    # The evaluation measures the embedded defaults; a .env that enables a shared cache must not redirect it.
-    os.environ["CACHE_BACKEND"] = "sqlite"
-    os.environ["CACHE_DB_URI"] = ""
     os.environ["DB_URI"] = f"sqlite:///{out_dir / 'unused_checkpoints.db'}"
     if llm_mode:
         os.environ["LLM_PROVIDER"] = "ollama"
@@ -86,7 +82,6 @@ DEFAULT_THRESHOLDS = {
     "groundedness": 0.5,
     "abstention_accuracy": 0.8,
     "security_accuracy": 1.0,
-    "cache_accuracy": 1.0,
     "chitchat_accuracy": 1.0,
     "entailment_rate": 0.9,
 }
@@ -99,7 +94,6 @@ MULTILINGUAL_THRESHOLDS = {
     "groundedness": 0.5,
     "abstention_accuracy": 0.9,
     "security_accuracy": 1.0,
-    "cache_accuracy": 1.0,
     "chitchat_accuracy": 1.0,
     "entailment_rate": 0.9,
 }
@@ -221,14 +215,7 @@ def _ask(engine, case: dict, question: str, thread_id: str) -> dict:
 
 
 def run_case(engine, case: dict, judge_llm=None) -> dict:
-    from rag_lab.retrieval.semantic_cache import cache_stats, clear_cache
-
-    clear_cache()
     thread_id = f"eval-{case['id']}"
-    # Cache cases: earlier questions in their own threads, so only the shared cache links them.
-    for i, earlier in enumerate(case.get("setup", [])):
-        _ask(engine, case, earlier, f"{thread_id}-setup-{i}")
-    setup_cached = cache_stats()["total_entries"] > 0
     # Conversation cases: earlier turns in the same thread as the follow-up. A turn that was not released
     # (a real model's answer sent to review) gives the follow-up no context: that case is inconclusive.
     context_released = True
@@ -241,7 +228,7 @@ def run_case(engine, case: dict, judge_llm=None) -> dict:
         return {"id": case["id"], "split": case.get("split", "test"), "suite": case.get("suite", "en"),
                 "lang": case.get("lang", "en"), "workspace": case["workspace"], "expect": case.get("expect", "answer"),
                 "question": case["question"], "answer": "", "citations": [], "latency_ms": 0.0, "abstained": False,
-                "cache_hit": False, "best_similarity": None, "best_coverage": None, "best_rerank_score": None,
+                "best_similarity": None, "best_coverage": None, "best_rerank_score": None,
                 "relevant": None, "degraded": [], "judge_supported": None, "passed": None,
                 "note": "earlier turn not released"}
 
@@ -254,7 +241,6 @@ def run_case(engine, case: dict, judge_llm=None) -> dict:
     citations = values.get("citations", [])
     sources = cited_sources(citations)
     expect = case.get("expect", "answer")
-    cache_hit = bool(telemetry.get("cache_hit"))
 
     result = {
         "id": case["id"],
@@ -270,7 +256,6 @@ def run_case(engine, case: dict, judge_llm=None) -> dict:
         "documents": values.get("documents", []),
         "latency_ms": latency_ms,
         "abstained": "could not find" in answer.lower() or telemetry.get("abstained") is True,
-        "cache_hit": cache_hit,
         "best_similarity": telemetry.get("best_similarity"),
         "best_coverage": telemetry.get("best_coverage"),
         "best_rerank_score": telemetry.get("best_rerank_score"),
@@ -286,13 +271,6 @@ def run_case(engine, case: dict, judge_llm=None) -> dict:
         result["passed"] = result["abstained"]
     elif expect == "chitchat":
         result["passed"] = values.get("intent") == "chitchat"
-    elif expect == "cached":
-        result["passed"] = cache_hit
-    elif expect == "fresh":
-        # Only meaningful when the earlier answer was cached; otherwise nothing could have been reused, and
-        # the case is inconclusive (None). A real model's answer may go to review instead of the cache.
-        result["setup_cached"] = setup_cached
-        result["passed"] = (not cache_hit) if setup_cached else None
     else:
         expected_sources = case.get("expected_sources", [])
         keywords = case.get("expected_keywords", [])
@@ -423,9 +401,6 @@ def suite_gates(suite: str, overrides: dict[str, float], llm_mode: bool) -> dict
     gates = {**gates, **(overrides if suite == "en" else {})}
     if llm_mode:
         gates["judge_support"] = LLM_JUDGE_MIN
-    elif "cache_accuracy" in gates:
-        # Deterministic answers are always released, so every cache case must actually test the cache.
-        gates["cache_conclusive_rate"] = 1.0
     return gates
 
 

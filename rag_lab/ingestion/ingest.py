@@ -160,15 +160,12 @@ def _save_manifest(ws_id: str, manifest_data: dict) -> None:
 
 
 def _clear_index(ws_id: str) -> None:
-    """Remove every index artifact of a workspace: vectors, keywords, manifest, and cached answers."""
+    """Remove every index artifact of a workspace: vectors, keywords and manifest."""
     get_vector_store().delete(ws_id)
     delete_sparse_index(ws_id, base_dir=settings.bm25_dir)
     manifest = _get_manifest_path(ws_id)
     if manifest.exists():
         manifest.unlink()
-    from rag_lab.retrieval.semantic_cache import clear_workspace_cache
-
-    clear_workspace_cache(ws_id)
 
 
 def _is_indexed(ws_id: str) -> bool:
@@ -508,13 +505,6 @@ def ingest_workspace(
         logger.exception("Manifest write failed for workspace %s", ws_id)
         result.error = f"Index manifest write failed: {exc}"
         return result
-
-    # 4. Prune stale cache entries from previous index versions for this workspace
-    try:
-        from rag_lab.retrieval.semantic_cache import prune_stale_cache
-        prune_stale_cache(ws_id)
-    except Exception as exc:
-        logger.debug("Could not prune stale cache for %s: %s", ws_id, exc)
 
     result.documents = len(raw_docs)
     result.chunks = len(chunks)
