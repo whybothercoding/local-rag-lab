@@ -9,6 +9,7 @@ from rag_lab.security.access import authorize
 from rag_lab.security.access import clearance_covers
 from rag_lab.security.access import get_user_clearance
 from rag_lab.security.access import is_admin
+from rag_lab.security.access import needs_totp_enrolment
 from rag_lab.security.access import verify_token
 from rag_lab.security.audit import record as audit_record
 from rag_lab.security.redaction import redact_pii
@@ -103,6 +104,9 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
         if approved and not authorize(review["approver"], ws_id, "review"):
             approved = False
             review["reason"] = "; ".join(filter(None, [review["reason"], "auto-rejected: approver lacks review permission"]))
+        if approved and needs_totp_enrolment(review["approver"]):
+            approved = False
+            review["reason"] = "; ".join(filter(None, [review["reason"], "auto-rejected: approver has not set up two-factor sign-in"]))
         if approved and not clearance_covers(get_user_clearance(review["approver"]), requester_clearance):
             # A reviewer reads the answer, so they must be cleared for what the requester may see.
             approved = False

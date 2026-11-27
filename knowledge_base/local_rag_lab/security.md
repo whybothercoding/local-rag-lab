@@ -20,7 +20,7 @@ Dense and sparse retrieval filter by the allowed clearances, and the base `Vecto
 
 Sessions use signed, revocable tokens.
 Keys live in the OS keychain, or in owner-only files when no keychain exists (`KEY_STORE=auto|file|keyring`).
-Optional TOTP is available for admins (`make totp-enroll`). A code can be spent only once, for a newer time step.
+Two-factor sign-in (TOTP) is required for admins (`make totp-enroll`): until it is on, they can neither manage nor review. A code can be spent only once, for a newer time step.
 Admins reset other accounts. A sole admin who is locked out recovers with `make recover`, a break-glass command run at this machine's terminal and audited. `LOCAL_RECOVERY=off` disables it.
 State and checkpoints are sealed with AES-256-GCM.
 
