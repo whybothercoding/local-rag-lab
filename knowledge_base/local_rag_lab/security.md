@@ -4,24 +4,24 @@ The system fails closed. A request without a valid identity, permission or clear
 
 ## Access control
 
-Policy v3 RBAC defines six roles: owner, admin, reviewer, trusted, member and none.
-The roles bundle three permissions: `query`, `review` and `auto_approve`. Owners and admins can also administer accounts.
-Permissions resolve in order: the account's workspace grant, its all-workspaces grant, its groups' grants (any `none` wins), its own role, then the default role.
-On a fresh install the default role is `trusted`.
-Only authenticated administrators change accounts, roles, groups and grants. Only an owner assigns the owner role, and the last owner cannot be removed.
-Document clearance is separate from roles. The clearance levels are public, internal, confidential and secret.
+There are two roles: employee and admin.
+Employees ask questions, and answers that pass every check are released to them.
+Admins can also review other people's held answers and manage accounts, workspaces and indexing.
+Document access follows the role. Admins read every level (public, internal, confidential and secret) and employees read public documents only.
+Only an authenticated admin changes accounts. The last admin cannot be removed or demoted.
+A policy file written by an earlier version is refused, never converted.
 
 ## Clearance enforcement
 
 Documents with an unrecognized clearance tag are rejected at ingestion.
-Dense, sparse and graph retrieval filter by the allowed clearances, and the base `VectorStore.query()` then runs `guard_hits()`, which drops any hit without a valid clearance. A new storage adapter cannot skip this guard.
+Dense and sparse retrieval filter by the allowed clearances, and the base `VectorStore.query()` then runs `guard_hits()`, which drops any hit without a valid clearance. A new storage adapter cannot skip this guard.
 
 ## Sessions, keys and second factor
 
 Sessions use signed, revocable tokens.
 Keys live in the OS keychain, or in owner-only files when no keychain exists (`KEY_STORE=auto|file|keyring`).
-Optional TOTP is available for owners and admins (`make totp-enroll`). A code can be spent only once, for a newer time step.
-Owners reset other accounts. A sole owner who is locked out recovers with `make recover`, a break-glass command run at this machine's terminal and audited. `LOCAL_RECOVERY=off` disables it.
+Optional TOTP is available for admins (`make totp-enroll`). A code can be spent only once, for a newer time step.
+Admins reset other accounts. A sole admin who is locked out recovers with `make recover`, a break-glass command run at this machine's terminal and audited. `LOCAL_RECOVERY=off` disables it.
 State and checkpoints are sealed with AES-256-GCM.
 
 ## Audit log

@@ -15,10 +15,7 @@ from rag_lab.security.access import (
     DEFAULT_CLEARANCE,
     add_user,
     allowed_clearances,
-    get_user_clearance,
     issue_token,
-    set_grant,
-    set_user_clearance,
 )
 from rag_lab.ingestion.ingest import _extract_doc_clearance, ingest_workspace
 from rag_lab.retrieval.sparse_search import index_sparse_chunks, search_sparse_chunks
@@ -38,25 +35,6 @@ def test_clearance_taxonomy_and_hierarchy():
     # Unknown or invalid fallback to public
     assert allowed_clearances("invalid_role") == ["public"]
     assert allowed_clearances("") == ["public"]
-
-
-def test_access_user_clearance_management(tmp_path: Path):
-    policy_path = str(tmp_path / "access_policy.json")
-
-    # Add user with default clearance
-    add_user("alice", "Password123!@#", clearance="public", path=policy_path)
-    assert get_user_clearance("alice", path=policy_path) == "public"
-
-    # Add user with confidential clearance
-    add_user("bob", "Password123!@#", clearance="confidential", path=policy_path)
-    assert get_user_clearance("bob", path=policy_path) == "confidential"
-
-    # Update clearance
-    set_user_clearance("alice", "secret", path=policy_path)
-    assert get_user_clearance("alice", path=policy_path) == "secret"
-
-    with pytest.raises(ValueError, match="Invalid clearance"):
-        set_user_clearance("alice", "top_secret_not_valid", path=policy_path)
 
 
 def test_extract_doc_clearance():
@@ -191,12 +169,10 @@ def test_hybrid_retrieval_clearance_enforcement(tmp_path: Path, monkeypatch):
     assert res.ok
 
     # Setup two users: Bob (public) and Alice (secret)
-    add_user("bob", "Password123!@#", clearance="public", path=policy_path)
-    set_grant("bob", ws_id, ["query"], path=policy_path)
+    add_user("bob", "Password123!@#", path=policy_path)  # an employee: public documents only
     bob_token = issue_token("bob")
 
-    add_user("alice", "Password123!@#", clearance="secret", path=policy_path)
-    set_grant("alice", ws_id, ["query"], path=policy_path)
+    add_user("alice", "Password123!@#", admin=True, path=policy_path)
     alice_token = issue_token("alice")
 
     # Bob asks for the secret key
@@ -229,7 +205,7 @@ def test_hybrid_retrieval_chroma_where_fallback_still_filters_clearance(tmp_path
     policy_path = str(tmp_path / "access_policy.json")
     monkeypatch.setattr(settings, "access_policy_path", policy_path)
     monkeypatch.setattr(settings, "access_policy_path", policy_path)
-    add_user("bob", "Password123!@#", clearance="public", path=policy_path)
+    add_user("bob", "Password123!@#", path=policy_path)
 
     fake_collection = mocker.MagicMock()
 

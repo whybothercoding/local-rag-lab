@@ -77,7 +77,7 @@ def test_policy_edited_outside_access_py_fails_closed(tmp_path):
     add_user("erin", TEST_PASSWORD, path=path)
     with open(path, encoding="utf-8") as handle:
         policy = json.load(handle)
-    policy["users"]["erin"]["grants"]["finance"] = ["query", "review"]
+    policy["users"]["erin"]["role"] = "admin"
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(policy, handle)
 
@@ -176,7 +176,7 @@ def test_old_hashes_are_upgraded_on_the_next_successful_sign_in(isolated_sign_in
     old_digest = hashlib.scrypt(TEST_PASSWORD.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32,
                                 maxmem=256 * 1024 * 1024)
     old_hash = f"scrypt$16384$8$1${salt.hex()}${old_digest.hex()}"
-    save_policy({"version": 1, "users": {"erin": {"password_hash": old_hash, "admin": False, "grants": {}}}}, policy)
+    save_policy({"users": {"erin": {"password_hash": old_hash, "role": "employee", "uid": "e1", "token_version": 0}}}, policy)
     assert needs_rehash(old_hash)
 
     assert sign_in("erin", TEST_PASSWORD, policy, audit).ok

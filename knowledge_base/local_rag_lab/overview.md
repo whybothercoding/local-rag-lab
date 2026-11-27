@@ -28,7 +28,7 @@ The license is Apache-2.0.
 ## Quickstart
 
 Run `make setup`, then `make models`, then `make add-user ACCOUNT=me ADMIN=1`, then `make sync ADMIN=me`, then `make ui ADMIN=me`.
-The first account becomes the owner.
+The first account is an admin.
 The UI binds to 127.0.0.1 on port 8501.
 `make help` lists every command.
 This workspace, `local_rag_lab`, is the knowledge base that ships with the project: it describes the project itself, so you can ask the system about its own features.

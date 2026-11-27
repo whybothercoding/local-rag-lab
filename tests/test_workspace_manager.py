@@ -51,25 +51,16 @@ def test_workspace_stats_empty(tmp_path: Path, monkeypatch):
 
 
 def test_delete_workspace(tmp_path: Path, monkeypatch):
-    from rag_lab.security.access import add_user, load_policy, set_grant
-    from conftest import TEST_PASSWORD
-
-    policy_path = str(tmp_path / "access_policy.json")
-    monkeypatch.setattr(settings, "access_policy_path", policy_path)
     monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
     monkeypatch.setattr(settings, "bm25_dir", str(tmp_path / "bm25"))
     monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
 
     ensure_base_dirs()
     create_workspace("accounting")
-    add_user("erin", TEST_PASSWORD, path=policy_path)
-    set_grant("erin", "accounting", ["query", "review"], path=policy_path)
     assert "accounting" in list_workspaces()
-    assert "accounting" in load_policy(path=policy_path)["users"]["erin"]["grants"]
 
     delete_workspace("accounting")
     assert "accounting" not in list_workspaces()
-    assert "accounting" not in load_policy(path=policy_path)["users"]["erin"]["grants"]
 
 
 def test_workspace_manager_cli(tmp_path: Path, monkeypatch, capsys):

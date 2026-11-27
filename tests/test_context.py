@@ -100,11 +100,9 @@ def _ask(engine, thread, question, user="erin"):
 
 @pytest.fixture
 def auto_user():
-    from rag_lab.security.access import add_user, delete_user, set_grant, set_user_permissions_everywhere
+    from rag_lab.security.access import add_user, delete_user
 
     add_user("erin", "correct-horse-battery")
-    set_user_permissions_everywhere("erin", [])
-    set_grant("erin", "default", ["query", "auto_approve"])
     yield "erin"
     delete_user("erin")
 
@@ -123,12 +121,12 @@ def test_conversation_records_released_turns_and_rewrites_the_follow_up(rollback
     assert len(second.values["history"]) == 2
 
 
-def test_review_payload_shows_the_literal_and_the_standalone_question(rollback_index, auto_user):
-    from rag_lab.security.access import set_grant
+def test_review_payload_shows_the_literal_and_the_standalone_question(rollback_index, auto_user, monkeypatch):
+    import conftest
 
     engine = workflow.compile(checkpointer=MemorySaver())
     _ask(engine, "conv-r", "What is the rollback SLA?")
-    set_grant("erin", "default", ["query"])  # the follow-up now waits for a reviewer
+    monkeypatch.setattr(conftest, "HELD_ACCOUNTS", {"erin"})  # the follow-up now waits for a reviewer
     paused = _ask(engine, "conv-r", "And is it strict?")
     payload = paused.tasks[0].interrupts[0].value
     assert payload["asked_question"] == "And is it strict?"
