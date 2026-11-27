@@ -24,7 +24,7 @@ from rag_lab.security.access import (
     verify_token,
 )
 from rag_lab.security.audit import count_events_since, list_events
-from conftest import TEST_PASSWORD
+from conftest import TEST_PASSWORD, token_for
 
 T0 = 1_800_000_030.0  # a fixed instant; each 30-second step is one code
 
@@ -360,3 +360,49 @@ def test_the_ui_panel_enrols_shows_recovery_codes_once_and_turns_it_off():
         assert not totp_enabled("uipanel")
     finally:
         delete_user("uipanel")
+
+
+# --- Mandatory for administrators ------------------------------------------------------------------------
+
+@pytest.fixture
+def required(monkeypatch):
+    monkeypatch.setattr(settings, "admin_totp_required", True)
+
+
+def test_it_is_required_unless_switched_off(monkeypatch):
+    from rag_lab.config import Settings
+
+    monkeypatch.delenv("ADMIN_TOTP_REQUIRED")
+    assert Settings.from_env().admin_totp_required is True
+
+
+def test_an_admin_does_nothing_administrative_until_it_is_on(policy, clock, required):
+    with pytest.raises(PermissionError, match="set up two-factor sign-in first"):
+        add_user("bea", TEST_PASSWORD, path=policy, actor="root")
+    with pytest.raises(PermissionError, match="set up two-factor"):
+        access.require_admin("root", policy)
+    assert not access.needs_totp_enrolment("ann", policy), "employees are not asked for it"
+    enrol(policy, "root", clock)
+    add_user("bea", TEST_PASSWORD, path=policy, actor="root")
+
+
+def test_an_unenrolled_admins_approval_releases_nothing(mocker, required):
+    from rag_lab.pipeline.review import human_in_the_loop_node
+
+    mocker.patch("rag_lab.pipeline.review.interrupt",
+                 return_value={"decision": "approved", "approver_token": token_for("alice")})
+    result = human_in_the_loop_node({"workspace_id": "default", "principal": "carol", "original_question": "q",
+                                     "generation": "Answer.", "citations": [], "history": []})
+    assert "REJECTED" in result["generation"]
+
+
+def test_an_unenrolled_admin_sees_only_the_enrolment_screen(required):
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "ui.py"), default_timeout=120).run()
+    app.text_input[0].input("alice")
+    app.text_input[1].input(TEST_PASSWORD)
+    [b for b in app.button if b.label == "Sign in"][0].click().run()
+    assert not app.exception, app.exception
+    assert [t.value for t in app.title] == ["Set up two-factor sign-in"]
+    assert not app.sidebar.expander and not app.chat_input

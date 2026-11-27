@@ -119,6 +119,8 @@ class Settings:
     # Whether `make recover` (the operator-run break-glass for a locked-out account) may run. On by default: this
     # is a local-first tool and its operator owns the machine. Turn it off on a shared host.
     local_recovery: bool
+    # Administrators can do nothing administrative, and review nothing, until two-factor sign-in is on.
+    admin_totp_required: bool
     # Name of a registered envelope-encryption provider (Vault/KMS) that wraps newly created keys. Empty: none.
     key_envelope: str
     backup_dir: str
@@ -198,6 +200,7 @@ class Settings:
             key_service=_env("KEY_SERVICE", "local-rag-lab"),
             key_envelope=_env("KEY_ENVELOPE", "").strip(),
             local_recovery=_flag("LOCAL_RECOVERY", "on"),
+            admin_totp_required=_flag("ADMIN_TOTP_REQUIRED", "on"),
             backup_dir=_env("BACKUP_DIR", str(ROOT / "backups")),
             retention_days=int(_env("RETENTION_DAYS", "183")),
             max_source_bytes=int(_env("MAX_SOURCE_BYTES", str(25 * 1024 * 1024))),

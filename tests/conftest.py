@@ -30,6 +30,8 @@ os.environ["KEY_SERVICE"] = "local-rag-lab-pytest"
 os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"
 # A .env file may set these for real use; tests get no second anchor location unless they ask for one.
 os.environ["AUDIT_ANCHOR_COPY_DIR"] = ""
+# Seeded admins have no second factor; tests of the requirement turn it on.
+os.environ["ADMIN_TOTP_REQUIRED"] = "off"
 os.environ["BACKUP_DIR"] = os.path.join(_scratch_dir, "backups")
 os.environ["DB_URI"] = f"sqlite:///{os.path.join(_scratch_dir, 'checkpoints.db')}"
 # Indexes too: no test may write to the repository's chroma_data/ or bm25_indices/. knowledge_base/ stays real and

@@ -19,6 +19,7 @@ from rag_lab.security.access import (
     get_user_clearance,
     is_admin,
     is_idle_expired,
+    needs_totp_enrolment,
     load_policy,
     recovery_codes_left,
     regenerate_recovery_codes,
@@ -297,9 +298,72 @@ def compiled_engine(db_uri: str):
     return workflow.compile(checkpointer=saver)
 
 
+def totp_panel(user: str) -> None:
+    """Enrol, replace recovery codes, turn off, and reset other accounts' two-factor sign-in."""
+    if totp_enabled(user):
+        st.caption(f"On for **{user}**. Recovery codes left: {recovery_codes_left(user)}.")
+        current = st.text_input("Authentication or recovery code", key="totp_current_code")
+        off_col, new_col = st.columns(2)
+        try:
+            if off_col.button("Turn off", key="totp_off_btn"):
+                disable_totp(user, current, actor=user)
+                st.rerun()
+            if new_col.button("New recovery codes", key="totp_recovery_btn"):
+                st.session_state.recovery_codes = regenerate_recovery_codes(user, current, actor=user)
+                st.rerun()
+        except (ValueError, PermissionError) as exc:
+            st.error(str(exc))
+    elif "totp_enrolment" in st.session_state:
+        enrolment = st.session_state.totp_enrolment
+        st.caption("Add this secret to your authenticator app (or open the link on the device), then enter a code.")
+        st.code(enrolment.secret)
+        st.code(enrolment.uri)
+        confirm_code = st.text_input("Code from the app", key="totp_confirm_code")
+        if st.button("Confirm", key="totp_confirm_btn"):
+            try:
+                st.session_state.recovery_codes = confirm_totp_enrollment(user, confirm_code, actor=user)
+                del st.session_state["totp_enrolment"]
+                st.rerun()
+            except (ValueError, PermissionError) as exc:
+                st.error(str(exc))
+    elif st.button("Set up two-factor sign-in", key="totp_setup_btn"):
+        try:
+            st.session_state.totp_enrolment = begin_totp_enrollment(user, actor=user)
+            st.rerun()
+        except (ValueError, PermissionError) as exc:
+            st.error(str(exc))
+    if "recovery_codes" in st.session_state:
+        st.warning("Recovery codes: each works once and they are not shown again. Store them somewhere safe.")
+        st.code("\n".join(st.session_state.recovery_codes))
+        if st.button("I saved them", key="totp_codes_saved_btn"):
+            del st.session_state["recovery_codes"]
+            st.rerun()
+    if not needs_totp_enrolment(user):
+        enrolled = sorted(
+            name for name, info in load_policy()["users"].items() if info.get("totp") and name != user
+        )
+        if enrolled:
+            st.divider()
+            reset_target = st.selectbox("Reset another account's two-factor sign-in", enrolled, key="totp_reset_select")
+            if st.button("Reset (signs them out)", key="totp_reset_btn"):
+                disable_totp(reset_target, actor=user)
+                st.rerun()
+
+
 login_gate()
 user = st.session_state.user
 admin = is_admin(user)
+
+# An administrator without two-factor sign-in sees only the enrolment: no documents, no queue, no admin panels.
+# It stays up while the new recovery codes are on screen, so they are not lost in a collapsed sidebar panel.
+if needs_totp_enrolment(user) or (settings.admin_totp_required and "recovery_codes" in st.session_state):
+    st.title("Set up two-factor sign-in")
+    st.info("Administrator accounts need two-factor sign-in before they can be used.")
+    totp_panel(user)
+    if st.button("Sign out", key="totp_gate_sign_out"):
+        _sign_out(revoke=True)
+        st.rerun()
+    st.stop()
 
 # --- SIDEBAR: ACCOUNT & WORKSPACE CONTROLS ---
 st.sidebar.title("Document Bundles")
@@ -450,54 +514,7 @@ if admin:
 
     # 1c. Two-factor sign-in for the signed-in administrator
     with st.sidebar.expander("Two-factor sign-in (Admin)"):
-        if totp_enabled(user):
-            st.caption(f"On for **{user}**. Recovery codes left: {recovery_codes_left(user)}.")
-            current = st.text_input("Authentication or recovery code", key="totp_current_code")
-            off_col, new_col = st.columns(2)
-            try:
-                if off_col.button("Turn off", key="totp_off_btn"):
-                    disable_totp(user, current, actor=user)
-                    st.rerun()
-                if new_col.button("New recovery codes", key="totp_recovery_btn"):
-                    st.session_state.recovery_codes = regenerate_recovery_codes(user, current, actor=user)
-                    st.rerun()
-            except (ValueError, PermissionError) as exc:
-                st.error(str(exc))
-        elif "totp_enrolment" in st.session_state:
-            enrolment = st.session_state.totp_enrolment
-            st.caption("Add this secret to your authenticator app (or open the link on the device), then enter a code.")
-            st.code(enrolment.secret)
-            st.code(enrolment.uri)
-            confirm_code = st.text_input("Code from the app", key="totp_confirm_code")
-            if st.button("Confirm", key="totp_confirm_btn"):
-                try:
-                    st.session_state.recovery_codes = confirm_totp_enrollment(user, confirm_code, actor=user)
-                    del st.session_state["totp_enrolment"]
-                    st.rerun()
-                except (ValueError, PermissionError) as exc:
-                    st.error(str(exc))
-        elif st.button("Set up two-factor sign-in", key="totp_setup_btn"):
-            try:
-                st.session_state.totp_enrolment = begin_totp_enrollment(user, actor=user)
-                st.rerun()
-            except (ValueError, PermissionError) as exc:
-                st.error(str(exc))
-        if "recovery_codes" in st.session_state:
-            st.warning("Recovery codes: each works once and they are not shown again. Store them somewhere safe.")
-            st.code("\n".join(st.session_state.recovery_codes))
-            if st.button("I saved them", key="totp_codes_saved_btn"):
-                del st.session_state["recovery_codes"]
-                st.rerun()
-        if admin:
-            enrolled = sorted(
-                name for name, info in load_policy()["users"].items() if info.get("totp") and name != user
-            )
-            if enrolled:
-                st.divider()
-                reset_target = st.selectbox("Reset another account's two-factor sign-in", enrolled, key="totp_reset_select")
-                if st.button("Reset (signs them out)", key="totp_reset_btn"):
-                    disable_totp(reset_target, actor=user)
-                    st.rerun()
+        totp_panel(user)
 
     # 2. Add New Workspace
     with st.sidebar.expander("Create Workspace Bundle"):

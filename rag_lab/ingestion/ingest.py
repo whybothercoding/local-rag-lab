@@ -24,7 +24,7 @@ import yaml
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 import rag_lab.storage.workspace_manager as workspace_manager
-from rag_lab.security.access import CLEARANCE_LEVELS, DEFAULT_CLEARANCE, is_admin, prompt_second_factor, sign_in
+from rag_lab.security.access import CLEARANCE_LEVELS, DEFAULT_CLEARANCE, prompt_second_factor, require_admin, sign_in
 from rag_lab.security.audit import record as audit_record
 from rag_lab.config import settings
 from rag_lab.security.context_sanitizer import scan_chunk
@@ -491,8 +491,10 @@ def authenticate_admin(account: str) -> str:
     result = sign_in(account, password, code_prompt=prompt_second_factor)
     if not result.ok:
         raise SystemExit(f"{result.describe()} Indexing refused.")
-    if not is_admin(result.username):
-        raise SystemExit(f"'{result.username}' is not an administrator. Indexing refused.")
+    try:
+        require_admin(result.username)
+    except PermissionError as exc:
+        raise SystemExit(f"{exc} Indexing refused.") from exc
     return result.username
 
 

@@ -10,6 +10,7 @@ from rag_lab.security.access import (
     authorize,
     clearance_covers,
     get_user_clearance,
+    needs_totp_enrolment,
     issue_token,
     prompt_second_factor,
     sign_in,
@@ -153,6 +154,9 @@ def confirm_reviewer(state, preset: str | None) -> str:
     except (KeyboardInterrupt, EOFError):
         sys.exit("\nCancelled. No decision recorded; the query is still waiting for review.")
 
+    if needs_totp_enrolment(result.username):
+        sys.exit(f"'{result.username}' must set up two-factor sign-in before reviewing: make totp-enroll "
+                 f"ADMIN={result.username}. No decision recorded.")
     if not authorize(result.username, workspace, "review"):
         sys.exit(
             f"'{result.username}' signed in but has no review permission on workspace '{workspace}'. "

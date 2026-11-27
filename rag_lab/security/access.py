@@ -593,6 +593,8 @@ def disable_totp(
             raise ValueError("Turning off two-factor sign-in needs a valid authentication or recovery code.")
     elif not is_admin(who, path):
         raise PermissionError("Only an administrator can reset another account's two-factor sign-in.")
+    else:
+        require_admin(who, path)
 
     def mutate(policy: dict[str, Any]) -> None:
         user = _existing(policy, name)
@@ -685,10 +687,17 @@ def has_admin(path: str | None = None) -> bool:
     return any(role_of(info) == "admin" for info in load_policy(path)["users"].values())
 
 
+def needs_totp_enrolment(username: str, path: str | None = None) -> bool:
+    """True for an administrator who must set up two-factor sign-in before acting as one."""
+    return settings.admin_totp_required and is_admin(username, path) and not totp_enabled(username, path)
+
+
 def require_admin(actor: str, path: str | None = None) -> str:
-    """Raise PermissionError unless `actor` is an administrator. Returns the actor's name."""
+    """Raise PermissionError unless `actor` is an administrator with two-factor sign-in on. Returns the actor's name."""
     if not is_admin(actor, path):
         raise PermissionError(f"'{actor}' is not an administrator. Only administrators may change accounts and permissions.")
+    if needs_totp_enrolment(actor, path):
+        raise PermissionError(f"'{actor}' must set up two-factor sign-in first: make totp-enroll ADMIN={actor}")
     return actor
 
 
