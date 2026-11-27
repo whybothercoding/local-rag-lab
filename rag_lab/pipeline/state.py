@@ -54,6 +54,8 @@ ABSTAIN_MESSAGE = "I could not find relevant documentation in this workspace to 
 # What a rejected answer is replaced by: the saved answer and every screen that shows it use this one text.
 ACCESS_DENIED_MESSAGE = "[ACCESS DENIED: this account is not authorized for the selected workspace.]"
 SECURITY_VIOLATION_MESSAGE = "[SECURITY VIOLATION: Adversarial prompt injection detected.]"
+# Starts the note on an answer released to an administrator without review.
+UNVERIFIED_PREFIX = "Unverified:"
 REJECTION_NOTICE = "[RESPONSE REJECTED BY HUMAN COMPLIANCE]"
 
 

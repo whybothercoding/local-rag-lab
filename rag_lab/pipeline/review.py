@@ -8,12 +8,13 @@ from langgraph.types import interrupt
 from rag_lab.security.access import authorize
 from rag_lab.security.access import clearance_covers
 from rag_lab.security.access import get_user_clearance
+from rag_lab.security.access import is_admin
 from rag_lab.security.access import verify_token
 from rag_lab.security.audit import record as audit_record
 from rag_lab.security.redaction import redact_pii
 
 from rag_lab.pipeline.context import MAX_HISTORY_TURNS
-from rag_lab.pipeline.state import BLOCKING_DEGRADED_PREFIXES, REJECTION_NOTICE, StateInput, _sha256
+from rag_lab.pipeline.state import BLOCKING_DEGRADED_PREFIXES, REJECTION_NOTICE, UNVERIFIED_PREFIX, StateInput, _sha256
 
 
 def _normalize_decision(raw: Any) -> dict[str, str]:
@@ -62,12 +63,21 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
     reasons = _review_reasons(state)
     has_auto_approve = bool(principal and authorize(principal, ws_id, "auto_approve"))
     auto = has_auto_approve and not reasons
+    # An administrator's own held answer cannot wait: nobody may approve their own, and a small business has one
+    # administrator. It is shown to them at once, marked unverified and audited. This needs a token that verifies now,
+    # never just the name a saved state carries.
+    unverified = (not auto and bool(principal) and verify_token(str(state.get("principal_token", ""))) == principal
+                  and is_admin(principal))
     if auto:
         review = {
             "decision": "approved",
             "approver": f"auto:{principal}",
             "reason": f"auto-approved via policy grant for {principal}",
         }
+        approved = True
+    elif unverified:
+        review = {"decision": "unverified", "approver": "",
+                  "reason": "released to the requesting administrator without a second reviewer"}
         approved = True
     else:
         review = _normalize_decision(interrupt({
@@ -107,7 +117,7 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
         session_id=state.get("session_id", ""),
         data={
             "question": asked,
-            "decision": "approved" if approved else "rejected",
+            "decision": "unverified" if unverified else "approved" if approved else "rejected",
             "requested": review["decision"],
             "approver": review["approver"],
             "reason": review["reason"],
@@ -125,9 +135,13 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
     )
     if approved:
         # Only released answers become conversation context for later follow-ups.
-        history = (history + [{"question": display_q, "asked": asked, "answer": gen, "released": True}])[-MAX_HISTORY_TURNS:]
-
-        return {"generation": gen, "history": history}
+        turn = {"question": display_q, "asked": asked, "answer": gen, "released": True}
+        if not unverified:
+            return {"generation": gen, "history": (history + [turn])[-MAX_HISTORY_TURNS:]}
+        turn["unverified"] = True
+        note = UNVERIFIED_PREFIX + " no second person checked this answer (" + ("; ".join(reasons) or "held") + ")"
+        return {"generation": gen, "history": (history + [turn])[-MAX_HISTORY_TURNS:],
+                "degraded": [*state.get("degraded", []), note]}
 
     history = (history + [{"question": display_q, "asked": asked, "answer": "", "released": False}])[-MAX_HISTORY_TURNS:]
     return {"generation": REJECTION_NOTICE, "citations": [], "degraded": [], "history": history}

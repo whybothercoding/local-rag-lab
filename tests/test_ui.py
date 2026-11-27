@@ -116,3 +116,8 @@ def test_every_screen_shows_the_one_rejection_notice():
     source = (Path(UI).parent / "rag_lab" / "ui" / "streamlit_app.py").read_text(encoding="utf-8")
     assert "gen_text == REJECTION_NOTICE" in source
     assert "rejected by" not in source.lower(), "a rejection text is written inline instead of the shared notice"
+
+
+def test_an_unverified_answer_keeps_its_warning_when_the_chat_is_reloaded():
+    source = (Path(UI).parent / "rag_lab" / "ui" / "streamlit_app.py").read_text(encoding="utf-8")
+    assert 'if turn.get("unverified") else []' in source

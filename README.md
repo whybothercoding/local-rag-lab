@@ -93,7 +93,7 @@ Relevance and grading thresholds are calibrated per model profile (`make calibra
 | employee | ask questions; clean answers are released; reads `public` documents |
 | admin | the same, plus review other people's held answers, read every clearance level, manage accounts, workspaces and indexing |
 
-`make add-user ACCOUNT=<name> ADMIN=1` creates the first account (an admin). After that: `make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role ACCOUNT=<name> ROLE=<admin|employee> ADMIN=<admin>`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. A policy file written by an earlier version is refused, not converted.
+`make add-user ACCOUNT=<name> ADMIN=1` creates the first account (an admin). After that: `make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role ACCOUNT=<name> ROLE=<admin|employee> ADMIN=<admin>`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. A policy file written by an earlier version is refused, not converted. An admin's own held answer is shown at once, marked unverified and audited, since nobody may approve their own.
 
 When someone is locked out:
 

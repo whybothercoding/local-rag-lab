@@ -74,7 +74,8 @@ def _model_rewrite(question: str, turns: list[dict[str, str]]) -> str | None:
         llm = llm_provider.get_chat_llm()
         if llm_provider.llm_is_fallback(llm) or isinstance(llm, DeterministicContextLLM):
             return None
-        lines = "\n".join(f"Q: {t['question']}\nA: {t.get('answer', '')}" for t in turns)
+        # An unverified answer is not fed back to the model: only its question gives the follow-up context.
+        lines = "\n".join(f"Q: {t['question']}\nA: {'' if t.get('unverified') else t.get('answer', '')}" for t in turns)
         reply = str(llm.invoke(_REWRITE_PROMPT.format(turns=lines, question=question)).content)
         reply = re.sub(r"(?is)<think>.*?(</think>|\Z)", "", reply)
         candidate = " ".join(reply.split()).strip().strip('"').strip()
