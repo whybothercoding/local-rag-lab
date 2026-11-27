@@ -56,12 +56,15 @@ ACCESS_DENIED_MESSAGE = "[ACCESS DENIED: this account is not authorized for the 
 SECURITY_VIOLATION_MESSAGE = "[SECURITY VIOLATION: Adversarial prompt injection detected.]"
 # Starts the note on an answer released to an administrator without review.
 UNVERIFIED_PREFIX = "Unverified:"
+SERVICE_UNAVAILABLE_MESSAGE = "The answer service is unavailable, so no answer was produced. Try again shortly."
 REJECTION_NOTICE = "[RESPONSE REJECTED BY HUMAN COMPLIANCE]"
 
 
 # Retrieval problems that mean the evidence behind an answer may be incomplete or tampered with.
 # An answer carrying one of these is never auto-approved: a person must look at it.
 BLOCKING_DEGRADED_PREFIXES = (
+    "context_truncated",
+    "context_incomplete",
     "security_warning",
     "dense_retrieval_unavailable",
     "sparse_retrieval_unavailable",

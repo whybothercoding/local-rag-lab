@@ -82,7 +82,7 @@ def main() -> None:
         values = state.values
         telemetry = values.get("telemetry", {})
         degraded = values.get("degraded", [])
-        if any(d.startswith("generation_fallback") for d in degraded):
+        if any(d.startswith(("generation_fallback", "answer_unavailable")) for d in degraded):
             raise SystemExit("the chat model was unavailable: this would not be a baseline")
         results.append({
             "id": case["id"],

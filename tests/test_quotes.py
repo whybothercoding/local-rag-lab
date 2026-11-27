@@ -1,0 +1,122 @@
+"""Quote answers: the model picks line numbers, the app copies the lines. Nothing the model writes reaches the reader."""
+import json
+
+import httpx
+import pytest
+from langgraph.checkpoint.memory import MemorySaver
+
+from rag_lab.config import settings
+from rag_lab.pipeline import quotes
+from rag_lab.pipeline.graph import workflow
+from rag_lab.pipeline.state import ABSTAIN_MESSAGE, SERVICE_UNAVAILABLE_MESSAGE
+from conftest import token_for
+
+PASSAGE = ("# File: closing\n# Closing the shop\n## Checklist\n1. Count the till twice.\n2. Set the alarm.\n"
+           "The keys stay with the duty manager. Nobody takes them\nhome overnight.")
+PRICES = "# File: prices\n## Sheet 2026\nService | Price EUR\nService: Brake bleed | Price EUR: 35"
+
+
+def test_units_are_list_items_rows_and_whole_sentences_without_headings():
+    headings, lines = quotes.units(PASSAGE)
+    assert headings == ["File: closing", "Closing the shop", "Checklist"]
+    assert lines == ["Count the till twice.", "Set the alarm.", "The keys stay with the duty manager.",
+                     "Nobody takes them home overnight."], "a sentence wrapped over two lines is one unit"
+    assert quotes.units(PRICES)[1] == ["Service | Price EUR", "Service: Brake bleed | Price EUR: 35"]
+
+
+def _model(monkeypatch, lines, prompt_tokens=100, seen=None):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": json.dumps({"lines": lines})}, "prompt_eval_count": prompt_tokens})
+
+    transport = httpx.MockTransport(handler)
+    real = quotes._chat
+    monkeypatch.setattr(quotes, "_chat", lambda system, user, _t=None: real(system, user, transport))
+
+
+def test_picked_lines_come_back_word_for_word_in_document_order(monkeypatch):
+    seen: list[dict] = []
+    _model(monkeypatch, [6, 2, 2, 99, -1, 0], seen=seen)  # repeats and numbers that were never shown are ignored
+    selection = quotes.select_quotes("How do I close?", [PASSAGE, PRICES])
+    assert selection.quotes == ["Set the alarm.", "Service: Brake bleed | Price EUR: 35"]
+    assert selection.passages == [0, 1] and not selection.truncated and selection.skipped == 0
+    sent = seen[0]
+    assert sent["options"] == {"temperature": 0, "seed": settings.ollama_seed, "num_ctx": settings.ollama_num_ctx}
+    assert sent["think"] is False and sent["format"]["required"] == ["lines"]
+    assert "[1] Count the till twice." in sent["messages"][1]["content"]
+
+
+def test_a_passage_that_does_not_fit_is_left_out_whole_and_counted(monkeypatch):
+    monkeypatch.setattr(settings, "ollama_num_ctx", 1100)  # room for about 300 characters
+    context, index, skipped = quotes.numbered_context([PASSAGE, "word " * 200 + "end.", PRICES])
+    assert skipped == 1 and "word word" not in context and {p for p, _ in index} == {0, 2}
+
+
+@pytest.mark.parametrize("reply", [httpx.Response(500), httpx.Response(200, json={"message": {"content": "not json"}}),
+                                   httpx.Response(200, json={"message": {"content": '{"lines": "1"}'}})])
+def test_a_broken_reply_is_an_error_not_an_answer(reply):
+    with pytest.raises(quotes.SelectorUnavailableError):
+        quotes.select_quotes("q", [PASSAGE], transport=httpx.MockTransport(lambda request: reply))
+
+
+@pytest.fixture
+def quoting(monkeypatch, rollback_index):
+    monkeypatch.setattr(settings, "answer_mode", "quotes")
+    return rollback_index
+
+
+def _ask(question: str, user: str = "dave"):
+    engine = workflow.compile(checkpointer=MemorySaver())
+    config = {"configurable": {"thread_id": f"q-{question[:8]}-{user}"}}
+    for _ in engine.stream({"workspace_id": "default", "session_id": "s", "principal_token": token_for(user),
+                            "question": question, "history": []}, config=config):
+        pass
+    return engine.get_state(config)
+
+
+def test_a_quoted_answer_is_released_without_graders_or_masking(quoting, monkeypatch):
+    (quoting / "contacts.md").write_text("The on-call address for the rollback SLA is oncall@shop.example.", encoding="utf-8")
+    from rag_lab.ingestion.ingest import ingest_workspace
+
+    assert ingest_workspace("default", str(quoting)).ok
+    monkeypatch.setattr(quotes, "_chat", lambda system, user, _t=None: {
+        "lines": [int(line.split("]")[0][1:]) for line in user.splitlines() if "oncall@" in line], "prompt_tokens": 50})
+    state = _ask("What is the on-call address for the rollback SLA?")
+    assert not state.next
+    assert state.values["generation"] == "The on-call address for the rollback SLA is oncall@shop.example."
+    assert state.values["telemetry"]["groundedness_grader"] == "quoted"
+    assert [c.split("] ", 1)[1] for c in state.values["citations"]] == ["contacts.md"]
+
+
+def test_nothing_picked_is_not_found_and_released(quoting, monkeypatch):
+    monkeypatch.setattr(quotes, "_chat", lambda *a, **k: {"lines": [], "prompt_tokens": 50})
+    state = _ask("What is the rollback SLA?")
+    assert not state.next and state.values["generation"] == ABSTAIN_MESSAGE and state.values["citations"] == []
+
+
+def test_without_the_model_server_there_is_no_answer_and_no_queue(quoting, monkeypatch):
+    def down(*a, **k):
+        raise quotes.SelectorUnavailableError("ConnectError")
+
+    monkeypatch.setattr(quotes, "_chat", down)
+    state = _ask("What is the rollback SLA?", user="dave")
+    assert not state.next and state.values["generation"] == SERVICE_UNAVAILABLE_MESSAGE
+    assert state.values["citations"] == [] and any(d.startswith("answer_unavailable") for d in state.values["degraded"])
+
+
+def test_a_possibly_cut_prompt_waits_for_a_person(quoting, monkeypatch):
+    monkeypatch.setattr(quotes, "_chat", lambda *a, **k: {"lines": [1], "prompt_tokens": settings.ollama_num_ctx})
+    state = _ask("What is the rollback SLA?", user="dave")
+    assert state.next == ("human_approval",)
+
+
+def test_a_follow_up_is_selected_on_the_users_words_beside_the_earlier_question(monkeypatch):
+    from rag_lab.pipeline.generation import quote_node
+
+    asked: list[str] = []
+    monkeypatch.setattr(quotes, "_chat", lambda system, user, _t=None: asked.append(user) or {"lines": [], "prompt_tokens": 1})
+    quote_node({"documents": [PASSAGE], "citations": ["[a] closing.md"], "asked_question": "And the alarm?",
+                "original_question": "And the alarm? (till count)", "telemetry": {"contextualized": True},
+                "history": [{"question": "How is the till counted?", "released": True}]})
+    assert asked[0].endswith("Question: And the alarm? (a follow-up to: How is the till counted?)")

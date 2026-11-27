@@ -121,6 +121,11 @@ class Settings:
     local_recovery: bool
     # Administrators can do nothing administrative, and review nothing, until two-factor sign-in is on.
     admin_totp_required: bool
+    # "prose": the model writes the answer and graders check it. "quotes": the model picks source lines, which are shown
+    # word for word (rag_lab.pipeline.quotes). The context size and seed are sent with every selection request.
+    answer_mode: str
+    ollama_num_ctx: int
+    ollama_seed: int
     # Name of a registered envelope-encryption provider (Vault/KMS) that wraps newly created keys. Empty: none.
     key_envelope: str
     backup_dir: str
@@ -198,6 +203,9 @@ class Settings:
             key_envelope=_env("KEY_ENVELOPE", "").strip(),
             local_recovery=_flag("LOCAL_RECOVERY", "on"),
             admin_totp_required=_flag("ADMIN_TOTP_REQUIRED", "on"),
+            answer_mode=_env("ANSWER_MODE", "prose").strip().lower(),
+            ollama_num_ctx=int(_env("OLLAMA_NUM_CTX", "8192")),
+            ollama_seed=int(_env("OLLAMA_SEED", "7")),
             backup_dir=_env("BACKUP_DIR", str(ROOT / "backups")),
             retention_days=int(_env("RETENTION_DAYS", "183")),
             max_source_bytes=int(_env("MAX_SOURCE_BYTES", str(25 * 1024 * 1024))),
