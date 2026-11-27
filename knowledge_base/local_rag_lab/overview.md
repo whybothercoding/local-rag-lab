@@ -17,12 +17,12 @@ The NLI model is pinned in full precision (fp32).
 The system makes no network calls at runtime, because `HF_HUB_OFFLINE=1` is set.
 The network is used only by `make models`, which downloads the pinned models once.
 Every model is pinned by SHA-256 in `model_integrity.py`.
-The chat model is Ollama with `qwen3:8b` (thinking off), or any OpenAI-compatible server such as vLLM.
+The chat model is Ollama with `qwen3:8b` (thinking off).
 Without a chat model, a deterministic extractive answerer quotes the sources instead.
 
 ## Stack
 
-Python 3.11 to 3.14, LangGraph, in-process ONNX embeddings, reranker and NLI models, ChromaDB as the default vector store, SQLite FTS5 for BM25, SQLite or PostgreSQL for state, and a Streamlit web UI.
+Python 3.11 to 3.14, LangGraph, in-process ONNX embeddings, reranker and NLI models, ChromaDB as the vector store, SQLite FTS5 for BM25, SQLite or PostgreSQL for state, and a Streamlit web UI.
 An optional Rust accelerator in `crates/rag_accel` speeds up injection scanning, with a Python fallback.
 The license is Apache-2.0.
 

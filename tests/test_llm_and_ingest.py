@@ -105,14 +105,13 @@ def test_embedding_fingerprint_and_no_silent_model_swap(mocker):
         get_embedding_model("fastembed")
 
 
-def test_get_chat_llm_auto_fallback_and_openai_provider(mocker):
+def test_get_chat_llm_auto_falls_back_and_refuses_an_unknown_provider(mocker):
     import rag_lab.pipeline.llm_provider as llm_provider
-    from rag_lab.pipeline.llm_provider import OpenAICompatibleChat
 
     mocker.patch.object(llm_provider, "is_ollama_alive", return_value=False)
     auto_llm = get_chat_llm(provider="auto")
     assert isinstance(auto_llm, DeterministicContextLLM)
 
-    openai_llm = get_chat_llm(provider="openai")
-    assert isinstance(openai_llm, OpenAICompatibleChat)
+    with pytest.raises(ValueError, match="auto, ollama, deterministic"):
+        get_chat_llm(provider="openai")
 

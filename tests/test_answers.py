@@ -1,9 +1,6 @@
 """Answer-correctness controls: abstention, cache invalidation, labelled degradation, provider, and feedback."""
-import json
 
-import httpx
 import pytest
-from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.checkpoint.memory import MemorySaver
 
 from rag_lab.pipeline.state import ABSTAIN_MESSAGE
@@ -15,7 +12,6 @@ from rag_lab.pipeline.retrieval import hybrid_retrieval_node
 from rag_lab.security.audit import list_rejections, record
 from conftest import token_for
 from rag_lab.ingestion.ingest import ingest_workspace
-from rag_lab.pipeline.llm_provider import OpenAICompatibleChat
 from rag_lab.config import settings
 
 ROLLBACK_QUESTION = "What is the rollback SLA?"
@@ -174,41 +170,6 @@ def test_seeded_documents_cannot_bypass_retrieval(tmp_path, monkeypatch):
     })
     assert "INJECTED TEXT" not in state["documents"]
     assert state["documents"] == []
-
-
-# --- G21: OpenAI-compatible local provider ----------------------------------
-
-def test_openai_compatible_provider_speaks_chat_completions():
-    seen = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["path"] = request.url.path
-        seen["auth"] = request.headers["authorization"]
-        seen["body"] = json.loads(request.content)
-        return httpx.Response(200, json={"choices": [{"message": {"content": "Five minutes."}}]})
-
-    llm = OpenAICompatibleChat(
-        base_url="http://local-llm.test/v1",
-        model_name="local-model",
-        api_key="k",
-        transport=httpx.MockTransport(handler),
-    )
-    reply = llm.invoke([SystemMessage(content="Be brief."), HumanMessage(content="Rollback?")])
-
-    assert reply.content == "Five minutes."
-    assert seen["path"] == "/v1/chat/completions"
-    assert seen["auth"] == "Bearer k"
-    assert [m["role"] for m in seen["body"]["messages"]] == ["system", "user"]
-    assert seen["body"]["model"] == "local-model"
-
-
-def test_openai_compatible_provider_surfaces_server_errors():
-    llm = OpenAICompatibleChat(
-        base_url="http://local-llm.test/v1",
-        transport=httpx.MockTransport(lambda request: httpx.Response(500)),
-    )
-    with pytest.raises(httpx.HTTPStatusError):
-        llm.invoke([HumanMessage(content="Rollback?")])
 
 
 # --- G22: rejection feedback ------------------------------------------------
