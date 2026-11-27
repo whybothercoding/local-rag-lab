@@ -28,6 +28,10 @@ DEFAULT_DB_URI = f"sqlite:///{DEFAULT_SQLITE_PATH}"
 # The chat model (eval/README.md, Chat model choice): Apache 2.0, about 6 GB at the context size sent.
 DEFAULT_CHAT_MODEL = "qwen3:8b"
 DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434"
+# What was measured (eval/README.md). Other weights under the same name are refused; another Ollama version is
+# reported by `make status`, because its desktop app updates itself and refusing would stop the system unasked.
+DEFAULT_CHAT_MODEL_DIGEST = "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41"
+TESTED_OLLAMA_VERSION = "0.40.16"
 
 
 # The models and the numbers measured for them (eval/README.md, "Choosing the models"). The cutoffs live on these
@@ -84,6 +88,8 @@ class Settings:
     max_source_bytes: int
 
     ollama_base_url: str
+    # The only weights `chat_model` may have. A model other than the default needs OLLAMA_MODEL_DIGEST.
+    chat_model_digest: str
     chat_model: str
     # A hung model server must not hang the app: every chat request gives up after this many seconds.
     ollama_timeout_sec: float
@@ -133,10 +139,12 @@ class Settings:
             ollama_num_ctx=int(_env("OLLAMA_NUM_CTX", "8192")),
             ollama_seed=int(_env("OLLAMA_SEED", "7")),
             backup_dir=_env("BACKUP_DIR", str(ROOT / "backups")),
-            retention_days=int(_env("RETENTION_DAYS", "183")),
+            retention_days=int(_env("RETENTION_DAYS", "90")),
             max_source_bytes=int(_env("MAX_SOURCE_BYTES", str(25 * 1024 * 1024))),
             ollama_base_url=_env("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL),
             chat_model=_env("OLLAMA_MODEL", DEFAULT_CHAT_MODEL),
+            chat_model_digest=_env("OLLAMA_MODEL_DIGEST", DEFAULT_CHAT_MODEL_DIGEST
+                                   if _env("OLLAMA_MODEL", DEFAULT_CHAT_MODEL) == DEFAULT_CHAT_MODEL else ""),
             ollama_timeout_sec=float(_env("OLLAMA_TIMEOUT_SEC", "120")),
             embedding_provider=_env("EMBEDDING_PROVIDER", "fastembed"),
             fastembed_model=_env("FASTEMBED_MODEL", EMBEDDING_MODEL),

@@ -12,7 +12,7 @@ from rag_lab.pipeline.state import ABSTAIN_MESSAGE, SERVICE_UNAVAILABLE_MESSAGE
 from conftest import token_for
 
 # The real functions, taken before the autouse stand-ins replace them.
-_REAL_CHAT, _REAL_OLLAMA = quotes._chat, ollama.chat
+_REAL_CHAT, _REAL_OLLAMA, _REAL_VERIFY = quotes._chat, ollama.chat, ollama.verify_chat_model
 
 PASSAGE = ("# File: closing\n# Closing the shop\n## Checklist\n1. Count the till twice.\n2. Set the alarm.\n"
            "The keys stay with the duty manager. Nobody takes them\nhome overnight.")
@@ -48,6 +48,34 @@ def test_picked_lines_come_back_word_for_word_in_document_order(monkeypatch):
     assert sent["options"] == {"temperature": 0, "seed": settings.ollama_seed, "num_ctx": settings.ollama_num_ctx}
     assert sent["think"] is False and sent["format"]["required"] == ["lines"]
     assert "[1] Count the till twice." in sent["messages"][1]["content"]
+
+
+@pytest.mark.parametrize("installed, reason", [
+    ([{"name": "qwen3:8b", "digest": "other-weights"}], "not the pinned model"), ([], "not installed")])
+def test_a_model_that_is_not_the_pinned_one_is_never_asked(installed, reason, monkeypatch):
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.path)
+        return httpx.Response(200, json={"models": installed})
+
+    monkeypatch.setattr(ollama, "verify_chat_model", _REAL_VERIFY)
+    with pytest.raises(ollama.ModelUnavailableError, match=reason):
+        _REAL_OLLAMA("system", "user", transport=httpx.MockTransport(handler))
+    assert asked == ["/api/tags"], "the question was never sent"
+
+
+def test_the_pinned_model_is_asked_and_only_on_this_machine(monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "qwen3:8b", "digest": settings.chat_model_digest}]})
+        return httpx.Response(200, json={"message": {"content": "ok"}})
+
+    monkeypatch.setattr(ollama, "verify_chat_model", _REAL_VERIFY)
+    assert _REAL_OLLAMA("s", "u", transport=httpx.MockTransport(handler)).content == "ok"
+    monkeypatch.setattr(settings, "ollama_base_url", "http://models.example.com:11434")
+    with pytest.raises(ollama.ModelUnavailableError, match="loopback"):
+        _REAL_OLLAMA("s", "u", transport=httpx.MockTransport(handler))
 
 
 def test_a_passage_that_does_not_fit_is_left_out_whole_and_counted(monkeypatch):
