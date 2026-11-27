@@ -17,7 +17,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 
 from rag_lab.config import settings
 from rag_lab.pipeline.text import split_prose
-from rag_lab.lang import STOPWORDS, abstain_reply, detect_language, same_word as _same_word, words
+from rag_lab.lang import STOPWORDS, same_word as _same_word, words
+from rag_lab.pipeline.state import ABSTAIN_MESSAGE
 
 # Words the extractive synthesizer ignores when matching a question to context sentences.
 _EXTRACTOR_IGNORE = STOPWORDS | {"is", "our", "the", "are", "for", "to", "in", "a", "an", "of", "and"}
@@ -96,7 +97,7 @@ class DeterministicContextLLM(BaseChatModel):
             question = ""
 
         if not context:
-            return abstain_reply(detect_language(question))
+            return ABSTAIN_MESSAGE
 
         # Find the most relevant sentences in context matching question tokens
         q_tokens = set(words(question)) - _EXTRACTOR_IGNORE

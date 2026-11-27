@@ -52,6 +52,8 @@ def _sha256(text: str) -> str:
 ABSTAIN_MESSAGE = "I could not find relevant documentation in this workspace to answer your query."
 
 # What a rejected answer is replaced by: the saved answer and every screen that shows it use this one text.
+ACCESS_DENIED_MESSAGE = "[ACCESS DENIED: this account is not authorized for the selected workspace.]"
+SECURITY_VIOLATION_MESSAGE = "[SECURITY VIOLATION: Adversarial prompt injection detected.]"
 REJECTION_NOTICE = "[RESPONSE REJECTED BY HUMAN COMPLIANCE]"
 
 

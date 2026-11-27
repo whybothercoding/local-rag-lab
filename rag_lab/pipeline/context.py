@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from rag_lab.lang import CHITCHAT_WORDS, STOPWORDS, fold, words
+from rag_lab.lang import CHITCHAT_WORDS, STOPWORDS, words
 from rag_lab.pipeline import llm_provider
 from rag_lab.pipeline.llm_provider import DeterministicContextLLM
 from rag_lab.pipeline.state import StateInput
@@ -26,22 +26,10 @@ from rag_lab.security.redaction import redact_pii
 MAX_HISTORY_TURNS = 6
 CONTEXT_TURNS = 3
 
-# Openers and pronouns that make a question lean on the previous turn, in every supported language.
-_CONTINUATIONS = {fold(w) for w in (
-    "and", "also", "what about", "how about", "what if", "und", "auch", "was ist mit", "und wenn",
-    "et", "aussi", "et pour", "et si", "και", "επίσης", "και για", "τι γίνεται με",
-)}
-# Only words that cannot also be an article or a relative word ("la", "les", "τους", "that" are both).
-_ANAPHORA = {fold(w) for w in (
-    # English: object, spatial, and personal pronouns
-    "it", "they", "them", "there", "those", "then", "he", "she", "him", "her", "his",
-    # German: demonstrative, spatial, and personal pronouns
-    "dafür", "danach", "dabei", "davon", "darüber", "dort", "er", "sie", "ihn", "ihm", "sein", "seine",
-    # French: demonstrative, spatial, and personal pronouns
-    "ça", "cela", "ceci", "il", "elle", "ils", "elles", "lui",
-    # Greek: demonstrative, spatial, and personal pronouns
-    "αυτό", "αυτά", "εκεί", "γι", "αυτός", "αυτή", "αυτοί", "αυτές", "εκείνος", "εκείνη", "εκείνοι", "εκείνες",
-)}
+# Openers and pronouns that make a question lean on the previous turn.
+_CONTINUATIONS = {"and", "also", "what about", "how about", "what if"}
+# Only words that cannot also be an article or a relative word ("that" is both).
+_ANAPHORA = {"it", "they", "them", "there", "those", "then", "he", "she", "him", "her", "his"}
 _REWRITE_PROMPT = (
     "Rewrite the last question so that it can be understood without the conversation, in the same "
     "language as the question. Keep its meaning; add only what the earlier turns make clear. If it is "

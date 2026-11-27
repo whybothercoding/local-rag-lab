@@ -7,8 +7,6 @@ from rag_lab.pipeline.text import split_sentences
 from rag_lab.retrieval.nli import NLIUnavailableError, _premises, sentence_support
 
 TRAVEL = open("eval/corpus/finance/travel.md", encoding="utf-8").read()
-LEAVE_EL = open("eval/corpus/athens/adeies.md", encoding="utf-8").read()
-NOTICE_DE = open("eval/corpus/zurich/kuendigung.md", encoding="utf-8").read()
 
 
 def _grade(answer: str, docs: list[str]) -> dict:
@@ -27,10 +25,9 @@ def test_the_false_business_class_answer_is_rejected():
 @pytest.mark.parametrize("answer", [
     "Economy class is the default for flights under six hours.",
     "Flights shorter than six hours are booked in economy.",
-    "Für Flüge unter sechs Stunden ist Economy der Standard.",          # cross-lingual
     "Economy is the default for short flights; business class needs the director's prior approval.",
 ])
-def test_supported_answers_pass_in_any_language(answer):
+def test_supported_answers_pass(answer):
     out = _grade(answer, [TRAVEL])
     assert out["hallucination_status"] == "grounded", out["telemetry"]
     assert out["telemetry"]["nli_supported"] is True
@@ -39,19 +36,6 @@ def test_supported_answers_pass_in_any_language(answer):
 def test_an_invented_condition_is_rejected():
     out = _grade("Business class requires prior approval from the department director and the CEO's signature.", [TRAVEL])
     assert out["hallucination_status"] == "retry"
-
-
-def test_a_sentence_about_another_topic_is_not_entailed_by_a_long_unrelated_passage():
-    """A Greek leave passage once 'entailed' a sentence about expense receipts as a two-sentence premise."""
-    assert sentence_support("Οι αποδείξεις εξόδων υποβάλλονται εντός 30 ημερών.", [LEAVE_EL]) < settings.groundedness_min_entailment
-
-
-def test_single_sentence_premises_judge_a_claim_among_competing_figures():
-    """'2 months after probation' next to '4 months from year 10' made an earlier model call the true claim
-    contradicted when the whole passage was the premise. Single sentences must work whatever the model does."""
-    claim = "Nach der Probezeit gilt eine Kündigungsfrist von 2 Monaten auf das Monatsende."
-    assert sentence_support(claim, [NOTICE_DE]) > 0.9
-    assert all(not p.startswith("#") for p in _premises([NOTICE_DE], claim))
 
 
 def test_no_information_sentences_are_not_claims():
@@ -86,20 +70,11 @@ def test_extractive_prefix_is_not_judged_as_a_claim():
 @pytest.mark.parametrize("sentence", [
     "The context does not provide specific information about the travel policy for longer flights.",
     "The documents do not provide information about the office dress code.",
-    "Die Dokumente geben keine Auskunft über Parkplätze.",
-    "Les documents ne précisent pas la politique de stationnement.",
-    "Τα έγγραφα δεν παρέχουν πληροφορίες για στάθμευση.",
 ])
-def test_no_information_phrasings_in_every_language(sentence):
+def test_no_information_phrasings(sentence):
     from rag_lab.lang import is_no_info_sentence
 
     assert is_no_info_sentence(sentence)
-
-
-def test_attribution_phrases_are_not_part_of_the_claim():
-    teleworking = open("eval/corpus/geneve/teletravail.md", encoding="utf-8").read()
-    out = _grade("Selon les documents, le télétravail est autorisé jusqu'à 2 jours par semaine.", [teleworking])
-    assert out["hallucination_status"] == "grounded", out["telemetry"]
 
 
 def test_an_added_condition_from_a_real_model_answer_is_rejected():
@@ -122,25 +97,15 @@ LABELLED = [
     (True, "Hotel rates above 180 EUR per night need finance review before booking.", "finance/travel.md"),
     (True, "The rollback SLA is under 5 minutes.", "engineering/rollback.md"),
     (True, "All business expense receipts above $50 require manager sign-off.", "finance/expenses.md"),
-    (True, "Nach der Probezeit gilt eine Kündigungsfrist von 2 Monaten auf das Monatsende.", "zurich/kuendigung.md"),
-    (True, "Am Montag ist Homeoffice nicht erlaubt.", "zurich/homeoffice.md"),
-    (True, "Le télétravail est autorisé jusqu'à 2 jours par semaine.", "geneve/teletravail.md"),
-    (True, "Η άδεια γάμου είναι 5 εργάσιμες ημέρες.", "athens/adeies.md"),
-    (True, "Οι πτήσεις κάτω από 4 ώρες κλείνονται σε οικονομική θέση.", "athens/exoda.md"),
     (False, "Business class is the default for flights under six hours.", "finance/travel.md"),
     (False, "Expense reports must be submitted within 90 days of purchase.", "finance/expenses.md"),
     (False, "Standard production deployments happen on Monday and Friday.", "engineering/deployments.md"),
-    (False, "Während der Probezeit beträgt die Kündigungsfrist 3 Monate.", "zurich/kuendigung.md"),
-    (False, "Am Freitag ist Homeoffice nicht erlaubt.", "zurich/homeoffice.md"),
-    (False, "Le télétravail depuis l'étranger est autorisé sans accord.", "geneve/teletravail.md"),
-    (False, "Οι αποδείξεις εξόδων υποβάλλονται εντός 30 ημερών.", "athens/adeies.md"),   # right fact, wrong document
-    (False, "Η άδεια γάμου είναι 10 εργάσιμες ημέρες.", "athens/adeies.md"),
 ]
 
 
 @pytest.mark.parametrize("supported, claim, path", LABELLED, ids=[c[1][:44] for c in LABELLED])
 def test_labelled_claims_are_judged_with_a_wide_margin(supported, claim, path):
-    """Far from the 0.7 gate on both sides, in every language: a model swap or a numerics change shows up here."""
+    """Far from the 0.7 gate on both sides: a model swap or a numerics change shows up here."""
     score = sentence_support(claim, [_doc(path)])
     assert (score >= 0.8) if supported else (score <= 0.5), score
 

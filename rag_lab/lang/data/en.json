@@ -156,19 +156,6 @@
     "provide no",
     "provides no"
   ],
-  "detect_words": [
-    "a",
-    "is",
-    "the",
-    "are",
-    "of",
-    "to",
-    "and",
-    "can",
-    "it",
-    "my",
-    "be"
-  ],
   "source_words": [
     "document",
     "context",

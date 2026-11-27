@@ -12,9 +12,8 @@ from rag_lab.security.access import verify_token
 from rag_lab.security.audit import record as audit_record
 from rag_lab.security.redaction import redact_pii
 
-from rag_lab.lang import detect_language, rejection_notice
 from rag_lab.pipeline.context import MAX_HISTORY_TURNS
-from rag_lab.pipeline.state import BLOCKING_DEGRADED_PREFIXES, StateInput, _sha256
+from rag_lab.pipeline.state import BLOCKING_DEGRADED_PREFIXES, REJECTION_NOTICE, StateInput, _sha256
 
 
 def _normalize_decision(raw: Any) -> dict[str, str]:
@@ -131,5 +130,4 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
         return {"generation": gen, "history": history}
 
     history = (history + [{"question": display_q, "asked": asked, "answer": "", "released": False}])[-MAX_HISTORY_TURNS:]
-    user_lang = detect_language(asked or display_q)
-    return {"generation": rejection_notice(user_lang), "citations": [], "degraded": [], "history": history}
+    return {"generation": REJECTION_NOTICE, "citations": [], "degraded": [], "history": history}

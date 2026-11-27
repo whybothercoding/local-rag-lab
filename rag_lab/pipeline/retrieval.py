@@ -69,7 +69,7 @@ def _embedding_mismatch(ws_id: str, collection_metadata: Any) -> str | None:
     )
 
 
-_CONJUNCTION = re.compile(r"\s*(?:,\s*)?\b(?:and|or|und|oder|et|ou|και|ή)\b\s*", re.IGNORECASE)
+_CONJUNCTION = re.compile(r"\s*(?:,\s*)?\b(?:and|or)\b\s*", re.IGNORECASE)
 
 
 def _question_parts(question: str) -> list[str]:

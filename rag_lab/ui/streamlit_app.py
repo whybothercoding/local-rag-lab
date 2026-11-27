@@ -50,7 +50,7 @@ from rag_lab.security.access import (
 )
 from rag_lab.pipeline.graph import workflow
 from rag_lab.pipeline.entry import prepare_pipeline_input
-from rag_lab.lang import REJECTION_NOTICES, detect_language, rejection_notice
+from rag_lab.pipeline.state import REJECTION_NOTICE
 from rag_lab.security.audit import export_events, list_events, record, verify_anchors, verify_chain
 from rag_lab.ops.approve import list_pending_threads
 from rag_lab.storage.checkpointer import close_checkpointer, fetch_checkpoint_threads, open_checkpointer
@@ -223,7 +223,7 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
                 st.session_state.messages.append({
                     "role": "assistant",
                     # The requester reads the notice in their own question's language.
-                    "content": rejection_notice(detect_language(display_q)),
+                    "content": REJECTION_NOTICE,
                     "citations": [],
                 })
         st.rerun()
@@ -253,7 +253,7 @@ def thread_messages(thread: dict) -> list[dict]:
     for turn in turns:
         msgs.append({"role": "user", "content": turn.get("asked") or turn.get("question", "")})
         msgs.append({"role": "assistant", "content": turn.get("answer")
-                     or rejection_notice(detect_language(turn.get("asked") or turn.get("question", "")))})
+                     or REJECTION_NOTICE})
     last_asked = turns[-1].get("asked") if turns else None
     if thread["paused"] or thread["question"] != last_asked:
         msgs.append({"role": "user", "content": thread["question"]})
@@ -739,8 +739,8 @@ if not paused and st.session_state.messages and st.session_state.messages[-1]["r
     completed_state = engine.get_state(config)
     if completed_state.values and not completed_state.next and completed_state.values.get("generation"):
         gen_text = completed_state.values.get("generation", "")
-        # review.py stores a localized notice; every language variant counts as a rejection.
-        rejected = gen_text in REJECTION_NOTICES.values()
+        # review.py stores the rejection notice.
+        rejected = gen_text == REJECTION_NOTICE
         cites = [] if rejected else completed_state.values.get("citations", [])
         deg = [] if rejected else completed_state.values.get("degraded", [])
         telem = {} if rejected else completed_state.values.get("telemetry", {})
