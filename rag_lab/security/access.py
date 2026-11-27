@@ -57,7 +57,9 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
 }
 ROLES = tuple(ROLE_PERMISSIONS)
 POLICY_VERSION = 4
-CLEARANCE_LEVELS = ("public", "internal", "confidential", "secret")
+# Two levels, set by the knowledge-base folder a file is in.
+CLEARANCE_LEVELS = ("public", "secret")
+FOLDER_CLEARANCE = {"everyone": "public", "admins": "secret"}
 DEFAULT_CLEARANCE = "public"
 # What each role may read.
 ROLE_CLEARANCE = {"admin": CLEARANCE_LEVELS[-1], "employee": DEFAULT_CLEARANCE}
@@ -733,11 +735,6 @@ def allowed_clearances(user_clearance: str) -> list[str]:
 def clearance_covers(reviewer_clearance: str, required_clearance: str) -> bool:
     """True when a reviewer's clearance is at least the clearance of the material under review."""
     return required_clearance in allowed_clearances(reviewer_clearance)
-
-
-def allowed_workspaces(username: str, workspace_ids: list[str], path: str | None = None) -> list[str]:
-    """Every account may use every workspace; nobody else may use any."""
-    return [ws for ws in workspace_ids if authorize(username, ws, "query", path)]
 
 
 def _normalize_username(raw: str) -> str:

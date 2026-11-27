@@ -7,7 +7,6 @@ import pytest
 from rag_lab.security.access import (
     PolicyIntegrityError,
     add_user,
-    allowed_workspaces,
     authorize,
     delete_user,
     get_user_clearance,
@@ -38,8 +37,6 @@ def test_an_employee_asks_and_an_admin_also_reviews(policy):
     assert held("erin") == {"query", "auto_approve"}
     assert held("alice") == {"query", "review", "auto_approve"}
     assert held("nobody") == set() and held("") == set()
-    assert allowed_workspaces("erin", ["a", "b"], path=policy) == ["a", "b"]
-    assert allowed_workspaces("nobody", ["a"], path=policy) == []
 
 
 def test_what_an_account_reads_follows_its_role(policy):

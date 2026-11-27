@@ -125,7 +125,7 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
                 "similarity": hit.similarity,
             })
     except WorkspaceNotIndexed:
-        degraded.append("not_indexed: this workspace has no vector index yet")
+        degraded.append("not_indexed: the documents have not been indexed yet")
     except _EmbeddingMismatch as exc:
         degraded.append(str(exc))
     except EmbeddingUnavailableError as exc:

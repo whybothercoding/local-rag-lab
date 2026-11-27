@@ -4,9 +4,8 @@
 Vectors and keywords go into one SQLite index. Embeddings are computed
 before either store is replaced, so a failed embedding call leaves the previous index in place.
 
-Clearance comes from, in order: a `clearance:` tag in a file's front matter or first line, and a
-`.clearance` file in the file's folder (or any parent up to the source root). When both exist the
-higher level wins. Untagged files are public. A malformed or unrecognized tag rejects the file.
+Who may read a file is decided by its top folder: `everyone/` (all accounts) or `admins/` (administrators).
+Anything elsewhere is not indexed, and an old clearance mark refuses the file.
 """
 import argparse
 import getpass
@@ -19,12 +18,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
-import yaml
 
 import rag_lab.storage.workspace_manager as workspace_manager
 from rag_lab.ingestion.conflicts import find_conflicts
 from rag_lab.pipeline.text import split_prose
-from rag_lab.security.access import CLEARANCE_LEVELS, DEFAULT_CLEARANCE, prompt_second_factor, require_admin, sign_in
+from rag_lab.security.access import DEFAULT_CLEARANCE, FOLDER_CLEARANCE, prompt_second_factor, require_admin, sign_in
 from rag_lab.security.audit import record as audit_record
 from rag_lab.config import settings
 from rag_lab.security.context_sanitizer import scan_chunk
@@ -195,69 +193,22 @@ def _is_indexed(ws_id: str) -> bool:
     return get_vector_store().exists(ws_id)
 
 
-def _folder_default(file_path: Path, root: Path, cache: dict[Path, str | None]) -> str | None:
-    """Clearance from the nearest `.clearance` file between a document and the source root."""
-    folder = file_path.parent
-    while True:
-        if folder not in cache:
-            marker = folder / ".clearance"
-            # The cache entry is written only after the marker validates: poisoning it with None on the
-            # raise would let sibling files silently fall back to the parent's clearance (fail-open).
-            level = None
-            if marker.is_file() and not marker.is_symlink():
-                lines = [ln.strip() for ln in marker.read_text(encoding="utf-8").splitlines()
-                         if ln.strip() and not ln.strip().startswith("#")]
-                level = lines[0].lower() if lines else ""
-                if level not in CLEARANCE_LEVELS:
-                    raise ValueError(
-                        f"{marker} names clearance '{level}' (allowed: {', '.join(CLEARANCE_LEVELS)})"
-                    )
-            cache[folder] = level
-        if cache[folder] is not None:
-            return cache[folder]
-        if folder == root or folder.parent == folder:
-            return None
-        folder = folder.parent
+def _folder_clearance(relative: Path) -> str:
+    """Who may read a file is decided by its top folder and by nothing else."""
+    top = relative.parts[0] if len(relative.parts) > 1 else ""
+    if top not in FOLDER_CLEARANCE:
+        raise ValueError(f"not indexed: put it under {' or '.join(f'{name}/' for name in FOLDER_CLEARANCE)}")
+    return FOLDER_CLEARANCE[top]
 
 
-def _higher(first: str, second: str | None) -> str:
-    if second is None:
-        return first
-    return max(first, second, key=CLEARANCE_LEVELS.index)
-
-
-def _check_level(candidate: str) -> str:
-    level = candidate.strip().lower()
-    if level not in CLEARANCE_LEVELS:
-        raise ValueError(f"invalid clearance '{level}' (allowed: {', '.join(CLEARANCE_LEVELS)})")
-    return level
-
-
-def _extract_doc_clearance(raw_text: str) -> tuple[str, str]:
-    """Extract clearance tag from YAML front matter or document header, returning (clearance, body).
-
-    Fail-closed: an unrecognized level raises ValueError, and so does front matter that is not valid
-    YAML but visibly declares a clearance (it must not silently become public). Keys are matched
-    case-insensitively.
-    """
-    front = _FRONT_MATTER.match(raw_text)
-    if front:
-        block = front.group(1)
-        try:
-            parsed = yaml.safe_load(block)
-        except yaml.YAMLError:
-            if re.search(r"(?im)^\s*clearance\s*:", block):
-                raise ValueError("front matter declares a clearance but is not valid YAML; fix it") from None
-            parsed = None
-        if isinstance(parsed, dict):
-            lowered = {str(key).strip().lower(): value for key, value in parsed.items()}
-            if "clearance" in lowered:
-                return _check_level(str(lowered["clearance"])), raw_text[front.end():]
-        return DEFAULT_CLEARANCE, raw_text
-    header = _HEADER_TAG.match(raw_text)
-    if header:
-        return _check_level(header.group(1)), raw_text[header.end():]
-    return DEFAULT_CLEARANCE, raw_text
+def _refuse_old_tags(file_path: Path, root: Path, text: str) -> None:
+    """Earlier versions marked access inside files and with `.clearance` markers. Such a mark is refused, not
+    ignored: a file once marked restricted must not become readable by everyone."""
+    front = _FRONT_MATTER.match(text)
+    tagged = _HEADER_TAG.match(text) or (front and re.search(r"(?im)^\s*[\"']?clearance[\"']?\s*:", front.group(1)))
+    marked = any((folder / ".clearance").exists() for folder in file_path.parents if folder.is_relative_to(root))
+    if tagged or marked:
+        raise ValueError("carries an old clearance mark: move it to admins/ if restricted, then remove the mark")
 
 
 def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
@@ -268,7 +219,6 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
         for path in source_path.rglob("*")
         if path.is_file() and not path.is_symlink() and not path.name.startswith(".")
     )
-    folder_cache: dict[Path, str | None] = {}
     for file_path in files:
         relative = str(file_path.relative_to(source_path))
         ext = file_path.suffix.lower()
@@ -279,22 +229,21 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
             skipped.append(f"{relative}: larger than {settings.max_source_bytes} bytes")
             continue
         try:
+            clearance = _folder_clearance(file_path.relative_to(source_path))
             raw_content = extract_text_from_file(file_path)
             if not raw_content.replace(PDF_PAGE_BREAK, "").strip():
                 skipped.append(f"{relative}: no extractable text (a scanned PDF has no text layer)")
                 continue
-            clearance, content = _extract_doc_clearance(raw_content)
-            clearance = _higher(clearance, _folder_default(file_path, source_path, folder_cache))
+            _refuse_old_tags(file_path, source_path, raw_content)
         except Exception as exc:
             skipped.append(f"{relative}: {exc}")
             continue
         raw_docs.append({
-            "content": content,
+            "content": raw_content,
             "clearance": clearance,
             "source": relative,
             "modified": datetime.fromtimestamp(file_path.stat().st_mtime, UTC).date().isoformat(),
-            # Hash the text as written plus the effective clearance, so changing only a tag (or a folder's
-            # .clearance file) re-indexes the file.
+            # Hashed with the clearance, so moving a file between the folders re-indexes it.
             "doc_hash": hashlib.sha256(f"{clearance}\0{raw_content}".encode("utf-8")).hexdigest(),
         })
     return raw_docs, skipped
@@ -534,43 +483,14 @@ def _print_result(result: IngestResult) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    parser = argparse.ArgumentParser(description="Multi-tenant knowledge ingestion")
-    parser.add_argument("--workspace", required=False, help="Workspace name, for example accounting")
-    parser.add_argument("--dir", required=False, help="Directory of source documents")
-    parser.add_argument("--all", action="store_true", help="Auto-discover and sync all workspaces in knowledge_base/")
+    parser = argparse.ArgumentParser(description="Index the knowledge base (everyone/ and admins/)")
     parser.add_argument("--force", action="store_true", help="Force re-indexing even if files are unchanged")
     parser.add_argument("--as", dest="admin", required=True, metavar="ACCOUNT",
                         help="Administrator account performing the indexing (prompts for its password)")
     args = parser.parse_args(argv)
     actor = authenticate_admin(args.admin)
 
-    if args.dir and not args.workspace:
-        parser.error("--dir needs --workspace: without one it would silently sync every workspace")
-    if args.all or not args.workspace:
-        from rag_lab.storage.workspace_manager import sync_all_workspaces
-        print("Discovering and syncing all workspaces in knowledge_base/...")
-        outcomes = sync_all_workspaces(force=args.force, actor=actor)
-        if not outcomes:
-            print("No workspace directories found under knowledge_base/.")
-            sys.exit(0)
-        for ws, outcome in outcomes.items():
-            _print_result(outcome)
-        sys.exit(0 if all(o.ok for o in outcomes.values()) else 1)
-
-    if not args.dir:
-        ws_id = sanitize_workspace_id(args.workspace)
-        kb_candidate = Path(settings.knowledge_base_dir) / ws_id
-        for disc_id, disc_path in workspace_manager.discover_knowledge_base_workspaces():
-            if disc_id == ws_id:
-                kb_candidate = Path(disc_path)
-                break
-        if kb_candidate.is_dir():
-            args.dir = str(kb_candidate)
-        else:
-            print(f"Error: No directory found for workspace '{args.workspace}'. Specify DIR=<path> or place files in knowledge_base/{ws_id}/.")
-            sys.exit(1)
-
-    outcome = ingest_workspace(args.workspace, args.dir, force=args.force, actor=actor)
+    outcome = workspace_manager.sync_knowledge_base(force=args.force, actor=actor)
     _print_result(outcome)
     if not outcome.ok:
         sys.exit(1)

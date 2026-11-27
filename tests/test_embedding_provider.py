@@ -155,7 +155,7 @@ def test_reindexing_after_a_model_change_clears_the_mismatch(rollback_index, mon
     from rag_lab.ingestion.ingest import ingest_workspace
 
     monkeypatch.setattr("rag_lab.ingestion.ingest.embedding_fingerprint", lambda: OLLAMA_FINGERPRINT)
-    assert ingest_workspace("default", str(rollback_index), force=True).ok
+    assert ingest_workspace("default", str(rollback_index.parent), force=True).ok
     monkeypatch.setattr("rag_lab.pipeline.retrieval.embedding_fingerprint", lambda: OLLAMA_FINGERPRINT)
     state = hybrid_retrieval_node(_retrieval_state())
     assert not any("re-index" in n for n in state["degraded"])
@@ -168,7 +168,7 @@ def test_sync_with_an_unknown_provider_reports_instead_of_raising(rollback_index
     from rag_lab.ingestion.ingest import ingest_workspace
 
     monkeypatch.setattr(settings, "embedding_provider", "bogus")
-    result = ingest_workspace("default", str(rollback_index))
+    result = ingest_workspace("default", str(rollback_index.parent))
     assert not result.ok
     assert "Unknown EMBEDDING_PROVIDER" in result.error
 

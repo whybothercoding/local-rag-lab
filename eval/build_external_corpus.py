@@ -60,7 +60,7 @@ def unanswerable_cases(data: dict, english_corpus: Path) -> list[dict]:
     Run in the same five question-language to document-language pairs as `cases.json`; the cross-lingual pairs
     (de to en, el to en) are the point: the ordinary slice has no unanswerable cross-lingual question.
     """
-    indexed = " ".join(f.read_text(encoding="utf-8").lower() for f in sorted(english_corpus.glob("*.md")))
+    indexed = " ".join(f.read_text(encoding="utf-8").lower() for f in sorted(english_corpus.rglob("*.md")))
     cases: list[dict] = []
     for a, article in enumerate(data["en"]):
         if article["title"] not in BIOGRAPHIES:
@@ -99,7 +99,7 @@ def main() -> int:
             for lang in LANGS:
                 target = data[lang][a]["paragraphs"][p]
                 assert target["qas"][0]["id"] == paragraph["qas"][0]["id"], "files are not parallel"
-                folder = ROOT / "corpus" / f"xquad_{lang}"
+                folder = ROOT / "corpus" / f"xquad_{lang}" / "everyone"
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / name).write_text(target["context"].strip() + "\n", encoding="utf-8")
             for q, qa in enumerate(paragraph["qas"][:QUESTIONS]):
@@ -118,7 +118,7 @@ def main() -> int:
                         "expected_sources": [name], "expected_keywords": [own["en"]["answers"][0]["text"]],
                     })
     (ROOT / "cases.json").write_text(json.dumps(cases, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    unanswerable = unanswerable_cases(data, ROOT / "corpus" / "xquad_en")
+    unanswerable = unanswerable_cases(data, ROOT / "corpus" / "xquad_en" / "everyone")
     (ROOT / "unanswerable.json").write_text(json.dumps(unanswerable, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     (ROOT / "LICENSE-CC-BY-SA-4.0.txt").write_bytes(licence)
     print(f"{len(cases)} cases, {len(unanswerable)} unanswerable cases, "

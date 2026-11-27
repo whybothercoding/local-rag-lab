@@ -6,8 +6,8 @@ from rag_lab.config import settings
 
 
 def test_idempotent_ingestion_manifest(tmp_path: Path, monkeypatch):
-    source_dir = tmp_path / "source"
-    source_dir.mkdir()
+    source_dir = tmp_path / "source" / "everyone"
+    source_dir.mkdir(parents=True)
     doc = source_dir / "test.txt"
     doc.write_text("Company expense policy states all receipts must be submitted within 30 days.")
 
@@ -16,18 +16,18 @@ def test_idempotent_ingestion_manifest(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
 
     # First ingestion
-    res1 = ingest_workspace("test_idempotent", str(source_dir))
+    res1 = ingest_workspace("test_idempotent", str(source_dir.parent))
     assert res1.ok is True
     assert res1.unchanged is False
     assert res1.chunks >= 1
 
     # Second ingestion: identical source directory
-    res2 = ingest_workspace("test_idempotent", str(source_dir))
+    res2 = ingest_workspace("test_idempotent", str(source_dir.parent))
     assert res2.ok is True
     assert res2.unchanged is True
 
     # Third ingestion: forced re-index
-    res3 = ingest_workspace("test_idempotent", str(source_dir), force=True)
+    res3 = ingest_workspace("test_idempotent", str(source_dir.parent), force=True)
     assert res3.ok is True
     assert res3.unchanged is False
 

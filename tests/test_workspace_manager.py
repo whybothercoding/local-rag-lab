@@ -1,16 +1,9 @@
-from contextlib import closing
 from pathlib import Path
+
 import pytest
 
 from rag_lab.config import settings
-from rag_lab.storage.workspace_manager import (
-    sanitize_workspace_id,
-    list_workspaces,
-    create_workspace,
-    delete_workspace,
-    get_workspace_stats,
-    ensure_base_dirs,
-)
+from rag_lab.storage.workspace_manager import get_stats, sanitize_workspace_id
 
 
 @pytest.fixture(autouse=True)
@@ -25,119 +18,9 @@ def test_sanitize_workspace_id():
     assert sanitize_workspace_id("___") == ""
 
 
-def test_create_and_list_workspace(tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
+def test_stats_of_an_empty_knowledge_base(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
-
-    ensure_base_dirs()
-    create_workspace("accounting")
-    create_workspace("legal_ops")
-
-    workspaces = list_workspaces()
-    assert "accounting" in workspaces
-    assert "legal_ops" in workspaces
-
-
-def test_workspace_stats_empty(tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
-    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
-
-    ensure_base_dirs()
-    stats = get_workspace_stats("nonexistent")
-    assert stats["files"] == 0
-    assert stats["chunks"] == 0
-
-
-def test_delete_workspace(tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
-    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
-
-    ensure_base_dirs()
-    create_workspace("accounting")
-    assert "accounting" in list_workspaces()
-
-    delete_workspace("accounting")
-    assert "accounting" not in list_workspaces()
-
-
-def test_workspace_manager_cli(tmp_path: Path, monkeypatch, capsys):
-    import rag_lab.storage.workspace_manager as workspace_manager
-    from conftest import TEST_PASSWORD
-
-    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
-    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
-    monkeypatch.setattr("rag_lab.security.access.getpass.getpass", lambda _="": TEST_PASSWORD)
-
-    # Without --as or with non-admin, create/delete is refused
-    assert workspace_manager.main(["create", "HR Policy"]) == 1
-    assert workspace_manager.main(["--as", "carol", "create", "HR Policy"]) == 1
-
-    assert workspace_manager.main(["--as", "alice", "create", "HR Policy"]) == 0
-    assert "hr_policy" in list_workspaces()
-
-    assert workspace_manager.main(["list"]) == 0
-    out = capsys.readouterr().out
-    assert "hr_policy:" in out
-
-    # Cancelled delete keeps workspace
-    monkeypatch.setattr("builtins.input", lambda _: "n")
-    assert workspace_manager.main(["--as", "alice", "delete", "hr_policy"]) == 0
-    assert "hr_policy" in list_workspaces()
-
-    # Confirmed delete (-y) purges workspace
-    assert workspace_manager.main(["--as", "alice", "delete", "hr_policy", "-y"]) == 0
-    assert "hr_policy" not in list_workspaces()
-
-    # Status check exits 0 when models and audit log are intact
-    assert workspace_manager.main(["status"]) == 0
-    assert "System Status" in capsys.readouterr().out
-
-
-def test_delete_workspace_escapes_sql_like_underscore_wildcard(tmp_path: Path, monkeypatch):
-    import sqlite3
-    db_file = tmp_path / "checkpoints.db"
-    monkeypatch.setattr(settings, "db_uri", f"sqlite:///{db_file}")
-    monkeypatch.setattr(settings, "knowledge_base_dir", str(tmp_path / "knowledge_base"))
-    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
-
-    with closing(sqlite3.connect(db_file)) as conn, conn:
-        conn.execute("CREATE TABLE checkpoints (thread_id TEXT)")
-        conn.execute("CREATE TABLE writes (thread_id TEXT)")
-        conn.executemany(
-            "INSERT INTO checkpoints (thread_id) VALUES (?)",
-            [("ui-ops_a-111",), ("ui-opsXa-222",)],
-        )
-        conn.executemany(
-            "INSERT INTO writes (thread_id) VALUES (?)",
-            [("ui-ops_a-111",), ("ui-opsXa-222",)],
-        )
-        conn.commit()
-
-    create_workspace("ops_a")
-    delete_workspace("ops_a")
-
-    with closing(sqlite3.connect(db_file)) as conn, conn:
-        remaining_cp = [r[0] for r in conn.execute("SELECT thread_id FROM checkpoints").fetchall()]
-        remaining_wr = [r[0] for r in conn.execute("SELECT thread_id FROM writes").fetchall()]
-    assert remaining_cp == ["ui-opsXa-222"]
-    assert remaining_wr == ["ui-opsXa-222"]
-
-
-def test_workspace_stats_counts_nested_supported_files_and_ignores_unsupported(tmp_path: Path, monkeypatch):
-    kb_dir = tmp_path / "knowledge_base"
-    monkeypatch.setattr(settings, "knowledge_base_dir", str(kb_dir))
-    monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
-
-    nested_kb = kb_dir / "engineering" / "architecture" / "2026"
-    nested_kb.mkdir(parents=True)
-    (nested_kb / "design.md").write_text("# System Design")
-    (nested_kb / "diagram.png").write_bytes(b"\x89PNG")
-    (nested_kb / ".DS_Store").write_text("ignored")
-    (nested_kb / "runbook.txt").write_text("Runbook steps")
-
-    stats = get_workspace_stats("engineering")
-    assert stats["files"] == 2
-
+    assert get_stats() == {"files": 0, "chunks": 0, "embedding": None}
 
 
 # --- make status: provider-aware readiness ---------------------------------------
@@ -145,6 +28,7 @@ def test_workspace_stats_counts_nested_supported_files_and_ignores_unsupported(t
 def _status(capsys, monkeypatch, *, embedding="fastembed", pulled="ready"):
     from rag_lab.storage.workspace_manager import print_status
 
+    monkeypatch.setattr("rag_lab.storage.workspace_manager.KNOWLEDGE_BASE", "default")
     monkeypatch.setattr(settings, "embedding_provider", embedding)
     models = {settings.chat_model} if pulled == "ready" else pulled
     monkeypatch.setattr("rag_lab.pipeline.ollama.ollama_models", lambda *a, **k: models)
@@ -168,12 +52,12 @@ def test_status_flags_an_offline_server_and_a_missing_model(rollback_index, caps
     assert code == 1 and f"{settings.chat_model} is not pulled" in out
 
 
-def test_status_reports_a_workspace_indexed_with_another_model(rollback_index, capsys, monkeypatch):
+def test_status_reports_an_index_built_with_another_model(rollback_index, capsys, monkeypatch):
     """An index built before the Ollama embedding path was removed carries an ollama: fingerprint."""
     monkeypatch.setattr("rag_lab.retrieval.embedding_provider.embedding_fingerprint", lambda *a, **k: "fastembed:other/model")
     code, out = _status(capsys, monkeypatch)
-    assert "default: indexed with fastembed:" in out
-    assert "make sync WS=default FORCE=1" in out
+    assert "Knowledge base      : indexed with fastembed:" in out
+    assert "make sync ADMIN=<admin> FORCE=1" in out
 
 
 def test_status_names_the_way_out_of_a_leftover_ollama_embedding_setting(rollback_index, capsys, monkeypatch):

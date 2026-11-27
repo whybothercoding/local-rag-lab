@@ -94,7 +94,8 @@ def rollback_index(tmp_path, monkeypatch):
     """A real, indexed workspace named 'default'. The pipeline retrieves from it; nothing is injected."""
     from rag_lab.ingestion.ingest import ingest_workspace
 
-    source = tmp_path / "kb" / "default"
+    root = tmp_path / "kb" / "default"
+    source = root / "everyone"
     source.mkdir(parents=True)
     (source / "company_policy.md").write_text("Rollback SLA is strictly under 5 minutes.", encoding="utf-8")
 
@@ -102,7 +103,7 @@ def rollback_index(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "index_path", str(store / "index.db"))
     monkeypatch.setattr(settings, "knowledge_base_dir", str(store / "knowledge_base"))
 
-    assert ingest_workspace("default", str(source)).ok
+    assert ingest_workspace("default", str(root)).ok
     return source
 
 

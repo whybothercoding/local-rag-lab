@@ -120,7 +120,7 @@
     "thank you",
     "how are you"
   ],
-  "chitchat_reply": "Hello! I am your local knowledge assistant. Ask me anything about the documents in this workspace.",
+  "chitchat_reply": "Hello! I am your local knowledge assistant. Ask me anything about the company documents.",
   "no_info_markers": [
     "could not find",
     "do not contain",
