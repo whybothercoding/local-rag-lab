@@ -5,6 +5,8 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import os
+
 import pytest
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
@@ -237,6 +239,34 @@ def test_backup_verifies_excludes_keys_and_detects_tampering(tmp_path):
     (destination / "audit.db").write_bytes((destination / "audit.db").read_bytes() + b"x")
     problems = backup.verify(destination)
     assert any("audit.db does not match" in p for p in problems)
+
+
+def test_documents_and_policy_are_backed_up_sealed_and_come_back(tmp_path, monkeypatch):
+    kb = tmp_path / "knowledge_base"
+    (kb / "everyone" / "sales").mkdir(parents=True)
+    (kb / "admins").mkdir()
+    (kb / "everyone" / "sales" / "returns.md").write_text("Returns are accepted within 30 days.")
+    (kb / "admins" / "salaries.md").write_text("The workshop lead earns 3100 euros.")
+    os.utime(kb / "admins" / "salaries.md", (1_700_000_000, 1_700_000_000))
+    (kb / "everyone" / "link.md").symlink_to(kb / "admins" / "salaries.md")
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(kb))
+
+    destination = backup.create(tmp_path / "bk")
+    assert destination.stat().st_mode & 0o777 == 0o700
+    for path in destination.iterdir():
+        assert b"3100 euros" not in path.read_bytes() and b"password_hash" not in path.read_bytes(), path.name
+
+    restored = backup.restore(destination, tmp_path / "out")
+    assert sorted(f for f in restored if f.startswith("knowledge_base/")) == [
+        "knowledge_base/admins/salaries.md", "knowledge_base/everyone/sales/returns.md"]
+    salaries = tmp_path / "out" / "knowledge_base" / "admins" / "salaries.md"
+    assert salaries.read_text() == "The workshop lead earns 3100 euros." and salaries.stat().st_mtime == 1_700_000_000
+    assert salaries.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(ValueError, match="not empty"):
+        backup.restore(destination, tmp_path / "out")
+
+    (destination / backup.DOCUMENTS).write_bytes(b"ENC1" + b"0" * 40)
+    assert any(backup.DOCUMENTS in p for p in backup.verify(destination))
 
 
 def test_backup_list_and_audit_export_cli(tmp_path, monkeypatch, capsys):

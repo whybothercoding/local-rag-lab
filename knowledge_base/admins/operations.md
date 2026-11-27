@@ -20,6 +20,7 @@ You cannot approve your own question.
 
 ## Backups and retention
 
-`make backup` writes a checksummed snapshot, and `make backup-verify DIR=<folder>` checks it.
+`make backup` writes an encrypted, checksummed snapshot that includes the documents, and `make backup-verify DIR=<folder>` checks it.
+`make backup-restore DIR=<folder> OUT=<empty folder>` brings the documents back. Keep the data key somewhere else: without it a backup cannot be read.
 `make retention` deletes audit records and idle conversations that are past their age limit.
 `make audit-verify` checks that the audit log was not altered.

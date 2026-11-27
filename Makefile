@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help status setup models verify-models ollama-pull test test-offline lint typecheck coverage sync ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
+.PHONY: help status setup models verify-models ollama-pull test test-offline lint typecheck coverage sync ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify backup-restore add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
 
 # 0. Command Reference & System Readiness
 help:
@@ -52,6 +52,7 @@ help:
 	@echo "  make backup                                    Create checksummed snapshot in backups/"
 	@echo "  make backups                                   List existing backup snapshots"
 	@echo "  make backup-verify DIR=<backup_dir>            Verify backup checksums, chain, and anchors"
+	@echo "  make backup-restore DIR=<backup> OUT=<folder>  Decrypt documents and access policy from a backup"
 	@echo ""
 	@echo "Testing, Evaluation & Maintenance:"
 	@echo "  make test                                      Run test suite (pytest -v)"
@@ -168,6 +169,11 @@ backups:
 backup-verify:
 	@test -n "$(DIR)" || (echo "Set DIR=<backup directory>" && exit 1)
 	./venv/bin/python -m rag_lab.storage.backup verify $(DIR)
+
+# Decrypt a backup's documents and access policy into an empty folder
+backup-restore:
+	@test -n "$(DIR)" && test -n "$(OUT)" || (echo "Usage: make backup-restore DIR=<backup directory> OUT=<empty folder>" && exit 1)
+	./venv/bin/python -m rag_lab.storage.backup restore $(DIR) $(OUT)
 
 # 11b. Keys: move the access and data keys into the OS keychain, or back into their owner-only files.
 # Keys in the keychain are not covered by `make backup`: keep a copy in custody (REVERSE=1 restores the files).
