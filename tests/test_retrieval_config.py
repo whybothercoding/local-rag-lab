@@ -7,10 +7,10 @@ from rag_lab.security.access import issue_token
 
 
 def test_retrieval_widths_default_values():
-    assert settings.retrieval_dense_k == 5
-    assert settings.retrieval_sparse_k == 5
-    assert settings.retrieval_fusion_top_n == 8
-    assert settings.retrieval_rerank_top_k == 3
+    assert settings.retrieval_dense_k == 20
+    assert settings.retrieval_sparse_k == 20
+    assert settings.retrieval_fusion_top_n == 20
+    assert settings.retrieval_rerank_top_k == 5
 
 
 def test_retrieval_widths_read_from_environment(monkeypatch):

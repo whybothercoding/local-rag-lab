@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from typing import Any
-import math
 import time
 
 from rag_lab.security.access import authorize
@@ -12,9 +11,7 @@ from rag_lab.security.audit import record as audit_record
 from rag_lab.security.redaction import redact_pii
 
 from rag_lab.pipeline.state import ACCESS_DENIED_MESSAGE, StateInput
-from rag_lab.config import settings
-from rag_lab.lang import CHITCHAT_EXAMPLES, CHITCHAT_PHRASES, CHITCHAT_REPLY, CHITCHAT_WORDS, words
-from rag_lab.retrieval.embedding_provider import embedding_fingerprint, get_embedding_model
+from rag_lab.lang import CHITCHAT_PHRASES, CHITCHAT_REPLY, CHITCHAT_WORDS, words
 from rag_lab.pipeline.text import _content_terms
 
 
@@ -113,36 +110,7 @@ def router_node(state: StateInput) -> dict[str, Any]:
     domain_terms = _content_terms(cleaned) - CHITCHAT_WORDS
     if any(w in CHITCHAT_WORDS for w in tokens) and not domain_terms:
         return {"intent": "chitchat"}
-    # Greetings and thanks the word lists miss ("How are you doing today?"): only short
-    # questions, and only when they sit as close to a chitchat example as calibrated. A real question routed
-    # here would get the canned reply and never reach retrieval, so the threshold leaves a wide margin.
-    if len(domain_terms) <= 3 and _chitchat_similarity(state.get("sanitized_question", "")) >= settings.chitchat_min_similarity:
-        return {"intent": "chitchat"}
     return {"intent": "rag"}
-
-
-_EXAMPLE_VECTORS: dict[str, list[list[float]]] = {}
-
-
-def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
-    if len(vec_a) != len(vec_b) or not vec_a:
-        return 0.0
-    norm = math.sqrt(sum(a * a for a in vec_a)) * math.sqrt(sum(b * b for b in vec_b))
-    return sum(a * b for a, b in zip(vec_a, vec_b)) / norm if norm > 0.0 else 0.0
-
-
-def _chitchat_similarity(question: str) -> float:
-    if settings.chitchat_min_similarity > 1 or not question.strip():
-        return -1.0
-    try:
-        model = get_embedding_model()
-        key = embedding_fingerprint()
-        if key not in _EXAMPLE_VECTORS:
-            _EXAMPLE_VECTORS[key] = [model.embed_query(t) for t in CHITCHAT_EXAMPLES]
-        vector = model.embed_query(question)
-    except Exception:
-        return -1.0  # no embedder: questions go to retrieval
-    return max(_cosine_similarity(vector, example) for example in _EXAMPLE_VECTORS[key])
 
 
 def chitchat_node(state: StateInput) -> dict[str, Any]:
