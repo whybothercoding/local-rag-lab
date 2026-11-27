@@ -136,6 +136,16 @@ class VectorStore:
             row = conn.execute("SELECT manifest FROM workspaces WHERE workspace = ?", (workspace,)).fetchone()
         return json.loads(row[0]) if row and row[0] else None
 
+    def metadata_of(self, workspace: str, ids: list[str]) -> dict[str, dict[str, Any]]:
+        """The stored metadata of these chunks."""
+        if not ids:
+            return {}
+        marks = ", ".join("?" for _ in ids)
+        with closing(connect()) as conn:
+            rows = conn.execute(f"SELECT id, meta FROM chunks WHERE workspace = ? AND id IN ({marks})",  # noqa: S608
+                                (workspace, *ids)).fetchall()
+        return {row[0]: json.loads(row[1]) for row in rows}
+
     def read_vectors(self, workspace: str) -> Iterator[tuple[str, list[float]]]:
         """(chunk text, vector) for every chunk, so an unchanged chunk need not be embedded again."""
         with closing(connect()) as conn:

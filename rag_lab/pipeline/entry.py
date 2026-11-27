@@ -43,6 +43,7 @@ def prepare_pipeline_input(
         "documents": [],
         "citations": [],
         "generation": "",
+        "quotes": [],
         "intent": "",
         "is_safe": True,
         "grade_status": "",
@@ -124,6 +125,7 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
         "original_question": sanitized,
         "sanitized_question": sanitized,
         "telemetry": telemetry,
+        "quotes": [],
         # A conversation reuses its thread: every question starts with full retry budgets and no carried-over notes.
         "retry_count": 0,
         "generation_retry_count": 0,

@@ -41,6 +41,7 @@ class SelectorUnavailableError(RuntimeError):
 class Selection:
     quotes: list[str]
     passages: list[int]  # positions of the passages the quotes came from
+    origins: list[tuple[int, str]]  # for each quote: its passage's position and the section it sits under
     skipped: int  # passages left out because they did not fit
     truncated: bool  # the model reported a prompt as long as its context: some of it may have been cut
 
@@ -72,14 +73,14 @@ def units(passage: str) -> tuple[list[str], list[str]]:
     return headings, [u for u in found if u.strip()]
 
 
-def numbered_context(passages: list[str]) -> tuple[str, list[tuple[int, str]], int]:
+def numbered_context(passages: list[str]) -> tuple[str, list[tuple[int, str, str]], int]:
     """The numbered lines shown to the model, what each number stands for, and how many passages did not fit.
 
     Passages arrive best first and go in whole or not at all: half a procedure must never look like all of it.
     """
     budget = (settings.ollama_num_ctx - _RESERVED_TOKENS) * _CHARS_PER_TOKEN
     blocks: list[str] = []
-    index: list[tuple[int, str]] = []
+    index: list[tuple[int, str, str]] = []
     used = skipped = 0
     for position, passage in enumerate(passages):
         headings, lines = units(passage)
@@ -92,7 +93,8 @@ def numbered_context(passages: list[str]) -> tuple[str, list[tuple[int, str]], i
             continue
         used += len(block)
         blocks.append(block)
-        index.extend((position, line) for line in lines)
+        section = " > ".join(h for h in headings if not h.startswith("File: "))
+        index.extend((position, line, section) for line in lines)
     return "\n\n".join(blocks), index, skipped
 
 
@@ -120,10 +122,13 @@ def select_quotes(question: str, passages: list[str], transport: Any = None) -> 
     """The source lines that answer the question, in document order. Raises SelectorUnavailableError."""
     context, index, skipped = numbered_context(passages)
     if not index:
-        return Selection([], [], skipped, False)
+        return Selection([], [], [], skipped, False)
     reply = _chat(SELECT_PROMPT, f"{context}\n\nQuestion: {question}", transport)
     # Anything that is not the number of a line shown is ignored: the reply can select, never add.
     chosen = sorted({n for n in reply["lines"] if type(n) is int and 0 < n <= len(index)})
-    quotes = list(dict.fromkeys(index[n - 1][1] for n in chosen))
-    return Selection(quotes, list(dict.fromkeys(index[n - 1][0] for n in chosen)), skipped,
-                     reply["prompt_tokens"] >= settings.ollama_num_ctx - 8)
+    picked: dict[str, tuple[int, str]] = {}
+    for n in chosen:
+        position, line, section = index[n - 1]
+        picked.setdefault(line, (position, section))
+    return Selection(list(picked), list(dict.fromkeys(position for position, _ in picked.values())), list(picked.values()),
+                     skipped, reply["prompt_tokens"] >= settings.ollama_num_ctx - 8)

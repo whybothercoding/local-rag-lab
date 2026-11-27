@@ -15,12 +15,14 @@ import logging
 import re
 import sys
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 import yaml
 
 import rag_lab.storage.workspace_manager as workspace_manager
+from rag_lab.ingestion.conflicts import find_conflicts
 from rag_lab.pipeline.text import split_prose
 from rag_lab.security.access import CLEARANCE_LEVELS, DEFAULT_CLEARANCE, prompt_second_factor, require_admin, sign_in
 from rag_lab.security.audit import record as audit_record
@@ -65,7 +67,7 @@ class IngestResult:
 # Bump when chunk text changes for the same input, so unchanged files are still re-indexed.
 # Bump when parser or chunker output changes: every workspace then re-indexes its unchanged files on the next sync.
 # v2: DOCX in document order with headings, table rows labelled by column. v3: PDFs chunked per page.
-CHUNKER_VERSION = "sections-v4"
+CHUNKER_VERSION = "sections-v5"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
@@ -290,6 +292,7 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
             "content": content,
             "clearance": clearance,
             "source": relative,
+            "modified": datetime.fromtimestamp(file_path.stat().st_mtime, UTC).date().isoformat(),
             # Hash the text as written plus the effective clearance, so changing only a tag (or a folder's
             # .clearance file) re-indexes the file.
             "doc_hash": hashlib.sha256(f"{clearance}\0{raw_content}".encode("utf-8")).hexdigest(),
@@ -416,6 +419,7 @@ def ingest_workspace(
             chunks.append(chunk_text)
             metadatas.append({
                 "source": doc["source"],
+                "modified": doc["modified"],
                 **({"page": page} if page else {}),
                 "workspace": ws_id,
                 "clearance": doc_clearance,
@@ -424,6 +428,14 @@ def ingest_workspace(
                 "doc_hash": doc_hash_short,
             })
             chunk_ids.append(cid)
+
+    conflicting: set[tuple[str, str]] = set()
+    for position, sentence, other in find_conflicts(chunks, metadatas):
+        metadatas[position].setdefault("conflicts", {})[sentence] = other
+        conflicting.add(tuple(sorted((metadatas[position]["source"], other))))  # type: ignore[arg-type]
+    for first, second in sorted(conflicting):
+        result.warnings.append(f"{first} and {second} state different figures for the same rule: keep one current "
+                               "copy; until then, answers quoting them wait for review")
 
     if not chunks:
         result.error = "Documents were read but produced no chunks."
