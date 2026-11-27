@@ -174,7 +174,7 @@ def test_clean_log_and_anchors_verify(audit_path, anchor_path):
 # --- G14: retention ---------------------------------------------------------
 
 def test_default_retention_is_six_months():
-    assert settings.retention_days == 183
+    assert settings.retention_days == 90
 
 
 def test_prune_deletes_old_records_and_the_chain_still_verifies(audit_path, anchor_path):

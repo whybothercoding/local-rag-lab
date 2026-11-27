@@ -84,6 +84,8 @@ def _no_model_server(monkeypatch):
 
     monkeypatch.setattr(quotes, "_chat", stand_in_selector)
     monkeypatch.setattr(ollama, "chat", unavailable)
+    monkeypatch.setattr(ollama, "verify_chat_model", lambda client: None)
+    monkeypatch.setattr(ollama, "ollama_version", lambda *a, **k: "0.40.16")
     from rag_lab.config import settings
 
     monkeypatch.setattr(ollama, "ollama_models", lambda *a, **k: {settings.chat_model})

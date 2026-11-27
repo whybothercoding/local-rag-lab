@@ -48,7 +48,7 @@ help:
 	@echo "  make audit-harvest [N=50] [OUT=path] Export rejected answers as candidate eval cases"
 	@echo "  make audit-anchor                              Record signed audit head hash anchor (+ AUDIT_ANCHOR_COPY_DIR copy)"
 	@echo "  make audit-export [OUT=audit-export.jsonl]     Export decrypted audit trail as JSONL"
-	@echo "  make retention [DAYS=183]                      Prune expired audit records and idle checkpoints"
+	@echo "  make retention [DAYS=90]                       Prune expired audit records and idle checkpoints"
 	@echo "  make backup                                    Create checksummed snapshot in backups/"
 	@echo "  make backups                                   List existing backup snapshots"
 	@echo "  make backup-verify DIR=<backup_dir>            Verify backup checksums, chain, and anchors"
@@ -153,7 +153,7 @@ audit-anchor:
 audit-export:
 	./venv/bin/python -m rag_lab.security.audit export $(if $(OUT),-o $(OUT),)
 
-# 16. Apply the retention policy (183 days by default) to audit records and idle checkpoint threads
+# 16. Apply the retention policy (90 days by default) to audit records and idle checkpoint threads
 retention:
 	./venv/bin/python -m rag_lab.storage.retention $(if $(DAYS),--days $(DAYS),)
 

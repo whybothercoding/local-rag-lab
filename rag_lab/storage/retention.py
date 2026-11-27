@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Apply the retention policy to the audit log and idle checkpoint threads.
 
-Default period is RETENTION_DAYS (183 days, about six months). Each run is recorded in the audit chain.
+Default period is RETENTION_DAYS (90 days). Each run is recorded in the audit chain.
 Run it on a schedule, for example from cron: make retention
 """
 import argparse

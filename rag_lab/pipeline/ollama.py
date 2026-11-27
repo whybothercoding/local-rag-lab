@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -23,6 +24,37 @@ class Reply:
     prompt_tokens: int
 
 
+_LOOPBACK = ("localhost", "127.0.0.1", "::1")
+
+
+def model_digest(base_url: str, name: str, client: httpx.Client) -> str:
+    """The digest of an installed model, or "" when it is not installed."""
+    response = client.get(f"{base_url.rstrip('/')}/api/tags")
+    response.raise_for_status()
+    for entry in response.json().get("models", []):
+        if entry.get("name") in (name, f"{name}:latest"):
+            return str(entry.get("digest", ""))
+    return ""
+
+
+def verify_chat_model(client: httpx.Client) -> None:
+    """Refuse a model whose weights are not the pinned ones. Asked every time: a model can be pulled again meanwhile."""
+    if not settings.chat_model_digest:
+        raise ModelUnavailableError(f"no pinned digest for {settings.chat_model}: set OLLAMA_MODEL_DIGEST")
+    found = model_digest(settings.ollama_base_url, settings.chat_model, client)
+    if found != settings.chat_model_digest:
+        raise ModelUnavailableError(f"{settings.chat_model} is {'not installed' if not found else 'not the pinned model'} "
+                                    "(run 'make status')")
+
+
+def ollama_version(base_url: str | None = None, timeout_sec: float = 0.5) -> str | None:
+    try:
+        response = httpx.get(f"{(base_url or settings.ollama_base_url).rstrip('/')}/api/version", timeout=timeout_sec)
+        return str(response.json()["version"])
+    except Exception:
+        return None
+
+
 def chat(system: str, user: str, schema: dict[str, Any] | None = None, transport: Any = None) -> Reply:
     """One exchange. With `schema`, the reply is constrained to that JSON shape."""
     payload: dict[str, Any] = {
@@ -32,8 +64,12 @@ def chat(system: str, user: str, schema: dict[str, Any] | None = None, transport
     }
     if schema is not None:
         payload["format"] = schema
+    # Questions and documents go to this machine only.
+    if urlsplit(settings.ollama_base_url).hostname not in _LOOPBACK:
+        raise ModelUnavailableError("OLLAMA_BASE_URL is not a loopback address")
     try:
         with httpx.Client(timeout=settings.ollama_timeout_sec, transport=transport) as client:
+            verify_chat_model(client)
             response = client.post(f"{settings.ollama_base_url.rstrip('/')}/api/chat", json=payload)
         response.raise_for_status()
         body = response.json()

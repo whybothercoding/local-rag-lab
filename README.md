@@ -66,7 +66,7 @@ Set these in `.env` (see `.env.example`); every setting and its default is in `r
 | `OLLAMA_MODEL` | `qwen3:8b` | chat model name |
 | `RETRIEVAL_DENSE_K`, `RETRIEVAL_SPARSE_K`, `RETRIEVAL_FUSION_TOP_N`, `RETRIEVAL_RERANK_TOP_K` | 5, 5, 8, 3 | candidate pool and final passages |
 | `MAX_RETRIEVAL_RETRIES`, `MAX_GENERATION_RETRIES` | 2, 1 | query rewrites and regenerations |
-| `RETENTION_DAYS` | 183 | age at which `make retention` prunes audit records and idle checkpoints |
+| `RETENTION_DAYS` | 90 | age at which `make retention` prunes audit records and idle checkpoints |
 
 Relevance and grading thresholds are calibrated per model profile (`make calibrate-models`): do not reuse them across models.
 
@@ -104,7 +104,7 @@ When someone is locked out:
 - Keys go to the OS keychain when one is usable, else to owner-only files (`KEY_STORE=auto|file|keyring`; `make migrate-keys`, `REVERSE=1` to go back). **`make backup` excludes keys, and a keychain-only key is lost with an OS reinstall: keep a copy in custody** (`make migrate-keys REVERSE=1` writes the files).
 - On macOS the keychain item belongs to the Python binary that created it: a rebuilt `venv` can prompt or be refused (`KEY_STORE=file` avoids it).
 - `make audit-verify | audit-tail | audit-feedback | audit-harvest | audit-anchor | audit-export`. Set `AUDIT_ANCHOR_COPY_DIR` to a second disk so a rewound anchor file is detected.
-- `make retention [DAYS=183]`, `make backup`, `make backup-verify DIR=<dir>`, `make factory-reset` (also deletes `knowledge_base/`).
+- `make retention [DAYS=90]`, `make backup`, `make backup-verify DIR=<dir>`, `make factory-reset` (also deletes `knowledge_base/`).
 
 ### Documents
 

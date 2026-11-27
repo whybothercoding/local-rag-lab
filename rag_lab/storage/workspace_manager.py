@@ -65,14 +65,16 @@ def get_stats() -> Dict[str, Any]:
 def print_status() -> int:
     """Print an end-to-end operational readiness and health summary."""
     from rag_lab.security.access import PolicyIntegrityError, list_users
-    from rag_lab.config import settings
+    import httpx
+
+    from rag_lab.config import TESTED_OLLAMA_VERSION, settings
 
     from rag_lab.ops.approve import list_pending_threads
     from rag_lab.pipeline.graph import workflow
     from rag_lab.security.audit import verify_anchors, verify_chain
     from rag_lab.storage.checkpointer import get_checkpointer
     from rag_lab.retrieval.embedding_provider import EmbeddingUnavailableError, embedding_fingerprint
-    from rag_lab.pipeline.ollama import ollama_models
+    from rag_lab.pipeline.ollama import ModelUnavailableError, ollama_models, ollama_version, verify_chat_model
     from rag_lab.security.model_integrity import ModelIntegrityError, verify_model
 
     ok = True
@@ -105,7 +107,16 @@ def print_status() -> int:
         print(f"[!!] Ollama              : offline at {settings.ollama_base_url}; no question can be answered")
         ok = False
     elif settings.chat_model in pulled:
-        print(f"[OK] Ollama              : reachable ({settings.chat_model} at {settings.ollama_base_url})")
+        with httpx.Client(timeout=5) as client:
+            try:
+                verify_chat_model(client)
+                print(f"[OK] Ollama              : {settings.chat_model} matches its pinned digest")
+            except (ModelUnavailableError, httpx.HTTPError, ValueError) as exc:
+                print(f"[!!] Ollama              : {exc}; no question can be answered")
+                ok = False
+        version = ollama_version()
+        if version != TESTED_OLLAMA_VERSION:
+            print(f"[--] Ollama version      : {version}; measured with {TESTED_OLLAMA_VERSION} (run 'make eval-business')")
     else:
         print(f"[!!] Ollama              : up, but {settings.chat_model} is not pulled (run 'make ollama-pull')")
         ok = False
