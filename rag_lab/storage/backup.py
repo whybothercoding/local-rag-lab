@@ -1,35 +1,97 @@
 #!/usr/bin/env python3
-"""Consistent, checksummed backups of the governance data.
+"""Consistent, checksummed backups of the documents and the governance data.
 
-Backed up: the audit log, the audit anchors, the checkpoint database, and the access policy.
+Backed up: the documents (everyone/ and admins/), the access policy, the audit log, the audit anchors and the
+checkpoint database. The documents and the policy are sealed with the data key; audit payloads and checkpoint
+state are sealed already.
 
 Not backed up, on purpose:
 - Keys (data.key, access.key). Keep them in a separate custody from the backups. A backup without
   its keys cannot be read, which is what separate custody is for. Losing the data key makes the
-  audit log and checkpoints unreadable, so record where it is kept.
+  whole backup unreadable, so record where it is kept.
 - Vector and keyword indexes. They are rebuilt from the source documents with `make sync`.
 
 Usage:
   python backup.py create            # writes backups/backup-<timestamp>/
-  python backup.py verify <dir>      # checks checksums, the audit chain, and the anchors in a backup
+  python backup.py verify <dir>      # checks checksums, the audit chain, the anchors and that sealed files open
+  python backup.py restore <dir> <empty folder>   # decrypts the documents and the access policy into it
 """
 from __future__ import annotations
 
 import argparse
 from contextlib import closing
 import hashlib
+import io
 import json
+import os
 import shutil
 import sqlite3
 import sys
+import tarfile
 from datetime import UTC, datetime
 from pathlib import Path
 
+from rag_lab.security.access import FOLDER_CLEARANCE
 from rag_lab.security.audit import head_hash, verify_anchors, verify_chain
+from rag_lab.security.vault import InvalidTag, open_bytes, seal_bytes
 from rag_lab.storage.checkpointer import get_sqlite_path
 from rag_lab.config import settings
 
 MANIFEST = "manifest.json"
+DOCUMENTS = "documents.tar.sealed"
+POLICY = "access_policy.json.sealed"
+
+
+def _sealed_aad(name: str) -> bytes:
+    return f"backup:{name}".encode()
+
+
+def _documents_archive() -> bytes:
+    """The files of everyone/ and admins/, links left out as indexing leaves them out."""
+    buffer = io.BytesIO()
+    root = Path(settings.knowledge_base_dir)
+    with tarfile.open(fileobj=buffer, mode="w") as archive:
+        for folder in FOLDER_CLEARANCE:
+            for path in sorted((root / folder).rglob("*")):
+                if path.is_file() and not path.is_symlink() and not path.name.startswith("."):
+                    archive.add(path, arcname=str(path.relative_to(root)), recursive=False)
+    return buffer.getvalue()
+
+
+def _write_private(path: Path, data: bytes) -> None:
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+        handle.write(data)
+
+
+def _open_sealed(directory: Path, name: str) -> bytes:
+    return open_bytes((directory / name).read_bytes(), _sealed_aad(name), allow_plaintext=False)
+
+
+def restore(directory: Path, destination: Path) -> list[str]:
+    """Decrypt the documents and the access policy into an empty folder. Returns the files written."""
+    problems = verify(directory)
+    if problems:
+        raise ValueError("not restoring a backup that fails verification: " + "; ".join(problems))
+    destination.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if any(destination.iterdir()):
+        raise ValueError(f"{destination} is not empty")
+    written: list[str] = []
+    files = json.loads((directory / MANIFEST).read_text(encoding="utf-8"))["files"]
+    if POLICY in files:
+        _write_private(destination / "access_policy.json", _open_sealed(directory, POLICY))
+        written.append("access_policy.json")
+    documents = destination / "knowledge_base"
+    with tarfile.open(fileobj=io.BytesIO(_open_sealed(directory, DOCUMENTS))) as archive:
+        for member in archive:
+            source = archive.extractfile(member) if member.isfile() else None
+            target = (documents / member.name).resolve()
+            if source is None or not target.is_relative_to(documents.resolve()):
+                raise ValueError(f"unexpected entry in the archive: {member.name}")
+            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            _write_private(target, source.read())
+            os.utime(target, (member.mtime, member.mtime))  # the file date is shown beside every quote
+            written.append(f"knowledge_base/{member.name}")
+    return written
 
 
 def _sha256(path: Path) -> str:
@@ -49,7 +111,7 @@ def _sqlite_copy(source: Path, destination: Path) -> None:
 def create(destination: Path | None = None) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     target = destination or Path(settings.backup_dir) / f"backup-{stamp}"
-    target.mkdir(parents=True, exist_ok=False)
+    target.mkdir(parents=True, exist_ok=False, mode=0o700)
 
     files: dict[str, str] = {}
     # Ensure audit database and schema exist even on a fresh deployment with 0 events
@@ -63,10 +125,18 @@ def create(destination: Path | None = None) -> Path:
         files["checkpoints.db"] = _sha256(target / "checkpoints.db")
 
 
-    for source, name in ((Path(settings.anchor_path), "audit_anchors.jsonl"), (Path(settings.access_policy_path), "access_policy.json")):
-        if source.exists():
-            shutil.copy2(source, target / name)
-            files[name] = _sha256(target / name)
+    anchors = Path(settings.anchor_path)
+    if anchors.exists():
+        shutil.copy2(anchors, target / "audit_anchors.jsonl")
+        files["audit_anchors.jsonl"] = _sha256(target / "audit_anchors.jsonl")
+
+    sealed = {DOCUMENTS: _documents_archive()}
+    policy = Path(settings.access_policy_path)
+    if policy.exists():
+        sealed[POLICY] = policy.read_bytes()
+    for name, content in sealed.items():
+        _write_private(target / name, seal_bytes(content, _sealed_aad(name)))
+        files[name] = _sha256(target / name)
 
     chain_ok, _bad, records = verify_chain(str(target / "audit.db"))
     manifest = {
@@ -95,8 +165,9 @@ def verify(directory: Path) -> list[str]:
     if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
         return [f"malformed {MANIFEST} in {directory}"]
 
-    if "audit.db" not in manifest["files"]:
-        problems.append("audit.db is missing from manifest")
+    for name in ("audit.db", DOCUMENTS):
+        if name not in manifest["files"]:
+            problems.append(f"{name} is missing from manifest")
 
     for name, expected in manifest["files"].items():
         path = directory / name
@@ -104,6 +175,11 @@ def verify(directory: Path) -> list[str]:
             problems.append(f"{name} is missing")
         elif _sha256(path) != expected:
             problems.append(f"{name} does not match its checksum")
+        elif name.endswith(".sealed"):
+            try:
+                _open_sealed(directory, name)
+            except (InvalidTag, ValueError):
+                problems.append(f"{name} cannot be opened with the data key")
 
     audit_copy = directory / "audit.db"
     if audit_copy.exists():
@@ -151,7 +227,19 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("list", help="List existing backups in backups/")
     check = sub.add_parser("verify", help="Verify a backup directory")
     check.add_argument("directory", type=Path)
+    back = sub.add_parser("restore", help="Decrypt documents and policy into an empty folder")
+    back.add_argument("directory", type=Path)
+    back.add_argument("destination", type=Path)
     args = parser.parse_args(argv)
+
+    if args.command == "restore":
+        try:
+            written = restore(args.directory, args.destination)
+        except ValueError as exc:
+            print(f"FAILED: {exc}", file=sys.stderr)
+            return 1
+        print(f"Restored {len(written)} file(s) into {args.destination}. Copy them into place yourself.")
+        return 0
 
     if args.command == "create":
         target = create()

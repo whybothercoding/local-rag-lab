@@ -120,6 +120,16 @@ def test_a_quoted_answer_is_released_without_graders_or_masking(quoting, monkeyp
     assert [c.split("] ", 1)[1] for c in state.values["citations"]] == ["everyone/contacts.md"]
 
 
+def test_the_audit_log_records_which_passages_were_used_never_their_text(quoting):
+    from rag_lab.security.audit import export_events
+
+    state = _ask("What is the rollback SLA?")
+    assert state.values["quotes"]
+    recorded = json.dumps(export_events())
+    assert "company_policy.md" in recorded
+    assert "under 5 minutes" not in recorded
+
+
 def test_nothing_picked_is_not_found_and_released(quoting, monkeypatch):
     monkeypatch.setattr(quotes, "_chat", lambda *a, **k: {"lines": [], "prompt_tokens": 50})
     state = _ask("What is the rollback SLA?")
