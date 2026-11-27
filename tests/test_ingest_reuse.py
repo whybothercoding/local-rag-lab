@@ -141,9 +141,11 @@ def test_force_recomputes_everything(store):
 
 def test_identical_chunk_text_is_embedded_once(store):
     source, embedder = store
-    (source / "alpha.md").write_text("# Same\n\nThe very same paragraph in two files.")
-    (source / "bravo.md").write_text("# Same\n\nThe very same paragraph in two files.")
-    (source / "charlie.md").unlink()
+    for stale in ("alpha.md", "bravo.md", "charlie.md"):
+        (source / stale).unlink()
+    for folder in ("north", "south"):  # the same file name, so the chunks (which name their file) are identical
+        (source / folder).mkdir()
+        (source / folder / "same.md").write_text("# Same\n\nThe very same paragraph in two files.")
     result = sync(source)
     assert result.chunks == 2 and result.embedded == 1 and len(embedder.embedded) == 1
 

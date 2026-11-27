@@ -21,9 +21,9 @@ from pathlib import Path
 
 import numpy as np
 import yaml
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 import rag_lab.storage.workspace_manager as workspace_manager
+from rag_lab.pipeline.text import split_prose
 from rag_lab.security.access import CLEARANCE_LEVELS, DEFAULT_CLEARANCE, prompt_second_factor, require_admin, sign_in
 from rag_lab.security.audit import record as audit_record
 from rag_lab.config import settings
@@ -69,23 +69,61 @@ class IngestResult:
 # Bump when chunk text changes for the same input, so unchanged files are still re-indexed.
 # Bump when parser or chunker output changes: every workspace then re-indexes its unchanged files on the next sync.
 # v2: DOCX in document order with headings, table rows labelled by column. v3: PDFs chunked per page.
-CHUNKER_VERSION = "headings-v3"
+CHUNKER_VERSION = "sections-v4"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
-def chunk_document(text: str, splitter) -> list[str]:
-    """Split by markdown headings, then by size; every chunk starts with the headings it sits under.
+# A section longer than this is split, between units only. About 375 tokens: every candidate model reads 512.
+CHUNK_CHARS = 1500
+_LIST_ITEM = re.compile(r"^\s*(?:[-*+\u2022]|\d{1,3}[.)])\s+")
+_TABLE_ROW = re.compile(r"\S \| \S")
 
-    A chunk cut from the middle of a long section otherwise loses what it is about ("Leave requests
-    longer than two weeks..." without "# Leave Policy"), which hurts both retrieval and the answer.
+
+def _units(lines: list[str]) -> list[str]:
+    """The pieces a section may be split between: list items (with their continuation lines), table rows, paragraphs."""
+    units: list[list[str]] = []
+    open_unit = False
+    for line in lines:
+        if not line.strip():
+            open_unit = False
+            continue
+        row = bool(_TABLE_ROW.search(line))
+        if row or _LIST_ITEM.match(line) or not open_unit:
+            units.append([line.rstrip()])
+        else:
+            units[-1].append(line.rstrip())
+        open_unit = not row
+    return ["\n".join(unit) for unit in units]
+
+
+def _fitting(unit: str, budget: int) -> list[str]:
+    """A unit that is itself too long is cut between sentences, and a sentence too long between words."""
+    if len(unit) <= budget:
+        return [unit]
+    pieces: list[str] = []
+    for sentence in split_prose(" ".join(unit.split())):
+        words = sentence.split(" ")
+        while len(" ".join(words)) > budget and len(words) > 1:
+            cut = max(1, len(words) // 2)
+            pieces.extend(_fitting(" ".join(words[:cut]), budget))
+            words = words[cut:]
+        pieces.append(" ".join(words))
+    return pieces
+
+
+def chunk_document(text: str, source: str = "", max_chars: int = CHUNK_CHARS) -> list[str]:
+    """One chunk per section where it fits; a longer section is split between units, never inside one, without overlap.
+
+    Every chunk starts with the file it came from and the headings it sits under: a piece read on its own
+    ("Service: Brake bleed | Price EUR: 35") must still say what it belongs to.
     """
-    sections: list[tuple[str, list[str]]] = []
+    sections: list[tuple[list[str], list[str]]] = []
     path: list[tuple[int, str]] = []
     body: list[str] = []
 
     def flush() -> None:
         if any(line.strip() for line in body):
-            sections.append(("\n".join(f"{'#' * level} {title}" for level, title in path), list(body)))
+            sections.append(([f"{'#' * level} {title}" for level, title in path], list(body)))
         body.clear()
 
     for line in text.splitlines():
@@ -98,10 +136,19 @@ def chunk_document(text: str, splitter) -> list[str]:
             body.append(line)
     flush()
 
+    name = " ".join(re.split(r"[_\-\s]+", Path(source).stem)).strip()
     chunks: list[str] = []
-    for heading, lines in sections:
-        for piece in splitter.split_text("\n".join(lines).strip()):
-            chunks.append(f"{heading}\n{piece}" if heading else piece)
+    for headings, lines in sections:
+        header = "\n".join(([f"# File: {name}"] if name else []) + headings)
+        budget = max(max_chars - len(header) - 1, max_chars // 2)
+        piece: list[str] = []
+        for unit in (part for unit in _units(lines) for part in _fitting(unit, budget)):
+            if piece and len("\n".join([*piece, unit])) > budget:
+                chunks.append("\n".join([header, *piece]) if header else "\n".join(piece))
+                piece = []
+            piece.append(unit)
+        if piece:
+            chunks.append("\n".join([header, *piece]) if header else "\n".join(piece))
     return chunks
 
 
@@ -276,29 +323,28 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
     return raw_docs, skipped
 
 
-def _chunks_with_pages(source: str, content: str, splitter) -> tuple[list[tuple[str, int | None]], list[int]]:
+def _chunks_with_pages(source: str, content: str, max_chars: int = CHUNK_CHARS) -> tuple[list[tuple[str, int | None]], list[int]]:
     """Chunks with the page each came from (PDFs only), plus the pages that had no text.
 
     A PDF is chunked page by page so a citation names an exact page; a sentence that runs across a page
     break is therefore split there. Other formats have no pages.
     """
     if not source.lower().endswith(".pdf"):
-        return [(chunk, None) for chunk in chunk_document(content, splitter)], []
+        return [(chunk, None) for chunk in chunk_document(content, source, max_chars)], []
     pieces: list[tuple[str, int | None]] = []
     blank: list[int] = []
     for number, page in enumerate(content.split(PDF_PAGE_BREAK), 1):
         if not page.strip():
             blank.append(number)
             continue
-        pieces.extend((chunk, number) for chunk in chunk_document(page, splitter))
+        pieces.extend((chunk, number) for chunk in chunk_document(page, source, max_chars))
     return pieces, blank
 
 
 def ingest_workspace(
     workspace_id: str,
     source_dir: str,
-    chunk_size: int = 600,
-    chunk_overlap: int = 100,
+    chunk_size: int = CHUNK_CHARS,
     force: bool = False,
     actor: str = "system",
 ) -> IngestResult:
@@ -357,7 +403,6 @@ def ingest_workspace(
         if (
             manifest.get("files") == file_hashes
             and manifest.get("chunk_size") == chunk_size
-            and manifest.get("chunk_overlap") == chunk_overlap
             and manifest.get("embedding") == fingerprint
             and manifest.get("passage_prefix") == settings.embedding_passage_prefix
             and manifest.get("sparse_tokenizer", "porter") == settings.sparse_tokenizer
@@ -375,14 +420,13 @@ def ingest_workspace(
             except Exception:
                 logger.debug("Could not confirm the existing index for %s; re-indexing", ws_id, exc_info=True)
 
-    splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
     chunks: list[str] = []
     metadatas: list[dict] = []
     chunk_ids: list[str] = []
     for doc_idx, doc in enumerate(raw_docs):
         doc_hash_short = doc["doc_hash"][:12]
         doc_clearance = doc.get("clearance", DEFAULT_CLEARANCE)
-        pieces, blank_pages = _chunks_with_pages(doc["source"], doc["content"], splitter)
+        pieces, blank_pages = _chunks_with_pages(doc["source"], doc["content"], chunk_size)
         if blank_pages:
             result.warnings.append(
                 f"{doc['source']}: page(s) {', '.join(map(str, blank_pages))} have no text layer (scanned?) "
@@ -459,7 +503,6 @@ def ingest_workspace(
             "workspace_id": ws_id,
             "files": file_hashes,
             "chunk_size": chunk_size,
-            "chunk_overlap": chunk_overlap,
             "embedding": fingerprint,
             "passage_prefix": settings.embedding_passage_prefix,
             "sparse_tokenizer": settings.sparse_tokenizer,

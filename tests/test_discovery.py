@@ -157,28 +157,43 @@ def test_ingest_reclassifies_when_clearance_changes_and_supports_folder_clearanc
 
 
 
-def test_chunks_carry_their_heading_path():
-    from langchain_text_splitters import RecursiveCharacterTextSplitter
-
+def test_chunks_carry_their_file_and_heading_path():
     from rag_lab.ingestion.ingest import chunk_document
 
     doc = ("# Travel Policy\nIntro line.\n\n## Flights\n" + "Economy class is the default. " * 12 +
            "\n\n## Hotels\nHotel rates above 180 EUR need review.\n")
-    chunks = chunk_document(doc, RecursiveCharacterTextSplitter(chunk_size=120, chunk_overlap=0))
-    assert chunks[0] == "# Travel Policy\nIntro line."
+    chunks = chunk_document(doc, "hr/travel_rules.md", max_chars=120)
+    assert chunks[0] == "# File: travel rules\n# Travel Policy\nIntro line."
     flights = [c for c in chunks if "Economy" in c]
-    assert len(flights) > 1 and all(c.startswith("# Travel Policy\n## Flights\n") for c in flights)
-    assert chunks[-1] == "# Travel Policy\n## Hotels\nHotel rates above 180 EUR need review."
+    assert len(flights) > 1 and all(c.startswith("# File: travel rules\n# Travel Policy\n## Flights\n") for c in flights)
+    assert chunks[-1] == "# File: travel rules\n# Travel Policy\n## Hotels\nHotel rates above 180 EUR need review."
 
 
-def test_documents_without_headings_chunk_as_before():
-    from langchain_text_splitters import RecursiveCharacterTextSplitter
-
+def test_a_section_that_fits_is_one_chunk():
     from rag_lab.ingestion.ingest import chunk_document
 
-    splitter = RecursiveCharacterTextSplitter(chunk_size=600, chunk_overlap=100)
-    text = "Plain text policy.\nSecond line."
-    assert chunk_document(text, splitter) == splitter.split_text(text)
+    steps = "\n".join(f"{i}. Check item number {i} and record it in the log book." for i in range(1, 13))
+    chunks = chunk_document(f"## Closing\n{steps}")
+    assert len(chunks) == 1 and chunks[0].count("Check item") == 12
+
+
+def test_a_long_list_or_table_is_split_between_items_without_repeating_any():
+    from rag_lab.ingestion.ingest import chunk_document
+
+    items = [f"{i}. Check item number {i} and record it in the log book before moving on." for i in range(1, 13)]
+    rows = [f"Product: Item {i} | Price EUR: {i * 3}" for i in range(40)]
+    for units in (items, rows):
+        chunks = chunk_document("## Sheet Prices\n" + "\n".join(units), "list.xlsx", max_chars=300)
+        assert len(chunks) > 1 and all(c.startswith("# File: list\n## Sheet Prices\n") for c in chunks)
+        assert [line for c in chunks for line in c.splitlines()[2:]] == units, "every unit once, whole, in order"
+        assert all(len(c) <= 300 for c in chunks)
+
+
+def test_a_paragraph_longer_than_a_chunk_is_cut_between_sentences():
+    from rag_lab.ingestion.ingest import chunk_document
+
+    chunks = chunk_document("This sentence is here to fill the space. " * 10, max_chars=100)
+    assert len(chunks) > 1 and all(c.endswith("space.") for c in chunks)
 
 
 def test_a_new_chunker_version_re_indexes_unchanged_files(storage, monkeypatch):
