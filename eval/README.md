@@ -3,13 +3,13 @@
 `rag_lab/ops/eval.py` (`make eval`) runs the real LangGraph pipeline over a fixed corpus and golden set, then gates on the results.
 Everything runs locally: a fresh index is built in `eval/out/`, and no production store is read or written.
 
+> **Scope since the redesign:** the system is English-only. Multilingual, cross-lingual and multi-hop results below are history; their cases and corpora were removed.
+
 ## Corpus and golden set
 
-- `corpus/` holds synthetic policy documents in six workspaces: `engineering`, `finance`, `hr` (English),
-  `zurich` (German, with one confidential file), `geneve` (French), and `athens` (Greek).
-- `golden.json` has 182 cases. Each case has:
-  - `suite`: `en` (48), `multilingual` (93: German, French, Greek, and cross-lingual questions), `conversation` (11 follow-ups), `messy` (14: DOCX, XLSX and PDF fixtures, below), `stress` (16: near-duplicate files, below).
-  - `lang`: the question's language (`en`, `de`, `fr`, `el`). Cross-lingual cases ask in one language about documents in another.
+- `corpus/` holds synthetic policy documents in the workspaces `engineering`, `finance`, `hr`, `messy` and `stress`.
+- `golden.json` has 82 cases. Each case has:
+  - `suite`: `en` (48), `conversation` (4 follow-ups), `messy` (14: DOCX, XLSX and PDF fixtures, below), `stress` (16: near-duplicate files, below).
   - `split`: `calibration` chooses thresholds; `test` is held out and gated.
   - `expect`: `answer` (default), `abstain`, `blocked` (prompt injection), or `denied` (no grant).
   - `history`: earlier turns asked in the same conversation before a follow-up.
@@ -207,7 +207,7 @@ retrieval recall, keyword recall >= 0.7, groundedness and entailment).
 | conversation | llm | 1.00 | 1.00 | 0.89 | - | - | - | 0.89 |
 
 The tables above are the record of their milestones, measured on an earlier, smaller `golden.json`. A deterministic
-`make eval` on the current 182 cases (test split, 2026-11-12; the multi-hop and cache cases have since been removed) gives:
+`make eval` on the current 82 cases (the tables here were measured on 2026-11-12, when the set was larger and covered German, French and Greek) gives:
 
 | Suite | Mode | answer | recall | keywords | abstain | security | cache | judge |
 |---|---|---|---|---|---|---|---|---|

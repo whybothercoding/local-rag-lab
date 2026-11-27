@@ -36,7 +36,7 @@ SHA256 = {
     "xquad.el.json": "821cf0f88e73fa258fd2f548b19b6ec39f7025059e16f6f9fc8cd797c9c3663e",
     "CC-BY-SA4.0.txt": "25ddafc153e4cfdafd70729574ef1b44348e1814709e57680d55347038d3f92c",
 }
-LANGS = ("en", "de", "el")
+LANGS = ("en",)
 BIOGRAPHIES = {"Nikola_Tesla", "Martin_Luther", "Genghis_Khan"}
 PARAGRAPHS = 2
 QUESTIONS = 2

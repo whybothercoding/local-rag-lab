@@ -7,7 +7,7 @@ Standards for AI assistants working on **Local RAG Lab**. Commands: `make help`.
 ## 1. Invariants
 
 * **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make models`.
-* **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`, thinking off), in-process ONNX embeddings + reranker + NLI chosen by `MODEL_PROFILE` (default `multilingual`; also `multilingual-large`, `en`), EN/DE/FR/EL (`rag_lab/lang/`), ChromaDB, SQLite FTS5/BM25, SQLite, Streamlit.
+* **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`, thinking off), in-process ONNX embeddings + reranker + NLI chosen by `MODEL_PROFILE` (default `multilingual`; also `multilingual-large`, `en`), English only (`rag_lab/lang/`), ChromaDB, SQLite FTS5/BM25, SQLite, Streamlit.
 * **Fail closed**: Policy v3 RBAC, hierarchical document clearance, signed revocable session tokens, HMAC hash-chained audit log, optional TOTP for owners/admins, keys in the OS keychain (else owner-only files), AES-256-GCM sealing of state.
 
 ---

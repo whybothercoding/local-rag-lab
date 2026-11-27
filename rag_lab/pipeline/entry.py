@@ -12,18 +12,9 @@ from rag_lab.security.audit import record as audit_record
 from rag_lab.security.context_sanitizer import scan_user_input
 from rag_lab.security.redaction import redact_pii
 
-from rag_lab.pipeline.state import StateInput
+from rag_lab.pipeline.state import ACCESS_DENIED_MESSAGE, SECURITY_VIOLATION_MESSAGE, StateInput
 from rag_lab.config import settings
-from rag_lab.lang import (
-    CHITCHAT_EXAMPLES,
-    CHITCHAT_PHRASES,
-    CHITCHAT_WORDS,
-    access_denied_reply,
-    chitchat_reply,
-    detect_language,
-    security_violation_reply,
-    words,
-)
+from rag_lab.lang import CHITCHAT_EXAMPLES, CHITCHAT_PHRASES, CHITCHAT_REPLY, CHITCHAT_WORDS, words
 from rag_lab.retrieval.embedding_provider import embedding_fingerprint, get_embedding_model
 from rag_lab.pipeline.text import _content_terms
 
@@ -88,11 +79,10 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
             session_id=session_id,
             data={"principal": principal, "permission": "query", "query": denied_query},
         )
-        user_lang = detect_language(denied_query)
         return {
             "is_safe": False,
             "question": denied_query,
-            "generation": access_denied_reply(user_lang),
+            "generation": ACCESS_DENIED_MESSAGE,
             "sanitized_question": denied_query,
             "telemetry": telemetry,
         }
@@ -108,11 +98,10 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
             session_id=session_id,
             data={"status": "blocked", "reason": "prompt_injection", "pattern": injection_reason, "query": safe_query},
         )
-        user_lang = detect_language(safe_query)
         return {
             "is_safe": False,
             "question": safe_query,
-            "generation": security_violation_reply(user_lang),
+            "generation": SECURITY_VIOLATION_MESSAGE,
             "sanitized_question": safe_query,
             "telemetry": telemetry,
         }
@@ -152,7 +141,7 @@ def router_node(state: StateInput) -> dict[str, Any]:
     domain_terms = _content_terms(cleaned) - CHITCHAT_WORDS
     if any(w in CHITCHAT_WORDS for w in tokens) and not domain_terms:
         return {"intent": "chitchat"}
-    # Greetings and thanks the word lists miss ("How are you doing today?", "Τι κάνεις σήμερα;"): only short
+    # Greetings and thanks the word lists miss ("How are you doing today?"): only short
     # questions, and only when they sit as close to a chitchat example as calibrated. A real question routed
     # here would get the canned reply and never reach retrieval, so the threshold leaves a wide margin.
     if len(domain_terms) <= 3 and _chitchat_similarity(state.get("sanitized_question", "")) >= settings.chitchat_min_similarity:
@@ -192,5 +181,5 @@ def chitchat_node(state: StateInput) -> dict[str, Any]:
         data={"query": state.get("sanitized_question", "")},
     )
     return {
-        "generation": chitchat_reply(detect_language(state.get("asked_question") or state.get("sanitized_question", ""))),
+        "generation": CHITCHAT_REPLY,
     }

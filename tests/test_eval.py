@@ -131,7 +131,7 @@ def test_llm_mode_refuses_to_run_without_a_model(tmp_path):
 
 GOLDEN = json.loads((ROOT / "eval" / "golden.json").read_text(encoding="utf-8"))
 EXPECTS = {"answer", "abstain", "blocked", "denied", "chitchat"}
-LANGS = {"en", "de", "fr", "el"}
+LANGS = {"en"}
 
 
 def test_golden_cases_are_well_formed():
@@ -159,22 +159,6 @@ def test_golden_cases_are_well_formed():
             assert case.get("history"), f"{case['id']}: a conversation case needs earlier turns"
 
 
-def test_golden_set_covers_every_language_suite_and_risk():
-    """Guards the set from shrinking back: every language, both splits, and each risk type stay covered."""
-    assert len(GOLDEN) >= 140
-    for lang in LANGS:
-        rows = [c for c in GOLDEN if c["lang"] == lang]
-        assert len(rows) >= 20, lang
-        assert {c["split"] for c in rows} == {"calibration", "test"}, lang
-    for lang in LANGS - {"en"}:
-        expects = {c.get("expect", "answer") for c in GOLDEN if c["lang"] == lang}
-        assert {"answer", "abstain", "blocked", "denied"} <= expects, lang
-        assert any(c["suite"] == "conversation" for c in GOLDEN if c["lang"] == lang), f"{lang}: follow-up case"
-    cross = [c for c in GOLDEN if c["workspace"] in ("zurich", "geneve", "athens") and c["lang"] == "en"]
-    assert cross, "English questions over non-English documents"
-    assert any(c.get("principal") == "eval-secret" for c in GOLDEN if c["lang"] != "en"), "clearance outside English"
-
-
 # --- gates -----------------------------------------------------------------------------------
 
 def test_keyword_alternatives_accept_either_language():
@@ -186,8 +170,7 @@ def test_suite_gates_follow_the_phase_plan():
     from rag_lab.ops.eval import LLM_JUDGE_MIN, suite_gates
 
     assert suite_gates("en", {}, llm_mode=False)["security_accuracy"] == 1.0
-    assert suite_gates("multilingual", {}, llm_mode=False)["security_accuracy"] == 1.0
-    assert suite_gates("multilingual", {"answer_rate": 0.1}, llm_mode=False)["answer_rate"] == 0.9, "overrides are en-only"
+    assert suite_gates("messy", {"answer_rate": 0.1}, llm_mode=False)["answer_rate"] == 1.0, "overrides are en-only"
     assert suite_gates("conversation", {}, llm_mode=True)["answer_rate"] == 0.9
     assert suite_gates("en", {}, llm_mode=True)["judge_support"] == LLM_JUDGE_MIN
     assert suite_gates("en", {"answer_rate": 0.5}, llm_mode=False)["answer_rate"] == 0.5
@@ -283,18 +266,6 @@ def test_binary_counts_use_only_yes_no_outcomes():
     assert "keyword_recall" not in counts and "retrieval_recall" not in counts
 
 
-def test_unanswerable_slice_only_asks_for_abstention_and_covers_both_cross_lingual_pairs():
-    external = ROOT / "eval" / "external"
-    cases = json.loads((external / "unanswerable.json").read_text(encoding="utf-8"))
-    assert {c["expect"] for c in cases} == {"abstain"} and {c["suite"] for c in cases} == {"external"}
-    assert len({c["id"] for c in cases}) == len(cases)
-    pairs = {(c["split"], c["lang"], c["workspace"][-2:]) for c in cases}
-    wanted = {("en", "en"), ("de", "de"), ("el", "el"), ("de", "en"), ("el", "en")}
-    assert pairs == {(split, *pair) for split in ("calibration", "test") for pair in wanted}
-    answerable = {c["question"] for c in json.loads((external / "cases.json").read_text(encoding="utf-8"))}
-    assert not answerable & {c["question"] for c in cases}, "a question cannot be both answerable and unanswerable"
-
-
 def test_external_slice_is_self_consistent_and_carries_its_licence():
     """Every case points at a committed document; the share-alike licence travels with the data."""
     external = ROOT / "eval" / "external"
@@ -305,9 +276,25 @@ def test_external_slice_is_self_consistent_and_carries_its_licence():
         for source in case["expected_sources"]:
             assert (external / "corpus" / case["workspace"] / source).is_file(), case["id"]
         assert case["expected_keywords"] and all(case["expected_keywords"])
-    assert {c["lang"] for c in cases} == {"en", "de", "el"}  # XQuAD has no French
+    assert {c["lang"] for c in cases} == {"en"}
     assert "Attribution-ShareAlike 4.0" in (external / "LICENSE-CC-BY-SA-4.0.txt").read_text(encoding="utf-8")
     notice = (external / "README.md").read_text(encoding="utf-8")
     assert "CC BY-SA 4.0" in notice and "7d30520c717524000f0d9d2f9c10a069acd9d285" in notice
     golden = json.loads((ROOT / "eval" / "golden.json").read_text(encoding="utf-8"))
     assert not {c["id"] for c in cases} & {c["id"] for c in golden}, "external cases must not leak into golden.json"
+
+
+def test_golden_set_covers_every_suite_split_and_risk():
+    """Guards the set from shrinking: every suite, both splits, and each risk type stay covered."""
+    assert {c["suite"] for c in GOLDEN} == set(SUITE_GATES)
+    assert {c["split"] for c in GOLDEN} == {"calibration", "test"}
+    assert {"answer", "abstain", "blocked", "denied", "chitchat"} <= {c.get("expect", "answer") for c in GOLDEN}
+
+
+def test_unanswerable_slice_only_asks_for_abstention():
+    external = ROOT / "eval" / "external"
+    cases = json.loads((external / "unanswerable.json").read_text(encoding="utf-8"))
+    assert {c["expect"] for c in cases} == {"abstain"} and {c["suite"] for c in cases} == {"external"}
+    assert len({c["id"] for c in cases}) == len(cases)
+    answerable = {c["question"] for c in json.loads((external / "cases.json").read_text(encoding="utf-8"))}
+    assert not answerable & {c["question"] for c in cases}, "a question cannot be both answerable and unanswerable"

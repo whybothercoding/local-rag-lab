@@ -94,9 +94,6 @@ def test_eval_documentation_tracks_golden_set():
 
     assert f"`golden.json` has {total} cases." in readme, f"eval/README.md total case count drifted from {total}"
     assert f"`en` ({by_suite['en']})" in readme, f"eval/README.md suite 'en' count drifted from {by_suite['en']}"
-    assert f"`multilingual` ({by_suite['multilingual']}:" in readme, (
-        f"eval/README.md suite 'multilingual' count drifted from {by_suite['multilingual']}"
-    )
     assert f"`messy` ({by_suite['messy']}:" in readme, f"eval/README.md suite 'messy' count drifted from {by_suite['messy']}"
     assert f"`stress` ({by_suite['stress']}:" in readme, f"eval/README.md suite 'stress' count drifted from {by_suite['stress']}"
     assert f"`conversation` ({by_suite['conversation']} follow-ups)" in readme, (
@@ -107,7 +104,7 @@ def test_eval_documentation_tracks_golden_set():
     )
 
     # Invariants for the held-out test split vs calibration split
-    assert by_split["test"] == 125, f"Unexpected test split count: {by_split['test']}"
-    assert by_split["calibration"] == 57, f"Unexpected calibration split count: {by_split['calibration']}"
-    assert test_conv == 9, f"Unexpected conversation test count: {test_conv}"
+    assert by_split["test"] == 52, f"Unexpected test split count: {by_split['test']}"
+    assert by_split["calibration"] == 30, f"Unexpected calibration split count: {by_split['calibration']}"
+    assert test_conv == 3, f"Unexpected conversation test count: {test_conv}"
 

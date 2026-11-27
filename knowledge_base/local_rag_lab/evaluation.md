@@ -1,8 +1,8 @@
 # Evaluation and measured findings
 
-`make eval` runs the real LangGraph pipeline over a fixed synthetic corpus and a golden set of 189 cases, then gates on the results. CI enforces the gates.
-The corpus has six workspaces: engineering, finance, hr (English), zurich (German), geneve (French) and athens (Greek).
-The suites are en, multilingual, conversation, messy (DOCX, XLSX and PDF), graph (multi-hop) and stress (near-duplicate files).
+`make eval` runs the real LangGraph pipeline over a fixed synthetic corpus and a golden set of 82 cases, then gates on the results. CI enforces the gates.
+The corpus has the workspaces engineering, finance, hr, messy and stress.
+The suites are en, conversation, messy (DOCX, XLSX and PDF) and stress (near-duplicate files).
 Each case is either `calibration`, which chooses thresholds, or `test`, which is held out and gated.
 Expected outcomes are answer, abstain, blocked (prompt injection) and denied (no grant).
 

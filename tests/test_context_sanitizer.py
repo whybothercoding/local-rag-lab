@@ -158,7 +158,7 @@ def test_no_policy_document_or_ordinary_question_is_flagged():
     from rag_lab.security.context_sanitizer import scan_user_input
 
     texts = _benign_texts()
-    assert len(texts) > 150
+    assert len(texts) > 100
     flagged = [(t[:60], scan_chunk(t)[1]) for t in texts if not scan_chunk(t)[0]]
     flagged += [(t[:60], scan_user_input(t)[1]) for t in texts if not scan_user_input(t)[0]]
     assert flagged == []

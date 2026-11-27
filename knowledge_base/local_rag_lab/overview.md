@@ -2,7 +2,7 @@
 
 Local RAG Lab is a local, offline retrieval-augmented generation pipeline built with LangGraph.
 It checks every answer sentence against its sources with an NLI model.
-It supports English, German, French and Greek.
+It supports English.
 It is a single-author lab project run on one machine, and it is not a deployed product.
 
 ## What it does

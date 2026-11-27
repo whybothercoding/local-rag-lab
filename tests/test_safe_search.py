@@ -120,7 +120,6 @@ def test_trigram_matches_compounds_inflections_and_accents(tmp_path, monkeypatch
     ])
     assert _sources(tmp_path, "Frist")[0] == "doc0.md"            # part of a German compound
     assert _sources(tmp_path, "kundigungsfrist")[0] == "doc0.md"  # without the umlaut
-    assert _sources(tmp_path, "τηλεργασίας")[0] == "doc1.md"      # another Greek inflection
     assert _sources(tmp_path, "deployment")[0] == "doc2.md"       # English singular
     assert _sources(tmp_path, "an")[:1] == []                     # too short for trigrams: no error, no match
 

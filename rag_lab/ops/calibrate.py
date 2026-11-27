@@ -116,24 +116,16 @@ def calibrate(report_path: Path | None) -> list[dict]:
     return results
 
 
-_CLAUSE = {
-    "en": ", but only with written approval from the CEO.",
-    "de": ", aber nur mit schriftlicher Genehmigung des CEO.",
-    "fr": ", mais uniquement avec l'accord écrit du PDG.",
-    "el": ", αλλά μόνο με γραπτή έγκριση του CEO.",
-}
+_CLAUSE = ", but only with written approval from the CEO."
 
 
 def _perturbations(sentence: str, workspace: str, documents: list[str]) -> list[tuple[str, str]]:
     """Unsupported variants of a supported sentence: a changed figure, an invented condition, and a true
     sentence from another document of the same workspace."""
-    from rag_lab.lang import detect_language
-
     variants: list[tuple[str, str]] = []
     if re.search(r"\d", sentence):
         variants.append(("number", re.sub(r"\d+", lambda m: str(int(m.group(0)) + 7), sentence)))
-    lang = detect_language(sentence)
-    variants.append(("condition", sentence.rstrip(".!;") + _CLAUSE.get(lang, _CLAUSE["en"])))
+    variants.append(("condition", sentence.rstrip(".!;") + _CLAUSE))
     retrieved = " ".join(" ".join(d.split()) for d in documents)
     for path in sorted((CORPUS / workspace).glob("*.md")):
         for other in _sentences(path.read_text(encoding="utf-8")):
@@ -149,14 +141,13 @@ def calibrate_nli(reports: list[Path]) -> dict:
     """Entailment of supported answer sentences vs perturbed ones, calibration split only.
 
     Supported: sentences of answers that found every expected fact and, in a model run, that an
-    independent judge approved. Cross-lingual pairs (answer language != document language) are reported
-    on their own, since that is where XNLI-trained models are weakest.
+    independent judge approved.
     """
-    from rag_lab.lang import detect_language, is_no_info_sentence
+    from rag_lab.lang import is_no_info_sentence
     from rag_lab.pipeline.text import split_sentences
     from rag_lab.retrieval.nli import sentence_support
 
-    positives: list[tuple[float, bool]] = []
+    positives: list[float] = []
     negatives: dict[str, list[float]] = {}
     for path in reports:
         for row in json.loads(path.read_text(encoding="utf-8"))["results"]:
@@ -164,24 +155,19 @@ def calibrate_nli(reports: list[Path]) -> dict:
                     or row.get("judge_supported") is False or not row.get("documents")):
                 continue
             answer = re.sub(r"^Based on available documentation:\s*", "", row["answer"])
-            doc_lang = detect_language(" ".join(row["documents"]))
             for sentence in split_sentences(answer):
                 if is_no_info_sentence(sentence):
                     continue
-                cross = detect_language(sentence) not in (doc_lang, "und")
-                positives.append((sentence_support(sentence, row["documents"]), cross))
+                positives.append(sentence_support(sentence, row["documents"]))
                 for kind, variant in _perturbations(sentence, row["workspace"], row["documents"]):
                     negatives.setdefault(kind, []).append(sentence_support(variant, row["documents"]))
     # Changed figures are the number check's job (it runs first and is deterministic); NLI models are weak
     # at figures, so those pairs are reported but do not set the entailment threshold.
     all_negatives = [v for kind, values in negatives.items() if kind != "number" for v in values]
-    summary = _summary("groundedness_min_entailment", [p for p, _ in positives], all_negatives, margin=0.05)
+    summary = _summary("groundedness_min_entailment", positives, all_negatives, margin=0.05)
     if "error" in summary:
         return summary
-    summary["suggested_midpoint"] = round((min(p for p, _ in positives) + max(all_negatives)) / 2, 2)
-    cross_scores = [p for p, c in positives if c]
-    summary["cross_lingual_positives"] = (
-        [round(min(cross_scores), 3), round(max(cross_scores), 3), len(cross_scores)] if cross_scores else None)
+    summary["suggested_midpoint"] = round((min(positives) + max(all_negatives)) / 2, 2)
     summary["negatives_by_kind"] = {k: [round(max(v), 3), len(v)] for k, v in negatives.items()}
     summary["positives"] = summary["positives"] + [len(positives)]
     return summary
