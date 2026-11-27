@@ -37,10 +37,6 @@ def test_runtime_data_is_still_ignored_at_the_root_only():
     assert _ignored([ROOT / "rag_lab" / "lang" / "data" / "en.json"]) == []
 
 
-def test_the_rust_lockfile_is_tracked_for_reproducible_wheels():
-    assert _ignored([ROOT / "crates" / "rag_accel" / "Cargo.lock"]) == []
-
-
 def test_the_license_is_declared_once_and_agrees_everywhere():
     """The README said Apache-2.0 while pyproject.toml said MIT and no LICENSE file existed."""
     config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))

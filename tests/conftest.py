@@ -56,16 +56,6 @@ if not settings.db_uri.startswith(f"sqlite:///{_scratch_dir}"):
 TEST_PASSWORD = "correct-horse-battery"
 
 
-@pytest.fixture(autouse=True)
-def _fresh_accelerator_state():
-    """A test that makes the native scanner fail must not leave the process looking degraded for the next one."""
-    from rag_lab import accel
-
-    accel._state.update(calls=0, noted=False)
-    yield
-    accel._state.update(calls=0, noted=False)
-
-
 @pytest.fixture
 def rollback_index(tmp_path, monkeypatch):
     """A real, indexed workspace named 'default'. The pipeline retrieves from it; nothing is injected."""

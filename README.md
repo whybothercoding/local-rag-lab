@@ -61,7 +61,7 @@ make test                     # the full suite; needs no service
 make eval                     # offline benchmark gates over eval/golden.json
 ```
 
-For real model answers run `ollama serve` and `make ollama-pull` (`qwen3:8b`, about 5 GB). Without a model server the app quotes the sources itself and labels the answer as extractive. `make status` shows the health of models, accelerator, LLM, keys, workspaces and audit chain; `make verify-models` checks the pinned weights offline. The Rust accelerator is optional: `make setup` installs or builds it when it can (`make rust-build` to build by hand).
+For real model answers run `ollama serve` and `make ollama-pull` (`qwen3:8b`, about 5 GB). Without a model server the app quotes the sources itself and labels the answer as extractive. `make status` shows the health of models, LLM, keys, workspaces and audit chain; `make verify-models` checks the pinned weights offline.
 
 ## Settings
 
@@ -75,7 +75,6 @@ Set these in `.env` (see `.env.example`); every setting and its default is in `r
 | `RETRIEVAL_DENSE_K`, `RETRIEVAL_SPARSE_K`, `RETRIEVAL_FUSION_TOP_N`, `RETRIEVAL_RERANK_TOP_K` | 5, 5, 8, 3 | candidate pool and final passages |
 | `MAX_RETRIEVAL_RETRIES`, `MAX_GENERATION_RETRIES` | 2, 1 | query rewrites and regenerations |
 | `RETENTION_DAYS` | 183 | age at which `make retention` prunes audit records and idle checkpoints |
-| `RAG_ACCEL` | `preferred` | `required` refuses to start without the Rust accelerator |
 
 Relevance and grading thresholds are calibrated per model profile (`make calibrate-models`): do not reuse them across models.
 
@@ -167,11 +166,10 @@ make typecheck      # mypy
 make graph          # re-export docs/architecture.mmd after changing graph edges
 ```
 
-CI runs lint, mypy and the suite twice (online and offline). Separate workflows score the real model (weekly, never gating), run security scans and build the accelerator wheels.
+CI runs lint, mypy and the suite twice (online and offline). Separate workflows score the real model (weekly, never gating) and run security scans.
 
 ```text
 rag_lab/         pipeline, retrieval, ingestion, security, storage, lang, ops, ui
-crates/          Rust accelerator for the injection scan
 eval/            golden set, corpora, baselines, measurements
 tests/           test suite
 knowledge_base/  the shipped workspace

@@ -23,7 +23,6 @@ Without a chat model, a deterministic extractive answerer quotes the sources ins
 ## Stack
 
 Python 3.11 to 3.14, LangGraph, in-process ONNX embeddings, reranker and NLI models, ChromaDB as the vector store, SQLite FTS5 for BM25, SQLite for state, and a Streamlit web UI.
-An optional Rust accelerator in `crates/rag_accel` speeds up injection scanning, with a Python fallback.
 The license is Apache-2.0.
 
 ## Quickstart

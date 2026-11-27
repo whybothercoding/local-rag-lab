@@ -18,10 +18,8 @@ def test_a_dead_vector_store_is_reported_unhealthy(monkeypatch):
 
 
 def test_status_exits_1_when_the_vector_store_is_down(rollback_index, capsys, monkeypatch):
-    from rag_lab import accel
     from rag_lab.storage.workspace_manager import print_status
 
-    monkeypatch.setattr(accel, "status", lambda: accel.AccelStatus("preferred", True, version="test"))
     monkeypatch.setattr(vs, "vector_store_status", lambda: (False, "embedded Chroma at x is unreachable (OSError): dense retrieval is unavailable"))
     monkeypatch.setattr("rag_lab.storage.workspace_manager.vector_store_status", vs.vector_store_status)
     code = print_status()
@@ -30,10 +28,8 @@ def test_status_exits_1_when_the_vector_store_is_down(rollback_index, capsys, mo
 
 
 def test_status_is_healthy_by_default(rollback_index, capsys, monkeypatch):
-    from rag_lab import accel
     from rag_lab.storage.workspace_manager import print_status
 
-    monkeypatch.setattr(accel, "status", lambda: accel.AccelStatus("preferred", True, version="test"))
     code = print_status()
     out = capsys.readouterr().out
     assert code == 0, out
