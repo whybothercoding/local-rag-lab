@@ -23,7 +23,6 @@ class GraphState(TypedDict, total=False):
     citations: List[str]
     generation: str
     intent: str
-    cache_hit: bool
     is_safe: bool
     grade_status: str
     hallucination_status: str

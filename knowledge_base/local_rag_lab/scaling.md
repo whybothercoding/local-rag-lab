@@ -1,15 +1,11 @@
 # Scaling options
 
-Nothing here is needed on one laptop. `make setup && make models && make ui` uses embedded Chroma, a SQLite semantic cache and Ollama or the in-process extractive answerer.
+Nothing here is needed on one laptop. `make setup && make models && make ui` uses embedded Chroma and Ollama or the in-process extractive answerer.
 Every option below is off by default, starts nothing on its own, and can be turned off again by deleting one line of `.env`.
 
 ## Vector store
 
 Vectors are stored in embedded Chroma. Chunk text is stored unencrypted, so use disk encryption.
-
-## Shared semantic cache
-
-`CACHE_BACKEND=postgres` with `CACHE_DB_URI` lets several UI processes share one sealed cache. All of them must use the same data key.
 
 ## PostgreSQL
 

@@ -11,7 +11,7 @@ Defaults match docker-compose.yml and the models a fresh `make setup` machine do
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, fields
 
 from dotenv import load_dotenv
 
@@ -59,7 +59,6 @@ MODEL_PROFILES: dict[str, dict[str, str]] = {
         "relevance_min_rerank_score": "0.0",
         "groundedness_cross_encoder_threshold": "-3.5",
         "relevance_cross_encoder_threshold": "-6.0",
-        "semantic_cache_similarity_threshold": "0.92",
         "relevance_gate": "similarity",
         "rerank_keep_margin": "1000",
         "chitchat_min_similarity": "2.0",
@@ -73,7 +72,6 @@ MODEL_PROFILES: dict[str, dict[str, str]] = {
         "relevance_min_rerank_score": "-4.5",
         "groundedness_cross_encoder_threshold": "-3.0",
         "relevance_cross_encoder_threshold": "-6.0",
-        "semantic_cache_similarity_threshold": "0.92",
         "relevance_gate": "reranker",
         "rerank_keep_margin": "5.0",
         "chitchat_min_similarity": "0.56",
@@ -88,7 +86,6 @@ MODEL_PROFILES: dict[str, dict[str, str]] = {
         "relevance_min_rerank_score": "-4.5",
         "groundedness_cross_encoder_threshold": "-3.0",
         "relevance_cross_encoder_threshold": "-6.0",
-        "semantic_cache_similarity_threshold": "0.94",
         "relevance_gate": "reranker",
         "rerank_keep_margin": "5.0",
         "chitchat_min_similarity": "0.88",
@@ -123,7 +120,6 @@ class Settings:
     uploads_dir: str
     knowledge_base_dir: str
     audit_db_path: str
-    cache_db_path: str
     access_policy_path: str
     access_key_path: str
     # Encrypts audit payloads and checkpoint state. Keep its backup custody separate from the backups themselves.
@@ -140,10 +136,6 @@ class Settings:
     # Whether `make recover` (the operator-run break-glass for a locked-out account) may run. On by default: this
     # is a local-first tool and its operator owns the machine. Turn it off on a shared host.
     local_recovery: bool
-    # --- scaling options, all off by default (README.md, Scaling) ---------------------------------------------------
-    # Where the semantic cache lives: "sqlite" (default, a local file) or "postgres" (shared by several UI processes).
-    cache_backend: str
-    cache_db_uri: str = field(repr=False)
     # The native accelerator (rag_accel): "preferred" uses it and falls back, loudly, to pure Python when it is
     # missing; "required" refuses to start without it. See rag_lab/accel.py.
     rag_accel: str
@@ -179,8 +171,6 @@ class Settings:
     nli_pair_min_overlap: float
     models_dir: str
 
-    # --- retrieval and grading -------------------------------------------------------------------
-    semantic_cache_similarity_threshold: float
     # Relevance gate: retrieval abstains unless the best chunk clears one of these. Calibrated on the
     # eval calibration split (see eval/README.md): answerable questions scored similarity 0.72-0.91 and
     # coverage 0.50-1.00; out-of-scope ones 0.42-0.54 and 0.00-0.25. The thresholds sit in those gaps.
@@ -221,7 +211,6 @@ class Settings:
             uploads_dir=_env("UPLOADS_DIR", str(ROOT / "uploads")),
             knowledge_base_dir=_env("KNOWLEDGE_BASE_DIR", str(ROOT / "knowledge_base")),
             audit_db_path=_env("AUDIT_DB_PATH", str(ROOT / "data" / "audit.db")),
-            cache_db_path=_env("CACHE_DB_PATH", str(ROOT / "data" / "cache.db")),
             access_policy_path=_env("ACCESS_POLICY_PATH", str(ROOT / "access_policy.json")),
             access_key_path=_env("ACCESS_KEY_PATH", str(ROOT / "data" / "access.key")),
             data_key_path=_env("DATA_KEY_PATH", str(ROOT / "data" / "data.key")),
@@ -232,8 +221,6 @@ class Settings:
             key_envelope=_env("KEY_ENVELOPE", "").strip(),
             local_recovery=_flag("LOCAL_RECOVERY", "on"),
             rag_accel=_env("RAG_ACCEL", "preferred").strip().lower(),
-            cache_backend=_env("CACHE_BACKEND", "sqlite").strip().lower(),
-            cache_db_uri=_env("CACHE_DB_URI", ""),
             backup_dir=_env("BACKUP_DIR", str(ROOT / "backups")),
             retention_days=int(_env("RETENTION_DAYS", "183")),
             max_source_bytes=int(_env("MAX_SOURCE_BYTES", str(25 * 1024 * 1024))),
@@ -254,7 +241,6 @@ class Settings:
             groundedness_min_entailment=float(_env("GROUNDEDNESS_MIN_ENTAILMENT", "0.7")),
             nli_pair_min_overlap=float(_env("NLI_PAIR_MIN_OVERLAP", "0.25")),
             models_dir=_env("MODELS_DIR", str(ROOT / "models")),
-            semantic_cache_similarity_threshold=float(_env("SEMANTIC_CACHE_SIMILARITY_THRESHOLD", profile["semantic_cache_similarity_threshold"])),
             relevance_min_similarity=float(_env("RELEVANCE_MIN_SIMILARITY", profile["relevance_min_similarity"])),
             relevance_gate=_env("RELEVANCE_GATE", profile["relevance_gate"]),
             relevance_min_rerank_score=float(_env("RELEVANCE_MIN_RERANK_SCORE", profile["relevance_min_rerank_score"])),

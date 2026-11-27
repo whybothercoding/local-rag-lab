@@ -24,7 +24,6 @@ POSTGRES_TEST_URI = os.environ.get("POSTGRES_TEST_URI") or (
 _scratch_dir = tempfile.mkdtemp(prefix="rag-test-")
 atexit.register(shutil.rmtree, _scratch_dir, ignore_errors=True)
 os.environ["AUDIT_DB_PATH"] = os.path.join(_scratch_dir, "audit.db")
-os.environ["CACHE_DB_PATH"] = os.path.join(_scratch_dir, "cache.db")
 os.environ["ACCESS_POLICY_PATH"] = os.path.join(_scratch_dir, "access_policy.json")
 os.environ["ACCESS_KEY_PATH"] = os.path.join(_scratch_dir, "access.key")
 os.environ["DATA_KEY_PATH"] = os.path.join(_scratch_dir, "data.key")
@@ -38,10 +37,6 @@ os.environ["KEY_SERVICE"] = "local-rag-lab-pytest"
 os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"
 # A .env file may set these for real use; tests get no second anchor location unless they ask for one.
 os.environ["AUDIT_ANCHOR_COPY_DIR"] = ""
-# The shared cache stays off: a .env that enables it must never make a test write to a real service. Its tests opt in
-# with their own namespace (test_shared_cache.py).
-os.environ["CACHE_BACKEND"] = "sqlite"
-os.environ["CACHE_DB_URI"] = ""
 os.environ["BACKUP_DIR"] = os.path.join(_scratch_dir, "backups")
 os.environ["DB_URI"] = f"sqlite:///{os.path.join(_scratch_dir, 'checkpoints.db')}"
 # Indexes and uploads too: no test may write to the repository's chroma_data/, bm25_indices/, or uploads/.
@@ -56,14 +51,12 @@ os.environ["LLM_PROVIDER"] = "deterministic"
 from rag_lab.config import settings  # noqa: E402
 
 # Fail fast if anything imported settings before the redirect above: tests would write real keys and data.
-for _field in ("audit_db_path", "cache_db_path", "access_policy_path", "access_key_path", "data_key_path",
+for _field in ("audit_db_path", "access_policy_path", "access_key_path", "data_key_path",
                "anchor_path", "backup_dir", "chroma_path", "bm25_dir", "uploads_dir"):
     if not str(getattr(settings, _field)).startswith(_scratch_dir):
         raise RuntimeError(f"settings.{_field} was built before the test redirect: {getattr(settings, _field)}")
 if settings.key_store != "file" or settings.key_envelope or settings.audit_anchor_copy_dir:
     raise RuntimeError("key storage or the anchor copy directory was built before the test redirect")
-if settings.cache_backend != "sqlite":
-    raise RuntimeError("a scaling option was built before the test redirect: tests must not reach a real service")
 if not settings.db_uri.startswith(f"sqlite:///{_scratch_dir}"):
     raise RuntimeError(f"settings.db_uri was built before the test redirect: {settings.db_uri}")
 
@@ -78,39 +71,6 @@ def _fresh_accelerator_state():
     accel._state.update(calls=0, noted=False)
     yield
     accel._state.update(calls=0, noted=False)
-
-
-@pytest.fixture(params=["sqlite", "postgres"])
-def cache_backend(request, monkeypatch):
-    """Run a test against the SQLite cache and against the shared PostgreSQL cache (CACHE_BACKEND=postgres).
-
-    The Postgres run uses the dedicated `<database>_pytest` database of the `postgres_uri` fixture, so it skips (or, with
-    REQUIRE_POSTGRES=1, fails) exactly like the checkpointer tests do. The shared table is emptied around every test.
-    """
-    from rag_lab.retrieval import cache_index
-    from rag_lab.retrieval import semantic_cache as sc
-
-    if request.param == "postgres":
-        uri = request.getfixturevalue("postgres_uri")
-        monkeypatch.setattr(settings, "cache_backend", "postgres")
-        monkeypatch.setattr(settings, "cache_db_uri", uri)
-        sc.clear_cache()
-    cache_index.forget()
-    yield request.param
-    if request.param == "postgres":
-        sc.clear_cache()
-    cache_index.forget()
-
-
-@pytest.fixture(autouse=True)
-def _clean_cache_each_test(monkeypatch):
-    from rag_lab.retrieval import semantic_cache
-    from rag_lab.retrieval.semantic_cache import clear_cache
-
-    monkeypatch.setattr(semantic_cache, "_flush_not_before", 0.0)  # a broken-database test must not mute the next one
-    clear_cache()
-    yield
-    clear_cache()
 
 
 @pytest.fixture

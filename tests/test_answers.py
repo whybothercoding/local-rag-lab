@@ -5,13 +5,10 @@ from langgraph.checkpoint.memory import MemorySaver
 
 from rag_lab.pipeline.state import ABSTAIN_MESSAGE
 from rag_lab.pipeline.graph import workflow
-from rag_lab.retrieval.semantic_cache import cache_key
-from rag_lab.pipeline.entry import cache_lookup_node, SEMANTIC_CACHE
 from rag_lab.pipeline.generation import generate_node
 from rag_lab.pipeline.retrieval import hybrid_retrieval_node
 from rag_lab.security.audit import list_rejections, record
 from conftest import token_for
-from rag_lab.ingestion.ingest import ingest_workspace
 from rag_lab.config import settings
 
 ROLLBACK_QUESTION = "What is the rollback SLA?"
@@ -35,7 +32,6 @@ def _run_until_review(engine, thread: str, question: str) -> dict:
         "citations": [],
         "generation": "",
         "intent": "",
-        "cache_hit": False,
         "is_safe": True,
         "grade_status": "",
         "hallucination_status": "",
@@ -101,24 +97,6 @@ def test_relevant_question_is_answered_from_its_citation(rollback_index):
 
 
 # --- G17: cache invalidation ------------------------------------------------
-
-def test_reindexing_changes_the_cache_key(rollback_index):
-    before = cache_key("default", ROLLBACK_QUESTION)
-    (rollback_index / "company_policy.md").write_text("Rollback SLA is strictly under 3 minutes.", encoding="utf-8")
-    assert ingest_workspace("default", str(rollback_index)).ok
-    assert cache_key("default", ROLLBACK_QUESTION) != before
-
-
-def test_cached_answer_is_not_served_after_reindexing(rollback_index):
-    SEMANTIC_CACHE.clear()
-    state = {"sanitized_question": ROLLBACK_QUESTION, "workspace_id": "default", "telemetry": {}}
-    SEMANTIC_CACHE[cache_key("default", ROLLBACK_QUESTION)] = "Old answer from the previous index."
-    assert cache_lookup_node(state)["cache_hit"] is True
-
-    (rollback_index / "company_policy.md").write_text("Rollback SLA is strictly under 3 minutes.", encoding="utf-8")
-    assert ingest_workspace("default", str(rollback_index)).ok
-    assert cache_lookup_node(state)["cache_hit"] is False
-
 
 # --- G18: failures are recorded, never hidden -------------------------------
 
@@ -205,7 +183,6 @@ def test_auto_approve_grant_releases_answer_without_human_pause(rollback_index):
             "citations": [],
             "generation": "",
             "intent": "",
-            "cache_hit": False,
             "is_safe": True,
             "grade_status": "",
             "hallucination_status": "",
@@ -224,33 +201,6 @@ def test_auto_approve_grant_releases_answer_without_human_pause(rollback_index):
         assert "rollback sla is strictly under 5 minutes" in state.values.get("generation", "").lower()
     finally:
         set_grant("dave", "default", [])
-
-
-@pytest.mark.parametrize("model_works", [True, False])
-def test_an_extractive_fallback_answer_is_not_cached(rollback_index, monkeypatch, request, model_works):
-    """The cache fingerprint sees the setting, not the fallback: once the model is back, it must answer itself."""
-    from langchain_core.messages import AIMessage
-
-    from rag_lab.retrieval.semantic_cache import cache_stats
-    from rag_lab.security.access import set_grant
-
-    class Model:
-        def invoke(self, prompt):
-            if not model_works:
-                raise TimeoutError("model did not respond")
-            return AIMessage(content="Rollback SLA is strictly under 5 minutes.")
-
-    set_grant("carol", "default", ["query", "auto_approve"])
-    request.addfinalizer(lambda: set_grant("carol", "default", ["query"]))  # the seeded policy is shared
-    monkeypatch.setattr("rag_lab.pipeline.llm_provider.get_chat_llm", lambda *a, **k: Model())
-    engine = workflow.compile(checkpointer=MemorySaver())
-    config = {"configurable": {"thread_id": f"t-fallback-{model_works}"}}
-    for _ in engine.stream({"workspace_id": "default", "session_id": "s", "principal_token": token_for("carol"),
-                            "question": ROLLBACK_QUESTION, "history": []}, config=config):
-        pass
-    state = engine.get_state(config)
-    assert not state.next and "5 minutes" in state.values["generation"]  # released either way
-    assert cache_stats()["total_entries"] == (1 if model_works else 0)
 
 
 @pytest.mark.parametrize("reply, refusal", [
@@ -291,10 +241,8 @@ def test_the_extractive_answerer_quoting_such_a_sentence_is_not_an_abstention(mo
     assert state["telemetry"]["abstained"] is False and "right of appeal" in state["generation"]
 
 
-def test_a_worded_refusal_is_released_without_citations_and_not_cached(rollback_index, monkeypatch, request):
+def test_a_worded_refusal_is_released_without_citations(rollback_index, monkeypatch, request):
     from langchain_core.messages import AIMessage
-
-    from rag_lab.retrieval.semantic_cache import cache_stats
     from rag_lab.security.access import set_grant
 
     class Model:
@@ -312,4 +260,3 @@ def test_a_worded_refusal_is_released_without_citations_and_not_cached(rollback_
     state = engine.get_state(config)
     assert not state.next and state.values["telemetry"]["model_refused"] is True
     assert state.values["generation"] == ABSTAIN_MESSAGE and state.values["citations"] == []
-    assert cache_stats()["total_entries"] == 0

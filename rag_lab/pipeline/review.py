@@ -5,7 +5,6 @@ from typing import Any
 
 from langgraph.types import interrupt
 
-from rag_lab.retrieval.semantic_cache import store_cache
 from rag_lab.security.access import authorize
 from rag_lab.security.access import clearance_covers
 from rag_lab.security.access import get_user_clearance
@@ -13,9 +12,9 @@ from rag_lab.security.access import verify_token
 from rag_lab.security.audit import record as audit_record
 from rag_lab.security.redaction import redact_pii
 
-from rag_lab.lang import detect_language, is_abstain_message, rejection_notice
+from rag_lab.lang import detect_language, rejection_notice
 from rag_lab.pipeline.context import MAX_HISTORY_TURNS
-from rag_lab.pipeline.state import ABSTAIN_MESSAGE, BLOCKING_DEGRADED_PREFIXES, StateInput, _sha256
+from rag_lab.pipeline.state import BLOCKING_DEGRADED_PREFIXES, StateInput, _sha256
 
 
 def _normalize_decision(raw: Any) -> dict[str, str]:
@@ -59,7 +58,6 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
     ws_id = state.get("workspace_id", "default")
     principal = state.get("principal", "") or verify_token(str(state.get("principal_token", "")))
     requester_clearance = state.get("principal_clearance") or get_user_clearance(principal)
-    abstained = gen == ABSTAIN_MESSAGE or is_abstain_message(gen) or bool(state.get("telemetry", {}).get("abstained"))
 
     # auto_approve skips the human gate only for answers that passed every automated check.
     reasons = _review_reasons(state)
@@ -129,23 +127,6 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
     if approved:
         # Only released answers become conversation context for later follow-ups.
         history = (history + [{"question": display_q, "asked": asked, "answer": gen, "released": True}])[-MAX_HISTORY_TURNS:]
-
-        q = state.get("original_question") or state.get("sanitized_question", "")
-        clearance = get_user_clearance(principal) if principal else "public"
-        cites = list(state.get("citations", []))
-        # An abstention is not an answer worth remembering: the next question may find the documents. Neither is
-        # the extractive stand-in for an unavailable model: the cache fingerprint sees the setting ("auto"), not the
-        # fallback, so it would keep being served after the model is back.
-        if not abstained and not state.get("telemetry", {}).get("generation_fallback"):
-            store_cache(
-                workspace_id=ws_id,
-                query=q,
-                clearance=clearance,
-                generation=gen,
-                citations=cites,
-                reviewed=not auto,
-                approved_by=review["approver"],
-            )
 
         return {"generation": gen, "history": history}
 

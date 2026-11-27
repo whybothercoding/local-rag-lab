@@ -711,7 +711,6 @@ def test_concurrent_policy_updates_do_not_drop_writes(policy_path):
 
 def test_reviewer_clearance_hierarchy_and_auto_approve_safety_gates(mocker):
     from rag_lab.security.access import set_grant, set_user_clearance
-    from rag_lab.pipeline.state import ABSTAIN_MESSAGE
     from rag_lab.pipeline.review import human_in_the_loop_node
 
     # 1. Auto-approve user STILL pauses at human review when answer failed grading or has security warning
@@ -736,23 +735,6 @@ def test_reviewer_clearance_hierarchy_and_auto_approve_safety_gates(mocker):
         assert event["data"]["approver"] == "alice"
         assert "groundedness check did not pass (circuit_break)" in event["data"]["review_reasons"]
 
-        # 2. Abstained answers are never stored in semantic cache even when approved
-        from rag_lab.retrieval.semantic_cache import lookup_cache
-        human_in_the_loop_node({
-            "workspace_id": "default",
-            "principal": "carol",
-            "principal_clearance": "public",
-            "original_question": "Unanswerable question?",
-            "sanitized_question": "unanswerable question?",
-            "generation": ABSTAIN_MESSAGE,
-            "citations": [],
-            "hallucination_status": "grounded",
-            "relevance_status": "relevant",
-            "degraded": [],
-            "history": [],
-            "telemetry": {"abstained": True},
-        })
-        assert lookup_cache("default", "Unanswerable question?", "public")["hit"] is False
     finally:
         set_grant("carol", "default", ["query"])
 

@@ -1,12 +1,10 @@
-"""Entry stages: identity and injection guardrail, semantic cache lookup, intent routing, chitchat."""
+"""Entry stages: identity and injection guardrail, intent routing, chitchat."""
 from __future__ import annotations
 
 from typing import Any
+import math
 import time
 
-from rag_lab.retrieval.semantic_cache import PersistentCitationsCache
-from rag_lab.retrieval.semantic_cache import PersistentSemanticCache
-from rag_lab.retrieval.semantic_cache import lookup_cache
 from rag_lab.security.access import authorize
 from rag_lab.security.access import get_user_clearance
 from rag_lab.security.access import verify_token
@@ -14,7 +12,7 @@ from rag_lab.security.audit import record as audit_record
 from rag_lab.security.context_sanitizer import scan_user_input
 from rag_lab.security.redaction import redact_pii
 
-from rag_lab.pipeline.state import StateInput, _sha256
+from rag_lab.pipeline.state import StateInput
 from rag_lab.config import settings
 from rag_lab.lang import (
     CHITCHAT_EXAMPLES,
@@ -27,14 +25,7 @@ from rag_lab.lang import (
     words,
 )
 from rag_lab.retrieval.embedding_provider import embedding_fingerprint, get_embedding_model
-from rag_lab.retrieval.semantic_cache import _cosine_similarity
 from rag_lab.pipeline.text import _content_terms
-
-
-SEMANTIC_CACHE = PersistentSemanticCache()
-
-
-SEMANTIC_CACHE_CITATIONS = PersistentCitationsCache()
 
 
 def prepare_pipeline_input(
@@ -62,7 +53,6 @@ def prepare_pipeline_input(
         "citations": [],
         "generation": "",
         "intent": "",
-        "cache_hit": False,
         "is_safe": True,
         "grade_status": "",
         "hallucination_status": "",
@@ -154,58 +144,6 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
     }
 
 
-def cache_lookup_node(state: StateInput) -> dict[str, Any]:
-    t0 = time.perf_counter()
-    query = state.get("original_question") or state.get("sanitized_question", "")
-    ws_id = state.get("workspace_id", "default")
-    principal = state.get("principal", "") or verify_token(str(state.get("principal_token", "")))
-    clearance = get_user_clearance(principal) if principal else "public"
-    telemetry = dict(state.get("telemetry", {}))
-
-    # A caller who is not on auto_approve is only served answers a person approved.
-    may_use_unreviewed = bool(principal and authorize(principal, ws_id, "auto_approve"))
-    cache_res = lookup_cache(
-        workspace_id=ws_id,
-        query=query,
-        clearance=clearance,
-        include_unreviewed=may_use_unreviewed,
-    )
-    telemetry["cache_lookup_latency_ms"] = round((time.perf_counter() - t0) * 1000, 2)
-
-    if cache_res.get("hit"):
-        telemetry["cache_hit"] = True
-        telemetry["cache_hit_type"] = cache_res.get("hit_type", "exact")
-        telemetry["cache_similarity"] = cache_res.get("similarity", 1.0)
-        telemetry["cache_approved_by"] = cache_res.get("approved_by", "")
-        cached = cache_res["generation"]
-        # An empty citation list is a real answer (the normal case for an abstention): "or" would read it
-        # as missing and fall back to the thread's stale citations from the previous turn.
-        cached_citations = cache_res.get("citations", [])
-        audit_record(
-            "cache_hit",
-            workspace_id=ws_id,
-            session_id=state.get("session_id", ""),
-            data={
-                "query": query,
-                "hit_type": telemetry["cache_hit_type"],
-                "similarity": telemetry["cache_similarity"],
-                "approved_by": telemetry["cache_approved_by"],
-                "answer_sha256": _sha256(str(cached)),
-            },
-        )
-        return {
-            "cache_hit": True,
-            "generation": str(cached),
-            "citations": cached_citations,
-            "telemetry": telemetry,
-        }
-
-    telemetry["cache_hit"] = False
-    if cache_res.get("error"):
-        telemetry["cache_error"] = cache_res["error"]
-    return {"cache_hit": False, "telemetry": telemetry}
-
-
 def router_node(state: StateInput) -> dict[str, Any]:
     tokens = words(state.get("sanitized_question", ""))
     cleaned = " ".join(tokens)
@@ -223,6 +161,13 @@ def router_node(state: StateInput) -> dict[str, Any]:
 
 
 _EXAMPLE_VECTORS: dict[str, list[list[float]]] = {}
+
+
+def _cosine_similarity(vec_a: list[float], vec_b: list[float]) -> float:
+    if len(vec_a) != len(vec_b) or not vec_a:
+        return 0.0
+    norm = math.sqrt(sum(a * a for a in vec_a)) * math.sqrt(sum(b * b for b in vec_b))
+    return sum(a * b for a, b in zip(vec_a, vec_b)) / norm if norm > 0.0 else 0.0
 
 
 def _chitchat_similarity(question: str) -> float:

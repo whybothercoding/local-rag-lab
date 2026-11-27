@@ -22,7 +22,7 @@ Sessions use signed, revocable tokens.
 Keys live in the OS keychain, or in owner-only files when no keychain exists (`KEY_STORE=auto|file|keyring`).
 Optional TOTP is available for owners and admins (`make totp-enroll`). A code can be spent only once, for a newer time step.
 Owners reset other accounts. A sole owner who is locked out recovers with `make recover`, a break-glass command run at this machine's terminal and audited. `LOCAL_RECOVERY=off` disables it.
-State, cache entries and checkpoints are sealed with AES-256-GCM.
+State and checkpoints are sealed with AES-256-GCM.
 
 ## Audit log
 

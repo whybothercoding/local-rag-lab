@@ -8,8 +8,7 @@ A local, offline retrieval-augmented generation pipeline (LangGraph) that checks
 
 ## What it does
 
-- **Self-correcting pipeline:** guardrail, cache, router, hybrid retrieval (dense + SQLite FTS5/BM25, reranker), relevance and groundedness grading, query rewriting and regeneration with bounded retries, then release or human review. Follow-ups are rewritten into standalone questions from released turns only.
-- **Sealed semantic cache:** released answers (not the extractive stand-in for an unavailable model) are reused only within the same workspace and index version, and never above the reader's clearance (AES-256-GCM).
+- **Self-correcting pipeline:** guardrail, router, hybrid retrieval (dense + SQLite FTS5/BM25, reranker), relevance and groundedness grading, query rewriting and regeneration with bounded retries, then release or human review. Follow-ups are rewritten into standalone questions from released turns only.
 - **Documents:** Markdown, text, PDF (cited by page), DOCX, XLSX and other office formats; table rows keep their column names.
 - **Grounding by sentence:** figures absent from the sources are rejected first, then each answer sentence must be entailed by a source sentence (pinned fp32 multilingual NLI model).
 - **Offline at runtime:** no network after `make models` (`HF_HUB_OFFLINE=1`). Models are pinned by SHA-256. Chat model: Ollama (`qwen3:8b`).
@@ -20,8 +19,6 @@ A local, offline retrieval-augmented generation pipeline (LangGraph) that checks
                  │ (pass)
           [contextualize]   (follow-up -> standalone question)
                  │
-           [cache_lookup] ──(hit)──> [END]
-                 │ (miss)
              [router] ──(chitchat)──> [chitchat] ──> [END]
                  │ (rag)
              [retrieve] <──────── [rewrite] <──────────────────┐
@@ -77,7 +74,7 @@ Set these in `.env` (see `.env.example`); every setting and its default is in `r
 | `OLLAMA_MODEL` | `qwen3:8b` | chat model name |
 | `RETRIEVAL_DENSE_K`, `RETRIEVAL_SPARSE_K`, `RETRIEVAL_FUSION_TOP_N`, `RETRIEVAL_RERANK_TOP_K` | 5, 5, 8, 3 | candidate pool and final passages |
 | `MAX_RETRIEVAL_RETRIES`, `MAX_GENERATION_RETRIES` | 2, 1 | query rewrites and regenerations |
-| `RETENTION_DAYS` | 183 | age at which `make retention` prunes audit records, idle checkpoints and cached answers (the cache also skips expired entries on read) |
+| `RETENTION_DAYS` | 183 | age at which `make retention` prunes audit records and idle checkpoints |
 | `RAG_ACCEL` | `preferred` | `required` refuses to start without the Rust accelerator |
 
 Relevance and grading thresholds are calibrated per model profile (`make calibrate-models`): do not reuse them across models.
@@ -126,9 +123,7 @@ make reviews                       # paused threads; then make review / approve 
 
 Put files in `knowledge_base/<workspace>/` or upload them to `uploads/<workspace>/` (merged; `knowledge_base/` wins). `make workspaces`, `make create-workspace WS=<ws>` and `make delete-workspace WS=<ws>` manage them. Then `make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]`; unchanged files are skipped. A `clearance:` front-matter tag or a folder `.clearance` file sets the level, and an unknown one rejects the file. Limits, by design: no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order), headings only from Markdown and DOCX, no images, charts or legacy `.doc`/`.xls`/`.ppt`.
 
-## Optional shared cache (off by default)
-
-`CACHE_BACKEND=postgres` with `CACHE_DB_URI` lets several UI processes share one sealed semantic cache. Every process needs the same data key, access key and index manifests; across hosts use `KEY_STORE=file` with one distributed key file. `make backup` does not cover it.
+## Scaling limits
 
 **What does not scale** (local files): the vector index (`chroma_data/`, chunk text in the clear), the keyword index (`bm25_indices/`), source documents, the audit log (`data/audit.db`) and anchors, the access policy (`access_policy.json`) and the keys. SQLite over a network file system is not safe.
 
@@ -149,7 +144,6 @@ On Docker Desktop the proxy reaches a loopback-bound Streamlit. On Linux (untest
 | PII at rest | redacted before checkpoints and audit; checkpoints sealed with AES-256-GCM |
 | Audit tampering | append-only triggers, HMAC hash chain, signed anchors |
 | Model tampering | SHA-256 pin on every ONNX model; offline at runtime |
-| Cache poisoning | sealed rows keyed by workspace, clearance and index; only released answers |
 
 Not covered: injection detection is pattern matching and can be paraphrased around, PII masking misses names and addresses, and chunk text in the vector and keyword indexes is not encrypted (use disk encryption).
 

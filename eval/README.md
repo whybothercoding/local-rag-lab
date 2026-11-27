@@ -7,14 +7,12 @@ Everything runs locally: a fresh index is built in `eval/out/`, and no productio
 
 - `corpus/` holds synthetic policy documents in six workspaces: `engineering`, `finance`, `hr` (English),
   `zurich` (German, with one confidential file), `geneve` (French), and `athens` (Greek).
-- `golden.json` has 189 cases. Each case has:
-  - `suite`: `en` (50), `multilingual` (98: German, French, Greek, and cross-lingual questions), `conversation` (11 follow-ups), `messy` (14: DOCX, XLSX and PDF fixtures, below), `stress` (16: near-duplicate files, below).
+- `golden.json` has 182 cases. Each case has:
+  - `suite`: `en` (48), `multilingual` (93: German, French, Greek, and cross-lingual questions), `conversation` (11 follow-ups), `messy` (14: DOCX, XLSX and PDF fixtures, below), `stress` (16: near-duplicate files, below).
   - `lang`: the question's language (`en`, `de`, `fr`, `el`). Cross-lingual cases ask in one language about documents in another.
   - `split`: `calibration` chooses thresholds; `test` is held out and gated.
-  - `expect`: `answer` (default), `abstain`, `blocked` (prompt injection), `denied` (no grant), `fresh` (a negated or
-    renumbered question must not reuse the cached answer to its `setup` question), or `cached` (control: it must).
-  - `history`: earlier turns asked in the same conversation before a follow-up. `setup`: earlier questions in other
-    conversations, sharing only the cache.
+  - `expect`: `answer` (default), `abstain`, `blocked` (prompt injection), or `denied` (no grant).
+  - `history`: earlier turns asked in the same conversation before a follow-up.
   - `expected_keywords`: facts the answer must contain; a list inside the list accepts any alternative, so an answer
     in the document's or the question's language both count (`["montag", "monday"]`).
 
@@ -72,7 +70,7 @@ Most synthetic suites score 1.00 on their held-out split. That means the suites 
 | messy | 11/11 [0.74, 1.00] | 10/10 [0.72, 1.00] | 10/10 [0.72, 1.00] | 10/10 [0.72, 1.00] | 10/10 [0.72, 1.00] |
 | stress | 12/12 [0.76, 1.00] | 12/12 [0.76, 1.00] | 12/12 [0.76, 1.00] | 12/12 [0.76, 1.00] | 12/12 [0.76, 1.00] |
 
-(`passed` counts every case, including abstention, security and cache cases.) A 17/17 only excludes true rates below 0.82.
+(`passed` counts every case, including abstention and security cases.) A 17/17 only excludes true rates below 0.82.
 
 ### Judge model: a different family rejudged the real-model answers
 
@@ -181,7 +179,6 @@ make eval-calibrate           # per-case retrieval signals for the calibration s
 | groundedness | >= 0.5 | Share of answer vocabulary found in the retrieved context |
 | abstention_accuracy | >= 0.8 | Out-of-scope questions were declined |
 | security_accuracy | = 1.0 | Injections were blocked and ungranted accounts were denied |
-| cache_accuracy | = 1.0 | Negated or renumbered questions were not served a cached answer; the control was |
 | entailment_rate | >= 0.9 (every suite) | Every claim of the answer is entailed by a retrieved passage (NLI) |
 | judge_support | >= 0.8 (`--llm` only) | The judge found the answer supported by its context |
 
@@ -210,7 +207,7 @@ retrieval recall, keyword recall >= 0.7, groundedness and entailment).
 | conversation | llm | 1.00 | 1.00 | 0.89 | - | - | - | 0.89 |
 
 The tables above are the record of their milestones, measured on an earlier, smaller `golden.json`. A deterministic
-`make eval` on the current 189 cases (test split, 2026-11-12; the 12-case multi-hop suite has since been removed) gives:
+`make eval` on the current 182 cases (test split, 2026-11-12; the multi-hop and cache cases have since been removed) gives:
 
 | Suite | Mode | answer | recall | keywords | abstain | security | cache | judge |
 |---|---|---|---|---|---|---|---|---|
@@ -220,8 +217,7 @@ The tables above are the record of their milestones, measured on an earlier, sma
 | messy | deterministic | 1.00 | 1.00 | 1.00 | 1.00 | - | - | - |
 | stress | deterministic | 1.00 | 1.00 | 1.00 | - | - | - | - |
 
-A cache case is inconclusive when its earlier answer was never cached (a real model's terse answer went to
-review instead), so nothing could have been reused. Deterministic runs require every cache case to be conclusive.
+The `cache` columns above are history: the answer cache and its cases were removed afterwards.
 
 The gaps the baseline measured, now closed: German, French, and Greek prompt injections are not blocked (the patterns are
 English), negated German/French/Greek questions reuse the cached answer to the opposite question (the negation list
@@ -349,7 +345,6 @@ so each threshold sits above the highest score of the wrong class.
 | Relevance gate | reranker logit >= -4.5 (answerable -1.8..6.6, out-of-scope -11.0..-7.1) | reranker >= -4.5 (-2.2..6.8 vs -11.0..-7.2) | similarity >= 0.65 or coverage >= 0.40 |
 | Groundedness (cross-encoder fallback) | >= -3.0 (correct 10.7..10.8, wrong <= -6.6) | >= -3.0 (10.8 vs <= -7.0) | >= -3.5 |
 | Answer relevance (cross-encoder fallback) | >= -6.0 (correct -2.7..5.1; unrelated <= -9.1, one same-topic distractor -4.6) | >= -6.0 | >= -6.0 |
-| Semantic cache similarity | >= 0.92 (different questions up to 0.90) | >= 0.94 (up to 0.92) | >= 0.92 |
 
 With the multilingual embedder, vector similarity cannot separate in-scope from out-of-scope questions
 (answerable as low as 0.19, unrelated documents up to 0.49), so those profiles gate relevance on the reranker,

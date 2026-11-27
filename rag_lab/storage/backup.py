@@ -63,10 +63,6 @@ def create(destination: Path | None = None) -> Path:
             _sqlite_copy(checkpoints, target / "checkpoints.db")
             files["checkpoints.db"] = _sha256(target / "checkpoints.db")
 
-    cache_db = Path(settings.cache_db_path)
-    if cache_db.exists():
-        _sqlite_copy(cache_db, target / "cache.db")
-        files["cache.db"] = _sha256(target / "cache.db")
 
     for source, name in ((Path(settings.anchor_path), "audit_anchors.jsonl"), (Path(settings.access_policy_path), "access_policy.json")):
         if source.exists():

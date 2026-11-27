@@ -2,12 +2,11 @@
 from rag_lab.config import settings
 
 from conftest import token_for
-from rag_lab.pipeline.entry import guardrail_input_node, cache_lookup_node, router_node, SEMANTIC_CACHE
+from rag_lab.pipeline.entry import guardrail_input_node, router_node
 from rag_lab.pipeline.retrieval import grade_documents_node, query_rewrite_node, reciprocal_rank_fusion
 from rag_lab.pipeline.grading import grade_hallucination_node, grade_answer_relevance_node
 from rag_lab.pipeline.review import human_in_the_loop_node
 from rag_lab.pipeline.state import REJECTION_NOTICE
-from rag_lab.retrieval.semantic_cache import cache_key
 
 
 def test_guardrail_redacts_email_and_phone():
@@ -33,26 +32,6 @@ def test_guardrail_trips_on_adversarial_injection():
     result = guardrail_input_node(state)
     assert result["is_safe"] is False
     assert "SECURITY VIOLATION" in result["generation"]
-
-
-def test_semantic_cache_hit_and_miss():
-    query = "what are deployment hours"
-    state = {
-        "sanitized_question": query,
-        "workspace_id": "default",
-        "telemetry": {}
-    }
-
-    SEMANTIC_CACHE.clear()
-    miss_result = cache_lookup_node(state)
-    assert miss_result["cache_hit"] is False
-
-    key = cache_key("default", query)
-    SEMANTIC_CACHE[key] = "Deployments are Tuesday and Thursday."
-
-    hit_result = cache_lookup_node(state)
-    assert hit_result["cache_hit"] is True
-    assert hit_result["generation"] == "Deployments are Tuesday and Thursday."
 
 
 def test_router_chitchat_and_rag():
@@ -160,15 +139,9 @@ def test_telemetry_recorded_in_nodes():
     res_guard = guardrail_input_node(state)
     assert "guardrail_latency_ms" in res_guard["telemetry"]
 
-    state["telemetry"] = res_guard["telemetry"]
-    res_cache = cache_lookup_node(state)
-    assert "cache_lookup_latency_ms" in res_cache["telemetry"]
-    assert res_cache["telemetry"]["cache_hit"] is False
-
 
 def test_hitl_node_approval_preserves_original_question_after_rewrite(mocker):
     mocker.patch("rag_lab.pipeline.review.interrupt", return_value={"decision": "approved", "approver_token": token_for("alice")})
-    SEMANTIC_CACHE.clear()
 
     state = {
         "workspace_id": "default",
@@ -182,9 +155,6 @@ def test_hitl_node_approval_preserves_original_question_after_rewrite(mocker):
     result = human_in_the_loop_node(state)
     assert result["history"][-1]["answer"] == "Rollback SLA is strictly under 5 minutes."
     assert result["history"][-1]["released"] is True
-
-    key = cache_key("default", state["original_question"])
-    assert SEMANTIC_CACHE[key] == "Rollback SLA is strictly under 5 minutes."
 
 
 def test_hitl_node_rejection(mocker):
@@ -212,7 +182,6 @@ def test_hitl_node_self_approval_uses_the_verified_requester(mocker):
         "rag_lab.pipeline.review.interrupt",
         return_value={"decision": "approved", "approver_token": token_for("alice")},
     )
-    SEMANTIC_CACHE.clear()
 
     state = {
         "workspace_id": "default",
@@ -272,34 +241,6 @@ def test_nli_inference_failure_degrades_to_the_labelled_lexical_fallback(monkeyp
     result = grade_hallucination_node(state)
     assert result["hallucination_status"] == "grounded"
     assert "NLI scoring failed" in result["telemetry"]["groundedness_fallback"]
-
-
-def test_semantic_cache_preserves_citations_on_hit(mocker):
-    from rag_lab.pipeline.entry import SEMANTIC_CACHE_CITATIONS
-
-    mocker.patch("rag_lab.pipeline.review.interrupt", return_value={"decision": "approved", "approver_token": token_for("alice")})
-    SEMANTIC_CACHE.clear()
-    SEMANTIC_CACHE_CITATIONS.clear()
-
-    state = {
-        "workspace_id": "default",
-        "principal": "carol",
-        "original_question": "What is the rollback SLA?",
-        "sanitized_question": "what is the rollback sla?",
-        "generation": "Rollback SLA is strictly under 5 minutes.",
-        "citations": ["[CHUNK-001] docs/company_policy.md"],
-        "history": [],
-    }
-    human_in_the_loop_node(state)
-
-    hit = cache_lookup_node({
-        "workspace_id": "default",
-        "principal": "carol",
-        "sanitized_question": "What is the rollback SLA?",
-        "telemetry": {},
-    })
-    assert hit["cache_hit"] is True
-    assert hit["citations"] == ["[CHUNK-001] docs/company_policy.md"]
 
 
 def test_grade_hallucination_lexical_fast_path(monkeypatch):
@@ -479,4 +420,3 @@ def test_query_rewrite_extracts_keywords_and_stems():
     assert "production" in rq
     assert "deployments" in rq
     assert "deployment" in rq  # stemmed variant added without duplicating question filler
-
