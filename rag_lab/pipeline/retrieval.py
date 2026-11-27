@@ -140,8 +140,7 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
     user_clr = get_user_clearance(principal) if principal else "public"
     authorized_clrs = allowed_clearances(user_clr)
 
-    # 1. Dense retrieval through the configured vector store (VECTOR_STORE): clearance filter on the server, and the
-    # fail-closed guard of VectorStore.query() on every hit, whichever store it is.
+    # 1. Dense retrieval: clearance filter in the store, then the fail-closed guard of VectorStore.query() on every hit.
     try:
         store = get_vector_store()
         mismatch = _embedding_mismatch(ws_id, store.collection_metadata(ws_id))

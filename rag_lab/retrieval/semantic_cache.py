@@ -75,7 +75,7 @@ def _sha256(text: str) -> str:
 # (a new chat model, a recalibrated gate, another grader), the old answers are no longer what the system would say.
 # Lookup-only settings (the cache's own similarity threshold, the router) are left out: they never change an answer.
 _ANSWER_SETTINGS = (
-    "llm_provider", "chat_model", "local_llm_model", "local_llm_template_kwargs",
+    "llm_provider", "chat_model",
     "enable_reranker", "reranker_model", "rerank_keep_margin", "relevance_gate", "relevance_min_similarity",
     "relevance_min_rerank_score", "relevance_min_coverage", "relevance_cross_encoder_threshold",
     "groundedness_method", "nli_model", "groundedness_min_entailment", "nli_pair_min_overlap",

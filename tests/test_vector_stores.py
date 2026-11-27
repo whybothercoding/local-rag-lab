@@ -1,13 +1,4 @@
-"""Every vector store answers the same questions the same way: ranking, similarity scale, clearance, atomic publish.
-
-The suite is parametrized over the adapters. Chroma always runs; Qdrant (embedded local mode, and a real server when
-QDRANT_TEST_URL is set) and pgvector (a real server, PGVECTOR_TEST_URI) join it when available. REQUIRE_QDRANT=1 /
-REQUIRE_PGVECTOR=1 (CI) turn a missing one into a failure instead of a skip. Tests against a real service use their own
-namespace (a collection prefix, a schema) and remove it afterwards: never the bare `ws_*` names of a real install.
-"""
-import os
-import uuid
-
+"""The vector store's contract: ranking, similarity scale, clearance guard, atomic publish."""
 import numpy as np
 import pytest
 
@@ -18,9 +9,7 @@ from rag_lab.storage.vector_store import (
     ChromaStore,
     Hit,
     VectorStore,
-    VectorStoreError,
     WorkspaceNotIndexed,
-    get_vector_store,
     guard_hits,
 )
 
@@ -50,13 +39,7 @@ def publish(store: VectorStore, workspace: str, n: int = 12, seed: int = 1, fing
     return ids, docs, metas, vectors
 
 
-# --- the adapters under test -----------------------------------------------------------------------------------
-
-def _unavailable(reason: str, flag: str):
-    if os.getenv(flag) == "1":
-        pytest.fail(f"{flag}=1 but {reason}")
-    pytest.skip(reason)
-
+# --- the store under test --------------------------------------------------------------------------------------
 
 @pytest.fixture
 def chroma(tmp_path, monkeypatch):
@@ -64,49 +47,9 @@ def chroma(tmp_path, monkeypatch):
     return ChromaStore()
 
 
-@pytest.fixture(params=["chroma", "qdrant-local", "qdrant-server", "pgvector"])
-def store(request, tmp_path, monkeypatch):
-    kind = request.param
-    if kind == "chroma":
-        monkeypatch.setattr(settings, "chroma_path", str(tmp_path / "chroma"))
-        yield ChromaStore()
-        return
-    if kind.startswith("qdrant"):
-        try:
-            from rag_lab.storage.qdrant_store import QdrantStore
-        except ImportError:
-            _unavailable("qdrant-client is not installed", "REQUIRE_QDRANT")
-        prefix = f"pytest_{uuid.uuid4().hex[:8]}_"
-        if kind == "qdrant-local":
-            adapter = QdrantStore(":memory:", "", prefix)
-        else:
-            if os.getenv("RAG_OFFLINE") == "1":
-                pytest.skip("the offline run blocks TCP connections made through Python sockets, a Qdrant server included")
-            url = os.getenv("QDRANT_TEST_URL")
-            if not url:
-                _unavailable("QDRANT_TEST_URL is not set (start one with `make scale-up SERVICE=qdrant`)", "REQUIRE_QDRANT")
-            adapter = QdrantStore(url, os.getenv("QDRANT_TEST_API_KEY", ""), prefix)
-            try:
-                adapter._client.get_collections()
-            except Exception as exc:
-                _unavailable(f"Qdrant is not reachable at {url} ({type(exc).__name__})", "REQUIRE_QDRANT")
-        yield adapter
-        adapter.drop_namespace()
-        return
-    from rag_lab.config import pgvector_uri_from_env
-    from rag_lab.storage.pgvector_store import PgvectorStore
-
-    uri = os.getenv("PGVECTOR_TEST_URI") or pgvector_uri_from_env()
-    if not uri:
-        _unavailable("no pgvector server: set PGVECTOR_TEST_URI, or POSTGRES_PASSWORD in .env and "
-                     "`make scale-up SERVICE=pgvector`", "REQUIRE_PGVECTOR")
-    schema = f"pytest_{uuid.uuid4().hex[:8]}"
-    try:
-        adapter = PgvectorStore(uri, schema)
-    except VectorStoreError as exc:
-        _unavailable(str(exc), "REQUIRE_PGVECTOR")
-    yield adapter
-    adapter.drop_namespace()
+@pytest.fixture
+def store(chroma):
+    return chroma
 
 
 # --- conformance ---------------------------------------------------------------------------------------------------
@@ -178,7 +121,7 @@ def test_the_callers_clearance_limits_what_is_returned(store):
 
 
 def test_a_workspace_never_returns_another_workspaces_chunks(store):
-    """Same vectors in both: a shared table (pgvector) or a shared prefix must still keep them apart."""
+    """Same vectors in both: two workspaces must stay apart."""
     a_ids, *_ = publish(store, "alpha", seed=3)
     b_ids, *_ = publish(store, "beta", seed=3)
     hits = store.query("alpha", [1.0] * DIM, 50, CLEARANCES)
@@ -323,99 +266,6 @@ def test_chroma_keeps_its_unfiltered_fallback_for_old_collections_and_the_guard_
     assert hits and all(h.metadata["clearance"] == "public" for h in hits)
 
 
-# --- the factory ------------------------------------------------------------------------------------------------------------
-
-def test_the_default_store_is_embedded_chroma_and_an_unknown_one_is_refused(monkeypatch):
-    assert settings.vector_store == "chroma" and isinstance(get_vector_store(), ChromaStore)
-    monkeypatch.setattr(settings, "vector_store", "milvus")
-    with pytest.raises(VectorStoreError, match="chroma, qdrant, pgvector"):
-        get_vector_store()
-
-
-# --- configuration errors say what to do ----------------------------------------------------------------------------------
-
-def test_a_missing_qdrant_package_or_url_is_a_labelled_error(monkeypatch):
-    import sys
-
-    monkeypatch.setattr(settings, "vector_store", "qdrant")
-    monkeypatch.setattr(settings, "qdrant_url", "http://localhost:6333")
-    monkeypatch.setitem(sys.modules, "qdrant_client", None)  # as if it were not installed
-    monkeypatch.delitem(sys.modules, "rag_lab.storage.qdrant_store", raising=False)
-    vs._INSTANCES.clear()
-    with pytest.raises(VectorStoreError, match="qdrant-client"):
-        get_vector_store()
-
-
-def test_qdrant_without_a_url_and_pgvector_without_a_uri_are_labelled_errors():
-    pytest.importorskip("qdrant_client")
-    from rag_lab.storage.pgvector_store import PgvectorStore
-    from rag_lab.storage.qdrant_store import QdrantStore
-
-    with pytest.raises(VectorStoreError, match="QDRANT_URL"):
-        QdrantStore("", "", "")
-    with pytest.raises(VectorStoreError, match="PGVECTOR_URI"):
-        PgvectorStore("", "public")
-    with pytest.raises(VectorStoreError, match="PGVECTOR_SCHEMA"):
-        PgvectorStore("postgresql://u:p@localhost/db", "x; DROP TABLE y")
-
-
-def test_the_pgvector_pool_is_closed_at_exit_so_the_interpreter_finishes_cleanly():
-    """Python 3.14 raises PythonFinalizationError when a pool's worker threads are still running at shutdown."""
-    import subprocess
-    import sys
-
-    import psycopg
-    from psycopg import sql
-
-    from rag_lab.config import pgvector_uri_from_env
-
-    uri = os.getenv("PGVECTOR_TEST_URI") or pgvector_uri_from_env()
-    if not uri:
-        _unavailable("no pgvector server", "REQUIRE_PGVECTOR")
-    try:  # a URI derived from .env says nothing about whether the server is running
-        psycopg.connect(uri, connect_timeout=3).close()
-    except psycopg.OperationalError as exc:
-        _unavailable(f"pgvector server unreachable ({type(exc).__name__})", "REQUIRE_PGVECTOR")
-    schema = f"pytest_exit_{uuid.uuid4().hex[:6]}"
-    code = (
-        "import os, sys\n"
-        "from rag_lab.storage.pgvector_store import PgvectorStore\n"
-        # The URI travels in the environment, never on argv: a failing assertion prints argv, and the URI has a password.
-        "PgvectorStore(os.environ['RAG_EXIT_TEST_URI'], sys.argv[1]).ensure('ws')\n"  # then the interpreter exits
-    )
-    try:
-        done = subprocess.run([sys.executable, "-c", code, schema], capture_output=True, text=True,
-                              env=os.environ | {"PGVECTOR_URI": "", "RAG_EXIT_TEST_URI": uri})
-    finally:
-        with psycopg.connect(uri, autocommit=True) as conn:
-            conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
-    assert done.returncode == 0 and "PythonFinalizationError" not in done.stderr, done.stderr[-400:]
-
-
-def test_the_instance_cache_never_holds_a_key_or_a_connection_string(monkeypatch):
-    """Its keys are printed by tracebacks and by pytest's assertion output."""
-    pytest.importorskip("qdrant_client")
-    monkeypatch.setattr(settings, "vector_store", "qdrant")
-    monkeypatch.setattr(settings, "qdrant_url", ":memory:")
-    monkeypatch.setattr(settings, "qdrant_api_key", "hunter2-not-a-real-key")
-    monkeypatch.setattr(vs, "_INSTANCES", {})
-    assert get_vector_store().name == "qdrant"
-    assert not any("hunter2" in str(part) for key in vs._INSTANCES for part in key)
-
-
-def test_factory_reset_purge_empties_a_real_store_of_this_installs_workspaces(store, monkeypatch):
-    """`make factory-reset` runs rag_lab.ops.purge_external; here against every adapter, real servers included."""
-    from rag_lab.ops import purge_external
-
-    publish(store, "alpha", seed=1)
-    publish(store, "beta", seed=2)
-    monkeypatch.setattr(settings, "vector_store", "qdrant")  # anything but chroma: the external branch
-    monkeypatch.setattr(vs, "get_vector_store", lambda: store)
-    lines, complete = purge_external.purge()
-    assert complete and lines[0].startswith("Purged 2 workspace(s) from ") and "hunter2" not in lines[0]
-    assert store.workspaces() == set() and not store.exists("alpha")
-
-
 def test_a_failing_chroma_filter_falls_back_unfiltered_labelled_and_widened(tmp_path, monkeypatch, caplog):
     """When the server-side filter errors, Chroma (alone) retries without it and widens the fetch so the
     clearance guard still has candidates; the fallback is logged, never silent."""
@@ -449,15 +299,3 @@ def test_a_failing_chroma_filter_falls_back_unfiltered_labelled_and_widened(tmp_
     assert any("filter failed" in record.message for record in caplog.records)
 
 
-def test_drop_namespace_evicts_the_closed_store_from_the_instance_cache(store, monkeypatch):
-    """A dropped namespace closes its pool; the dead store must not stay cached, or every later
-    get_vector_store() would hand out a closed pool (pgvector only: Chroma and Qdrant keep no pool)."""
-    from rag_lab.storage.pgvector_store import PgvectorStore
-
-    if not isinstance(store, PgvectorStore):
-        pytest.skip("pgvector-only: only that adapter keeps a cached pool")
-    key = ("pgvector", vs._digest(store._where), store._schema)
-    monkeypatch.setitem(vs._INSTANCES, key, store)
-    assert vs._INSTANCES.get(key) is store
-    store.drop_namespace()
-    assert key not in vs._INSTANCES

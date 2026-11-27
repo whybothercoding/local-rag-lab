@@ -65,13 +65,7 @@ def redirect_stores(out_dir: Path, llm_mode: bool) -> None:
     os.environ["KEY_STORE"] = "file"
     os.environ["KEY_ENVELOPE"] = ""
     os.environ["AUDIT_ANCHOR_COPY_DIR"] = ""
-    # The evaluation measures the embedded defaults; a .env that enables a scaling option must not redirect it.
-    # To evaluate an adapter on purpose, say so in the shell: `VECTOR_STORE=qdrant make eval` (README.md, Scaling). Even
-    # then it gets its own namespace, forced here: an exported real prefix or schema must never receive the eval corpus,
-    # whose workspaces (engineering, finance, hr...) would overwrite real ones.
-    os.environ.setdefault("VECTOR_STORE", "chroma")
-    os.environ["QDRANT_PREFIX"] = "eval_"
-    os.environ["PGVECTOR_SCHEMA"] = "eval"
+    # The evaluation measures the embedded defaults; a .env that enables a shared cache must not redirect it.
     os.environ["CACHE_BACKEND"] = "sqlite"
     os.environ["CACHE_DB_URI"] = ""
     os.environ["DB_URI"] = f"sqlite:///{out_dir / 'unused_checkpoints.db'}"

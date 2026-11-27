@@ -1,29 +1,19 @@
-"""Where chunk vectors live: embedded Chroma by default, Qdrant or pgvector when a deployment outgrows one host.
+"""Where chunk vectors live: embedded Chroma.
 
-Every store answers the same few questions per workspace (is it indexed, with which model, give me the nearest
-chunks the caller may read, replace the whole index atomically), so the pipeline never learns which one it talks to.
+Two rules hold at this boundary:
 
-Two rules hold for every adapter, and are enforced here rather than left to each of them:
+* **The clearance guard is in the base class.** `VectorStore.query()` calls `_search()` (which filters in the store) and
+  then applies `guard_hits()`: a chunk with no valid clearance tag, a clearance the caller may not read, or a workspace
+  other than the one asked about is dropped.
+* **Similarity means cosine similarity on Chroma's `1 - distance` scale.** The relevance gates are calibrated on it.
+  tests/test_vector_stores.py asserts the values, not just the order.
 
-* **The clearance guard is in the base class.** `VectorStore.query()` calls the adapter's `_search()` (which should
-  filter on the server) and then applies `guard_hits()`: a chunk with no valid clearance tag, a clearance the caller
-  may not read, or a workspace other than the one asked about is dropped. A buggy or compromised filter in an adapter
-  therefore cannot leak a chunk, and a new adapter cannot forget the guard.
-* **Similarity means cosine similarity on the same scale as Chroma's `1 - distance`.** The relevance gates are
-  calibrated on that scale (make calibrate-models); a store with a different score scale would break them without any
-  error, as the Ollama embedder did. tests/test_vector_stores.py asserts the values, not just the order.
-
-Chroma is the default and its behaviour is unchanged: same collection names (`ws_<id>`), the same metadata, the same
-atomic swap by renaming a `__build` collection. Qdrant and pgvector are optional (`VECTOR_STORE=qdrant|pgvector`,
-README.md, Scaling).
+Collections are named `ws_<id>` and replaced atomically by renaming a `__build` collection.
 """
 from __future__ import annotations
 
-import hashlib
 import logging
-import threading
 from abc import ABC, abstractmethod
-from urllib.parse import urlsplit
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -33,12 +23,11 @@ from rag_lab.retrieval.embedding_provider import FINGERPRINT_KEY
 
 logger = logging.getLogger("vector_store")
 
-STORES = ("chroma", "qdrant", "pgvector")
 _TEMP_SUFFIXES = ("__build", "__old")
 
 
 class VectorStoreError(RuntimeError):
-    """The configured store is unknown, unreachable or not installed. The message says how to fix it."""
+    """The store returned something unusable. The message says how to fix it."""
 
 
 class WorkspaceNotIndexed(LookupError):
@@ -54,7 +43,7 @@ class Hit:
 
 
 def guard_hits(hits: Sequence[Hit], workspace: str, allowed_clearances: Sequence[str]) -> list[Hit]:
-    """Fail-closed check applied to every hit of every adapter after the server-side filter.
+    """Fail-closed check applied to every hit after the store's own filter.
 
     A chunk with no clearance tag is treated as unreadable, never as public.
     """
@@ -69,12 +58,6 @@ def guard_hits(hits: Sequence[Hit], workspace: str, allowed_clearances: Sequence
             continue
         kept.append(hit)
     return kept
-
-
-def safe_location(uri: str) -> str:
-    """host:port/path of a URL, without any user or password."""
-    parts = urlsplit(uri)
-    return f"{parts.hostname or uri}{':' + str(parts.port) if parts.port else ''}{parts.path}"
 
 
 class VectorStore(ABC):
@@ -134,7 +117,7 @@ class VectorStore(ABC):
         return guard_hits(self._search(workspace, vector, n, allowed_clearances), workspace, allowed_clearances)
 
 
-# --- Chroma (the default) --------------------------------------------------------------------------------------
+# --- Chroma ---------------------------------------------------------------------------------------------------
 
 def _similarity(distance: float, space: str) -> float:
     """Convert a Chroma distance to a cosine-like similarity for the collection's distance space.
@@ -259,9 +242,8 @@ class ChromaStore(VectorStore):
                 where={"clearance": {"$in": list(allowed_clearances)}},  # type: ignore[dict-item]
             )
         except Exception as exc:
-            # Kept for parity with the behaviour before this interface existed: ask without the filter and let the
-            # guard in VectorStore.query() do the filtering. Other adapters fail closed instead. The failure is
-            # logged (never silent) and the fetch is widened so the guard still finds `n` readable chunks.
+            # Ask without the filter and let the guard in VectorStore.query() do the filtering. The failure is logged
+            # (never silent) and the fetch is widened so the guard still finds `n` readable chunks.
             logger.warning("Chroma workspace filter failed for %s (%s); fetching unfiltered and guarding in Python",
                            workspace, exc)
             results = collection.query(query_embeddings=[vector], n_results=max(n * 10, 100))  # type: ignore[arg-type]
@@ -275,55 +257,14 @@ class ChromaStore(VectorStore):
         ]
 
 
+def get_vector_store() -> VectorStore:
+    return ChromaStore()
+
+
 def vector_store_status() -> tuple[bool, str]:
-    """(healthy, one line) for `make status`: which store, where, and whether it answers."""
-    try:
-        store = get_vector_store()
-    except VectorStoreError as exc:
-        return False, f"{settings.vector_store}: {exc}"
+    """(healthy, one line) for `make status`: where the vectors are, and whether the store answers."""
+    store = get_vector_store()
     try:
         return True, f"{store.describe()}: {len(store.workspaces())} workspace(s)"
     except Exception as exc:
         return False, f"{store.describe()} is unreachable ({type(exc).__name__}): dense retrieval is unavailable"
-
-
-# --- The factory ---------------------------------------------------------------------------------------------------
-
-_INSTANCES: dict[tuple, VectorStore] = {}
-_INSTANCES_LOCK = threading.Lock()
-
-
-def _digest(secret: str) -> str:
-    """Names a connection string or key in a dict key without containing it (tracebacks and test output print keys)."""
-    return hashlib.sha256(secret.encode("utf-8")).hexdigest()[:16]
-
-
-def get_vector_store() -> VectorStore:
-    """The store selected by VECTOR_STORE, read when called so a settings override applies."""
-    kind = settings.vector_store
-    if kind == "chroma":
-        return ChromaStore()
-    if kind == "qdrant":
-        key: tuple = ("qdrant", settings.qdrant_url, _digest(settings.qdrant_api_key), settings.qdrant_prefix)
-        if key not in _INSTANCES:
-            with _INSTANCES_LOCK:
-                if key not in _INSTANCES:  # the UI is multi-threaded: two first calls must not build two clients
-                    try:
-                        from rag_lab.storage.qdrant_store import QdrantStore
-                    except ImportError as exc:
-                        raise VectorStoreError(
-                            "VECTOR_STORE=qdrant needs the optional qdrant-client package: pip install 'qdrant-client>=1.9' "
-                            "(or pip install -e '.[qdrant]')."
-                        ) from exc
-                    _INSTANCES[key] = QdrantStore(settings.qdrant_url, settings.qdrant_api_key, settings.qdrant_prefix)
-        return _INSTANCES[key]
-    if kind == "pgvector":
-        key = ("pgvector", _digest(settings.pgvector_uri), settings.pgvector_schema)
-        if key not in _INSTANCES:
-            with _INSTANCES_LOCK:
-                if key not in _INSTANCES:
-                    from rag_lab.storage.pgvector_store import PgvectorStore
-
-                    _INSTANCES[key] = PgvectorStore(settings.pgvector_uri, settings.pgvector_schema)
-        return _INSTANCES[key]
-    raise VectorStoreError(f"VECTOR_STORE must be one of {', '.join(STORES)}; got '{kind}'.")

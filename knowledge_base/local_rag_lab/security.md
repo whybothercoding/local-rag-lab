@@ -39,5 +39,5 @@ After editing the patterns file, run `make rust-build`.
 
 ## Known limits
 
-Chunk text in Chroma, FTS5, Qdrant and pgvector is stored unencrypted. Access control is enforced by the application, so use disk encryption such as FileVault or LUKS on shared hosts.
+Chunk text in Chroma and FTS5 is stored unencrypted. Access control is enforced by the application, so use disk encryption such as FileVault or LUKS on shared hosts.
 The threat model is in `README.md`.

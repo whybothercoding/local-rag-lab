@@ -12,7 +12,7 @@ A local, offline retrieval-augmented generation pipeline (LangGraph) that checks
 - **Sealed semantic cache:** released answers (not the extractive stand-in for an unavailable model) are reused only within the same workspace and index version, and never above the reader's clearance (AES-256-GCM).
 - **Documents:** Markdown, text, PDF (cited by page), DOCX, XLSX and other office formats; table rows keep their column names.
 - **Grounding by sentence:** figures absent from the sources are rejected first, then each answer sentence must be entailed by a source sentence (pinned fp32 multilingual NLI model).
-- **Offline at runtime:** no network after `make models` (`HF_HUB_OFFLINE=1`). Models are pinned by SHA-256. Chat model: Ollama (`qwen3:8b`) or any OpenAI-compatible server.
+- **Offline at runtime:** no network after `make models` (`HF_HUB_OFFLINE=1`). Models are pinned by SHA-256. Chat model: Ollama (`qwen3:8b`).
 - **Access control:** roles, per-document clearance, signed session tokens, hash-chained audit log, human review for answers that fail a check. See [Threat model](#threat-model).
 
 ```text
@@ -60,7 +60,7 @@ make models                   # download and verify the pinned models (the only 
 make add-user ACCOUNT=me ADMIN=1   # first account becomes the owner; prompts for a password
 make sync ADMIN=me            # index knowledge_base/: one workspace, local_rag_lab, which describes this project (prompts for the password)
 make ui ADMIN=me              # Streamlit on 127.0.0.1
-make test                     # 1,000+ tests; those needing Postgres, Qdrant or pgvector skip without them
+make test                     # 1,000+ tests; those needing Postgres skip without it
 make eval                     # offline benchmark gates over eval/golden.json
 ```
 
@@ -73,7 +73,7 @@ Set these in `.env` (see `.env.example`); every setting and its default is in `r
 | Setting | Default | Meaning |
 |---|---|---|
 | `MODEL_PROFILE` | `multilingual` | embedder, reranker and thresholds: also `multilingual-large` or `en`. After a change: `make models`, then `make sync ADMIN=<admin> FORCE=1` |
-| `LLM_PROVIDER` | `auto` | `auto` (Ollama if running, else extractive), `ollama`, `openai`, `deterministic` |
+| `LLM_PROVIDER` | `auto` | `auto` (Ollama if running, else extractive), `ollama`, `deterministic` |
 | `OLLAMA_MODEL` | `qwen3:8b` | chat model name |
 | `RETRIEVAL_DENSE_K`, `RETRIEVAL_SPARSE_K`, `RETRIEVAL_FUSION_TOP_N`, `RETRIEVAL_RERANK_TOP_K` | 5, 5, 8, 3 | candidate pool and final passages |
 | `MAX_RETRIEVAL_RETRIES`, `MAX_GENERATION_RETRIES` | 2, 1 | query rewrites and regenerations |
@@ -126,25 +126,11 @@ make reviews                       # paused threads; then make review / approve 
 
 Put files in `knowledge_base/<workspace>/` or upload them to `uploads/<workspace>/` (merged; `knowledge_base/` wins). `make workspaces`, `make create-workspace WS=<ws>` and `make delete-workspace WS=<ws>` manage them. Then `make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]`; unchanged files are skipped. A `clearance:` front-matter tag or a folder `.clearance` file sets the level, and an unknown one rejects the file. Limits, by design: no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order), headings only from Markdown and DOCX, no images, charts or legacy `.doc`/`.xls`/`.ppt`.
 
-## Scaling options (all off by default)
+## Optional shared cache (off by default)
 
-Nothing here is needed on one laptop. `make scale-up SERVICE=<qdrant|pgvector|vllm>` starts one compose profile, `make scale-down SERVICE=...` stops it and keeps its data; `make up` starts none. Every service binds `127.0.0.1`.
+`CACHE_BACKEND=postgres` with `CACHE_DB_URI` lets several UI processes share one sealed semantic cache. Every process needs the same data key, access key and index manifests; across hosts use `KEY_STORE=file` with one distributed key file. `make backup` does not cover it.
 
-| Option | Turn it on |
-|---|---|
-| Qdrant vector store | `pip install 'qdrant-client>=1.9'`, `VECTOR_STORE=qdrant`, `QDRANT_URL`, `QDRANT_API_KEY` (empty = none), `QDRANT_PREFIX` |
-| pgvector store (exact scan, no ANN index) | `VECTOR_STORE=pgvector`, `PGVECTOR_URI` (default derived from `POSTGRES_*`), `PGVECTOR_SCHEMA` |
-| OpenAI-compatible chat server (vLLM, LM Studio, llama.cpp) | `LLM_PROVIDER=openai`, `LOCAL_LLM_URL`, `LOCAL_LLM_MODEL`, `LOCAL_LLM_API_KEY`, `LOCAL_LLM_TEMPLATE_KWARGS` |
-| Shared semantic cache | `CACHE_BACKEND=postgres`, `CACHE_DB_URI` |
-
-- Switching the vector store does not migrate: run `make sync ADMIN=<admin> FORCE=1`.
-- **Qdrant and pgvector hold chunk text and clearance tags in the clear** (so does embedded Chroma). Access control is enforced by this application, not the store: keep it private, set a key or password, encrypt its disk and backups.
-- `LOCAL_LLM_TEMPLATE_KWARGS` defaults to turning Qwen3's thinking off; set it empty for a server that rejects unknown fields. Ollama's `/v1` endpoint ignores it, so use `LLM_PROVIDER=ollama` there.
-- The vLLM profile needs an NVIDIA GPU; its configuration was validated but it has **never run**, and its model is not hash-pinned.
-- `pgvector/pgvector:pg16` and `vllm/vllm-openai:latest` are moving tags: pin a digest for a deployment you keep.
-- With a shared cache, every process needs the same data key, access key and index manifests; across hosts use `KEY_STORE=file` with one distributed key file.
-- **What does not scale** (local files): the keyword index (`bm25_indices/`), source documents, the audit log (`data/audit.db`) and anchors, the access policy (`access_policy.json`) and the keys. SQLite over a network file system is not safe. `make backup` does not cover Qdrant, pgvector or a shared cache.
-- At 20,000 random 384-dimensional vectors, median query time was 31.9 ms (Chroma), 9.6 ms (Qdrant) and 12.0 ms (pgvector), one run; a whole query takes about 240 ms. Choose a server to share an index, not for speed.
+**What does not scale** (local files): the vector index (`chroma_data/`, chunk text in the clear), the keyword index (`bm25_indices/`), source documents, the audit log (`data/audit.db`) and anchors, the access policy (`access_policy.json`) and the keys. SQLite over a network file system is not safe.
 
 ## LAN HTTPS (optional)
 
@@ -188,7 +174,7 @@ make typecheck      # mypy
 make graph          # re-export docs/architecture.mmd after changing graph edges
 ```
 
-CI runs lint, mypy and the suite twice (online and offline) against PostgreSQL, Qdrant and pgvector. Separate workflows score the real model (weekly, never gating), run security scans and build the accelerator wheels.
+CI runs lint, mypy and the suite twice (online and offline) against PostgreSQL. Separate workflows score the real model (weekly, never gating), run security scans and build the accelerator wheels.
 
 ```text
 rag_lab/         pipeline, retrieval, ingestion, security, storage, lang, ops, ui
