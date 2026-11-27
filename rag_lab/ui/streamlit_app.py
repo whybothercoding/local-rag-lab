@@ -53,7 +53,7 @@ from rag_lab.pipeline.entry import prepare_pipeline_input
 from rag_lab.lang import REJECTION_NOTICES, detect_language, rejection_notice
 from rag_lab.security.audit import export_events, list_events, record, verify_anchors, verify_chain
 from rag_lab.ops.approve import list_pending_threads
-from rag_lab.storage.checkpointer import close_checkpointer, fetch_checkpoint_threads, open_checkpointer, shared_pool
+from rag_lab.storage.checkpointer import close_checkpointer, fetch_checkpoint_threads, open_checkpointer
 from rag_lab.config import settings
 from rag_lab.ingestion.ingest import ingest_workspace
 from rag_lab.ingestion.parsers import SUPPORTED_EXTENSIONS
@@ -269,7 +269,7 @@ def load_user_threads(engine, username: str, ws_id: str) -> list[dict]:
     """Retrieve existing conversation threads for this user in this workspace."""
     prefix = f"ui-{ws_id}-"
     threads = []
-    for tid in fetch_checkpoint_threads(prefix=prefix, limit=50, pool=shared_pool(engine.checkpointer)):
+    for tid in fetch_checkpoint_threads(prefix=prefix, limit=50):
         if not tid.startswith(prefix):
             continue
         try:
@@ -310,9 +310,8 @@ def _release_engine(engine) -> None:
 def compiled_engine(db_uri: str):
     """One checkpointer and compiled graph per server process and database, shared by every session.
 
-    Reruns (every click) reuse them instead of reconnecting and recompiling. With PostgreSQL this keeps
-    a single pool (CHECKPOINT_POOL_SIZE connections) open instead of opening one per rerun. The
-    connection is closed when the cache entry is released, or at process exit.
+    Reruns (every click) reuse them instead of reconnecting and recompiling. The connection is closed when
+    the cache entry is released, or at process exit.
     """
     saver = open_checkpointer(db_uri)
     atexit.register(close_checkpointer, saver)

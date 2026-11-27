@@ -16,7 +16,7 @@ from rag_lab.security.access import (
     verify_token,
 )
 from rag_lab.pipeline.graph import workflow
-from rag_lab.storage.checkpointer import get_checkpointer, fetch_checkpoint_threads, shared_pool
+from rag_lab.storage.checkpointer import get_checkpointer, fetch_checkpoint_threads
 
 logger = logging.getLogger("HITL-Operator-CLI")
 
@@ -33,8 +33,7 @@ def list_pending_threads(
     When `viewer_clearance` is given, threads whose requester holds a higher clearance
     than the viewer are excluded so lower-clearance reviewers cannot browse them.
     """
-    pool = shared_pool(getattr(app, "checkpointer", None))
-    thread_ids = fetch_checkpoint_threads(prefix=prefix, pool=pool) if prefix is not None else fetch_checkpoint_threads(pool=pool)
+    thread_ids = fetch_checkpoint_threads(prefix=prefix) if prefix is not None else fetch_checkpoint_threads()
     pending = []
 
     for thread_id in thread_ids:

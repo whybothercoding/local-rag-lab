@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from rag_lab.security.audit import head_hash, verify_anchors, verify_chain
-from rag_lab.storage.checkpointer import get_sqlite_path, is_postgres_uri
+from rag_lab.storage.checkpointer import get_sqlite_path
 from rag_lab.config import settings
 
 MANIFEST = "manifest.json"
@@ -57,11 +57,10 @@ def create(destination: Path | None = None) -> Path:
     _sqlite_copy(Path(settings.audit_db_path), target / "audit.db")
     files["audit.db"] = _sha256(target / "audit.db")
 
-    if not is_postgres_uri(settings.db_uri):
-        checkpoints = Path(get_sqlite_path(settings.db_uri))
-        if checkpoints.exists():
-            _sqlite_copy(checkpoints, target / "checkpoints.db")
-            files["checkpoints.db"] = _sha256(target / "checkpoints.db")
+    checkpoints = Path(get_sqlite_path(settings.db_uri))
+    if checkpoints.exists():
+        _sqlite_copy(checkpoints, target / "checkpoints.db")
+        files["checkpoints.db"] = _sha256(target / "checkpoints.db")
 
 
     for source, name in ((Path(settings.anchor_path), "audit_anchors.jsonl"), (Path(settings.access_policy_path), "access_policy.json")):
@@ -76,7 +75,7 @@ def create(destination: Path | None = None) -> Path:
         "audit_records": records,
         "audit_head": head_hash(str(target / "audit.db")),
         "audit_chain_ok": chain_ok,
-        "checkpoints_backend": "postgres (external pg_dump required)" if is_postgres_uri(settings.db_uri) else "sqlite",
+        "checkpoints_backend": "sqlite",
         "excluded": ["data.key", "access.key"],
     }
     (target / MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")

@@ -1,8 +1,7 @@
 """Shared test setup.
 
 Set RAG_OFFLINE=1 (`make test-offline`) to block every outbound TCP connection made through Python
-sockets, including localhost. Unix domain sockets stay available for local IPC. PostgreSQL (libpq
-opens its own sockets in C) is only used in the offline run when it is on a loopback address.
+sockets, including localhost. Unix domain sockets stay available for local IPC.
 """
 import atexit
 import os
@@ -14,12 +13,6 @@ import pytest
 
 # Chroma's anonymous telemetry must never run in tests.
 os.environ.setdefault("ANONYMIZED_TELEMETRY", "False")
-# A PostgreSQL server for the checkpointer tests: POSTGRES_TEST_URI, or a postgres DB_URI inherited from the
-# environment (CI). Read before DB_URI is pointed at a throwaway SQLite file below.
-_INHERITED_DB_URI = os.environ.get("DB_URI", "")
-POSTGRES_TEST_URI = os.environ.get("POSTGRES_TEST_URI") or (
-    _INHERITED_DB_URI if _INHERITED_DB_URI.startswith(("postgres://", "postgresql://")) else ""
-)
 # Audit log, access policy, and signing key for tests live in throwaway files, never in data/.
 _scratch_dir = tempfile.mkdtemp(prefix="rag-test-")
 atexit.register(shutil.rmtree, _scratch_dir, ignore_errors=True)
@@ -89,64 +82,6 @@ def rollback_index(tmp_path, monkeypatch):
 
     assert ingest_workspace("default", str(source)).ok
     return source
-
-
-def _postgres_reachable(uri: str) -> bool:
-    try:
-        from psycopg_pool import ConnectionPool
-
-        with ConnectionPool(conninfo=uri, min_size=1, max_size=1, timeout=1.5, kwargs={"autocommit": True}) as pool:
-            with pool.connection() as conn:
-                conn.execute("SELECT 1;")
-        return True
-    except Exception:
-        return False
-
-
-@pytest.fixture(scope="session")
-def postgres_uri() -> str:
-    """The PostgreSQL test server. Skips when there is none, unless REQUIRE_POSTGRES=1 (CI), where it fails.
-
-    The offline run blocks every TCP connection, so it always skips there.
-    """
-    from urllib.parse import urlsplit
-
-    from rag_lab.config import postgres_uri_from_env
-
-    def unavailable(reason: str):
-        if os.getenv("REQUIRE_POSTGRES") == "1":
-            pytest.fail(f"REQUIRE_POSTGRES=1 but {reason}")
-        pytest.skip(reason)
-
-    # Without an explicit server, use the docker-compose one (`make up`) when it is running.
-    uri = POSTGRES_TEST_URI or postgres_uri_from_env()
-    if not uri:
-        unavailable("no PostgreSQL credentials: set POSTGRES_TEST_URI, or POSTGRES_PASSWORD in .env ('make up' creates it)")
-    if os.getenv("RAG_OFFLINE") == "1" and urlsplit(uri).hostname not in ("localhost", "127.0.0.1", "::1"):
-        pytest.skip("the offline run only uses a PostgreSQL server on this machine")
-    if not _postgres_reachable(uri):
-        unavailable(f"PostgreSQL not reachable at {uri.split('@')[-1]} (start it with 'make up')")
-    return _dedicated_test_database(uri)
-
-
-def _dedicated_test_database(uri: str) -> str:
-    """Point the tests at `<database>_pytest` on the same server, recreated for every test session.
-
-    POSTGRES_TEST_URI is often the app's own database (after `make up`); tests that prune or list every
-    thread must never touch the threads a developer is working with. Recreating it matters too: each
-    session generates a fresh data key, so threads sealed by an earlier session could not be opened.
-    """
-    from urllib.parse import urlsplit
-
-    import psycopg
-    from psycopg import sql
-
-    parts = urlsplit(uri)
-    test_db = f"{(parts.path.lstrip('/') or 'postgres')}_pytest"
-    with psycopg.connect(uri, autocommit=True) as conn:
-        conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(test_db)))
-        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(test_db)))
-    return parts._replace(path=f"/{test_db}").geturl()
 
 
 def token_for(name: str) -> str:

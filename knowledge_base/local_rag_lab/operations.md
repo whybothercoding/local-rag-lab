@@ -4,7 +4,7 @@
 
 `make status` checks models, the accelerator, the LLM server, keys, workspaces, the vector store and audit health. It exits 1 if the vector store does not answer.
 `make verify-models` re-checks the pinned model hashes.
-`make test` runs the full suite of over 1,000 tests. Tests that need PostgreSQL skip when the service is unreachable, and CI requires them.
+`make test` runs the full suite of over 1,000 tests.
 `make test-offline` runs the suite with network sockets blocked.
 `make lint` runs ruff and `make typecheck` runs mypy.
 CI runs lint, mypy and the suite twice, online and offline, in about 20 minutes.
