@@ -11,6 +11,8 @@ import hashlib
 class GraphState(TypedDict, total=False):
     workspace_id: str
     session_id: str
+    # Names one submitted question, so a screen can tell which question a finished answer belongs to.
+    turn_id: str
     principal_token: str
     principal: str
     # The account's permanent id: a name can be used again by another account.

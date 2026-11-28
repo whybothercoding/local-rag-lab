@@ -24,7 +24,7 @@ pyotp>=2.9.0
 langgraph-checkpoint-sqlite>=3.1.0
 
 # Web Interface
-streamlit>=1.53.0
+streamlit>=1.66.1
 python-dotenv>=1.0.0
 
 # Testing & Quality Assurance
