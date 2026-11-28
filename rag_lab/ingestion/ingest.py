@@ -66,7 +66,8 @@ class IngestResult:
 # Bump when parser or chunker output changes: every workspace then re-indexes its unchanged files on the next sync.
 # v2: DOCX in document order with headings, table rows labelled by column. v3: PDFs chunked per page.
 # v9: Word's own list numbering and bullets kept; a blank line between paragraphs kept.
-CHUNKER_VERSION = "sections-v9"
+# v10: the same for PowerPoint, HTML and ODT; HTML and ODT headings and tables kept; text boxes stand apart.
+CHUNKER_VERSION = "sections-v10"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
