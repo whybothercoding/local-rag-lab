@@ -141,10 +141,11 @@ sync:
 	@test -n "$(ADMIN)" || (echo "Indexing is an administrative action. Run: make sync ADMIN=<admin account> [FORCE=1]" && exit 1)
 	./venv/bin/python -m rag_lab.ingestion.ingest $(if $(FORCE),--force,) --as $(ADMIN)
 
-# 9. Sync, then launch the UI headlessly. Binds to 127.0.0.1 by default; use LAN=1 to expose to the network.
+# 9. Sync, then launch the UI headlessly, on 127.0.0.1 (.streamlit/config.toml). Colleagues connect through 'make lan-tls'.
 ui:
+	@if [ -n "$(LAN)" ]; then echo "LAN=1 served plain HTTP and was removed. Run 'make ui', then 'make lan-tls RAG_LAN_HOST=<name of this machine>'."; exit 1; fi
 	@if [ -n "$(ADMIN)" ]; then ./venv/bin/python -m rag_lab.ingestion.ingest --as $(ADMIN) || echo "Indexing failed; launching the UI anyway."; else echo "Skipping indexing. To index knowledge_base/ on launch: make ui ADMIN=<admin account>"; fi
-	STREAMLIT_SERVER_HEADLESS=$${STREAMLIT_SERVER_HEADLESS:-true} STREAMLIT_SERVER_ADDRESS=$${STREAMLIT_SERVER_ADDRESS:-$(if $(filter 1 true yes,$(LAN)),0.0.0.0,127.0.0.1)} ./venv/bin/streamlit run ui.py
+	STREAMLIT_SERVER_HEADLESS=$${STREAMLIT_SERVER_HEADLESS:-true} ./venv/bin/streamlit run ui.py
 
 # 10. Verify the audit hash chain (exits non-zero if any record was altered or removed)
 audit-verify:

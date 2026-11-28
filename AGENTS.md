@@ -20,7 +20,7 @@ make add-user ACCOUNT=<u> ADMIN=1        # first admin; later ADMIN=<admin> [MAK
 make set-role | set-password | delete-user | users | totp-enroll | recover ...
 make sync ADMIN=<admin> [FORCE=1]
 make backup | backup-verify DIR=<d> | backup-restore DIR=<d> OUT=<empty folder>
-make ui [ADMIN=<admin>] [LAN=1]
+make ui [ADMIN=<admin>]   # 127.0.0.1 only; colleagues through make lan-tls
 make clean | factory-reset [CONFIRM=yes]   # factory-reset also deletes `knowledge_base/`
 ```
 
