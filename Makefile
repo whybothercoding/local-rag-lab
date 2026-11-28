@@ -94,7 +94,6 @@ models:
 verify-models:
 	./venv/bin/python -m rag_lab.ops.fetch_models --verify-only
 
-# Optional LAN TLS (compose profile "caddy"): Caddy terminates HTTPS with its own local CA and proxies to the
 # Optional HTTPS in front of the Streamlit UI, with a natively installed Caddy (`brew install caddy`).
 lan-tls:
 	@command -v caddy >/dev/null || { echo "Error: Caddy is not installed (brew install caddy)."; exit 1; }
@@ -269,7 +268,7 @@ eval-business:
 eval-external:
 	./venv/bin/python -m rag_lab.ops.eval --external
 
-# Questions the public slice's documents cannot answer, asked in every language pair (eval/external/): reported, never gated
+# Questions the public slice's documents cannot answer (eval/external/): reported, never gated
 eval-unanswerable:
 	./venv/bin/python -m rag_lab.ops.eval --unanswerable
 
@@ -308,9 +307,6 @@ factory-reset:
 	./venv/bin/python -m rag_lab.security.keystore forget || echo "Warning: keychain entries could not be removed; delete the local-rag-lab entries in your keychain app by hand."
 	rm -f access_policy.json access_policy.json.*.bak access_policy.json.lock
 	rm -rf data
-	rm -rf chroma_data
-	rm -rf bm25_indices
-	rm -rf uploads
 	rm -rf knowledge_base
 	rm -rf backups
 	rm -rf eval/out
