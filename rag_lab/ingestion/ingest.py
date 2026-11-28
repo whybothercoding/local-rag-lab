@@ -211,6 +211,21 @@ def _refuse_old_tags(file_path: Path, root: Path, text: str) -> None:
         raise ValueError("carries an old clearance mark: move it to admins/ if restricted, then remove the mark")
 
 
+# Extracted text by file identity, so that a long-running process parses only the files that changed.
+_PARSED: dict[tuple[str, int, int, int, int], str] = {}
+
+
+def _extract(file_path: Path) -> str:
+    info = file_path.stat()
+    key = (str(file_path), info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    if key not in _PARSED:
+        text = extract_text_from_file(file_path)  # a failure is not remembered: it is tried again next time
+        for stale in [k for k in _PARSED if k[0] == key[0]]:
+            del _PARSED[stale]
+        _PARSED[key] = text
+    return _PARSED[key]
+
+
 def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
     raw_docs: list[dict] = []
     skipped: list[str] = []
@@ -230,7 +245,7 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
             continue
         try:
             clearance = _folder_clearance(file_path.relative_to(source_path))
-            raw_content = extract_text_from_file(file_path)
+            raw_content = _extract(file_path)
             if not raw_content.replace(PDF_PAGE_BREAK, "").strip():
                 skipped.append(f"{relative}: no extractable text (a scanned PDF has no text layer)")
                 continue

@@ -4,7 +4,7 @@
 
 An administrator copies files into one of two folders on the server: `knowledge_base/everyone` for all accounts, or `knowledge_base/admins` for administrators only.
 Subfolders are allowed. A file anywhere else is not indexed. There are no uploads.
-Run `make sync ADMIN=<admin>` to index new, changed and removed files.
+While the app is running it indexes new, changed and removed files within five minutes. An administrator can use "Check documents now", or run `make sync ADMIN=<admin>`.
 
 ## Formats
 

@@ -115,6 +115,9 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
             "answer_sha256": _sha256(gen),
             "citations": state.get("citations", []),
             "degraded": state.get("degraded", []),
+            "not_found": bool(state.get("telemetry", {}).get("abstained")),
+            # How the question was handled: time per stage, search scores, passages. No document text.
+            "trace": state.get("telemetry", {}),
         },
     )
     if approved:

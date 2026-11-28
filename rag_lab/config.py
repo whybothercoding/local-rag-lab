@@ -84,6 +84,8 @@ class Settings:
     backup_dir: str
     # Audit records and idle checkpoint threads older than this are deleted. Six months.
     retention_days: int
+    # How often the running app looks for changed documents; 0 turns the scan off.
+    scan_interval_sec: int
     # Keep source files bounded so one huge file cannot exhaust memory.
     max_source_bytes: int
 
@@ -140,6 +142,7 @@ class Settings:
             ollama_seed=int(_env("OLLAMA_SEED", "7")),
             backup_dir=_env("BACKUP_DIR", str(ROOT / "backups")),
             retention_days=int(_env("RETENTION_DAYS", "90")),
+            scan_interval_sec=int(_env("SCAN_INTERVAL_SEC", "300")),
             max_source_bytes=int(_env("MAX_SOURCE_BYTES", str(25 * 1024 * 1024))),
             ollama_base_url=_env("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL),
             chat_model=_env("OLLAMA_MODEL", DEFAULT_CHAT_MODEL),

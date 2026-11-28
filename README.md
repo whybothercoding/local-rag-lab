@@ -67,6 +67,7 @@ Set these in `.env` (see `.env.example`); every setting and its default is in `r
 | `RETRIEVAL_DENSE_K`, `RETRIEVAL_SPARSE_K`, `RETRIEVAL_FUSION_TOP_N`, `RETRIEVAL_RERANK_TOP_K` | 5, 5, 8, 3 | candidate pool and final passages |
 | `MAX_RETRIEVAL_RETRIES`, `MAX_GENERATION_RETRIES` | 2, 1 | query rewrites and regenerations |
 | `RETENTION_DAYS` | 90 | age at which `make retention` prunes audit records and idle checkpoints |
+| `SCAN_INTERVAL_SEC` | 300 | how often the running app indexes changed documents; 0 turns it off |
 
 Relevance and grading thresholds are calibrated per model profile (`make calibrate-models`): do not reuse them across models.
 
