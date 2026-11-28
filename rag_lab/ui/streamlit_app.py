@@ -1,6 +1,7 @@
 import atexit
 import streamlit as st
 import json
+import re
 import uuid
 from typing import Any
 from langchain_core.runnables import RunnableConfig
@@ -46,20 +47,25 @@ from rag_lab.ops.maintenance import start as start_maintenance
 st.set_page_config(page_title="Local Knowledge Hub", layout="wide")
 
 
+def escaped(text: str) -> str:
+    """For a box that renders markdown: every punctuation mark is escaped, so file names and typed text stay text."""
+    return re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", text)
+
+
 def render_citations(citations):
     """Renders visual expandable cards showing retrieved document sources."""
     if not citations:
         return
     with st.expander("Retrieved Source Citations", expanded=False):
         for idx, citation in enumerate(citations, 1):
-            st.markdown(f"**[{idx}]** `{citation}`")
+            st.text(f"[{idx}] {citation}")
 
 
 def render_answer(content: str, quotes=None) -> None:
     """A quote answer is shown line by line with where each came from; as plain text, never as markdown, so a
     document cannot put a link or a remote image on the reader's screen."""
     if not quotes:
-        st.write(content)
+        st.text(content)
         return
     for quote in quotes:
         where = [quote.get("source", ""), quote.get("section", "")]
@@ -72,7 +78,7 @@ def render_answer(content: str, quotes=None) -> None:
 def render_degraded(notes) -> None:
     """Shows what went wrong when an answer was produced in a reduced mode, so no one reads it as a full answer."""
     for note in notes or []:
-        st.warning(note if note.startswith(UNVERIFIED_PREFIX) else f"Degraded answer: {note}")
+        st.warning(escaped(note if note.startswith(UNVERIFIED_PREFIX) else f"Degraded answer: {note}"))
 
 
 def report_button(index: int, user: str, workspace: str) -> None:
@@ -101,7 +107,7 @@ def documents_panel(user: str) -> None:
         return
     st.caption(f"Last checked {last_sync['at']} UTC: {last_sync['files']} files indexed.")
     if last_sync["error"]:
-        st.error(last_sync["error"])
+        st.error(escaped(last_sync["error"]))
     for line in [*last_sync["skipped"], *last_sync["warnings"]]:
         st.text(line)
 
@@ -220,12 +226,15 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
 
     st.warning("Candidate answer paused at the compliance approval gate.")
     if review_reasons:
-        st.caption(f"Gate triggered by: `{', '.join(review_reasons)}`")
+        st.caption("Gate triggered by:")
+        st.text("\n".join(review_reasons))
     display_q = state.values.get("original_question") or state.values.get("sanitized_question", "")
     asked_q = state.values.get("asked_question") or display_q
-    st.caption(f"Question ({req_clearance}): {asked_q}")
+    st.caption(f"Question ({req_clearance}):")
+    st.text(asked_q)
     if asked_q != display_q:
-        st.caption(f"Read in the conversation as: {display_q}")
+        st.caption("Read in the conversation as:")
+        st.text(display_q)
     if not authorize(user, ws_id, "review") or user == requester:
         # (Clearance was already checked when this panel was opened: the third condition would be unreachable.)
         if user == requester:
@@ -582,7 +591,7 @@ for index, msg in enumerate(st.session_state.messages):
         if msg["role"] == "assistant":
             render_answer(msg["content"], msg.get("quotes"))
         else:
-            st.write(msg["content"])
+            st.text(msg["content"])
         render_degraded(msg.get("degraded"))
         if msg.get("citations"):
             render_citations(msg["citations"])
@@ -624,7 +633,7 @@ if user_query:
 
     st.session_state.messages.append({"role": "user", "content": user_query})
     with st.chat_message("user"):
-        st.write(user_query)
+        st.text(user_query)
 
     inputs = prepare_pipeline_input(
         workspace_id=active_ws,
