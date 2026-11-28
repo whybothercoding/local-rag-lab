@@ -227,11 +227,6 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
     st.caption(f"Question ({req_clearance}): {asked_q}")
     if asked_q != display_q:
         st.caption(f"Read in the conversation as: {display_q}")
-    st.text_area("Candidate Output", value=state.values.get("generation", ""), height=130,
-                 disabled=True, key=f"candidate-{thread_id}")
-    render_citations(state.values.get("citations", []))
-    render_degraded(state.values.get("degraded", []))
-
     if not authorize(user, ws_id, "review") or user == requester:
         # (Clearance was already checked when this panel was opened: the third condition would be unreachable.)
         if user == requester:
@@ -239,6 +234,12 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
         else:
             st.info("Awaiting a decision from an administrator.")
         return True
+
+    # Below this line only a reviewer: a held answer is not released to anyone else, the person who asked included.
+    st.text_area("Candidate Output", value=state.values.get("generation", ""), height=130,
+                 disabled=True, key=f"candidate-{thread_id}")
+    render_citations(state.values.get("citations", []))
+    render_degraded(state.values.get("degraded", []))
 
     reason = st.text_input("Reason (optional, recorded in the audit log)", key=f"reason-{thread_id}").strip()
     st.caption(f"Your decision will be recorded under **{user}**.")
