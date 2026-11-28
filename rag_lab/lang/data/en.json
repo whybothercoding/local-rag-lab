@@ -150,14 +150,5 @@
     "context",
     "source",
     "text"
-  ],
-  "attribution_prefixes": [
-    "according to the documents",
-    "according to the context",
-    "according to the policy",
-    "based on the documents",
-    "based on the context",
-    "the documents state that",
-    "the context states that"
   ]
 }

@@ -32,7 +32,7 @@ What changed the result, in order of measurement: quoting source lines instead o
 
 One configuration, chosen on the calibration questions only (17 answerable ones in the retrieval comparison, over the 243 chunks of the small-business set at the time).
 
-**Embedder, meaning search alone** (all needed text among the first 3 / 20 results): `paraphrase-multilingual-MiniLM` (the previous one) 13 / 14, `bge-small-en-v1.5` 15 / 16, `bge-base-en-v1.5` 15 / 15, `snowflake-arctic-embed-m` 15 / 16, `nomic-embed-text-v1.5` 14 / 16. `bge-small` is the smallest of the leaders and about four times faster to index than the other two.
+**Embedder, meaning search alone** (all needed text among the first 3 / 20 results): the previous one 13 / 14, `bge-small-en-v1.5` 15 / 16, `bge-base-en-v1.5` 15 / 15, `snowflake-arctic-embed-m` 15 / 16, `nomic-embed-text-v1.5` 14 / 16. `bge-small` is the smallest of the leaders and about four times faster to index than the other two.
 
 **Reranker over 20 candidates** (all needed text among the first 3 / 5): `bge-reranker-v2-m3` int8 17 / 17 with any English embedder (16 / 16 with the previous one), `ms-marco-MiniLM-L-12` 16 / 16, `bge-reranker-base` 15 / 15. The kept reranker costs about 1.7 s a question against 0.25 s for MiniLM, and is the only one that lost nothing.
 

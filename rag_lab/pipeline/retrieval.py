@@ -174,8 +174,8 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
         degraded.append(rerank_note)
 
     # 5. Relevance gate. The cross-encoder reads the question and the passage together, so its score
-    # separates "answers this" from "is merely about the same topic" far better than vector similarity,
-    # across languages too. Without a reranker score, similarity or word coverage decide.
+    # separates "answers this" from "is merely about the same topic" far better than vector similarity.
+    # Without a reranker score, similarity or word coverage decide.
     best_rerank = _top_rerank_score(query, reranked_docs, rerank_note)
     if best_rerank is not None and settings.relevance_gate == "reranker":
         relevant = best_rerank >= settings.relevance_min_rerank_score

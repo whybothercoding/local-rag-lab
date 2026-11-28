@@ -13,8 +13,6 @@ from rag_lab.lang import (
     words,
 )
 
-# Folded words in any script (see rag_lab.lang): kept under this name for the router.
-_WORD = re.compile(r"[^\W_]+")
 _NUMBER_WORDS = NUMBER_WORDS
 
 
@@ -72,25 +70,20 @@ def _coverage(query_terms: set[str], chunk: str) -> float:
     return len(query_terms & set(words(chunk))) / len(query_terms)
 
 
-# Sentence ends: . ! ? followed by whitespace, and ; only after a Greek letter (the Greek question mark; in
-# German and French ";" joins clauses). Not after a lone one- or two-digit number ("2. Klasse",
-# "1. Januar"); times and decimals ("02:00", "4.5") never meet whitespace.
-_SENTENCE_END = re.compile(r"(?:(?<=[.!?])(?<!\b\d\.)(?<!\b\d\d\.)|(?<=[\u0370-\u03ff\u1f00-\u1fff];))\s+")
+# Sentence ends: . ! ? followed by whitespace. Not after a lone one- or two-digit number ("option 2. Then" stays
+# whole); times and decimals ("02:00", "4.5") never meet whitespace.
+_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\b\d\.)(?<!\b\d\d\.)\s+")
 _BULLET = re.compile(r"(?m)^\s*(?:[-*•]|\d+[.)])\s+")
 
 
 # A full stop that does not end a sentence: an initial after a name or another initial ("Nicholas E. Golovin",
-# "J. R. R. Tolkien"; a lone capital after a lowercase word, "clades of the Y.", is a sentence end), a title or common abbreviation ("St. Johns River", "Dr. Weber", "z. B."), a dotted one ("e.g.", "U.S.").
+# "J. R. R. Tolkien"; a lone capital after a lowercase word, "clades of the Y.", is a sentence end), a title or common
+# abbreviation ("St. Johns River", "Dr. Weber"), a dotted one ("e.g.", "U.S.").
 # "etc." and "No." can end a sentence, so they are left out; a wrongly joined pair is only a longer sentence,
 # while a wrongly cut one quotes half a name.
-_ABBREVIATION_END = re.compile(
-    r"(?:(?<![^\W\d_])(?:St|Ste|Dr|Mr|Mrs|Ms|Prof|Jr|Sr|vs|Mt|Ft|Nr|Hr|Fr|Mme|Mlle|ca|bzw|Mio|Mrd|Abb|cf)"
-    r")\.$"
-)
-_INITIAL_END = re.compile(r"(?:^|\b[A-ZÀ-ÖØ-Þ\u0391-\u03a9]\w*\.? )[A-ZÀ-ÖØ-Þ\u0391-\u03a9]\.$")
-_DOTTED_END = re.compile(r"\b(?:e\.g|i\.e|z\. ?B|d\. ?h|u\. ?a|U\.S|U\.K)\.$")
-# The spaced German forms are cut in their middle as well: "z." | "B." must become one before _DOTTED_END can see it.
-_SPACED_HALVES = ((re.compile(r"\bz\.$"), "B."), (re.compile(r"\bd\.$"), "h."), (re.compile(r"\bu\.$"), "a."))
+_ABBREVIATION_END = re.compile(r"(?<![^\W\d_])(?:St|Ste|Dr|Mr|Mrs|Ms|Prof|Jr|Sr|vs|Mt|Ft|ca|cf)\.$")
+_INITIAL_END = re.compile(r"(?:^|\b[A-Z]\w*\.? )[A-Z]\.$")
+_DOTTED_END = re.compile(r"\b(?:e\.g|i\.e|U\.S|U\.K)\.$")
 
 
 def _join_abbreviations(parts: list[str]) -> list[str]:
@@ -98,8 +91,7 @@ def _join_abbreviations(parts: list[str]) -> list[str]:
     joined: list[str] = []
     for part in parts:
         previous = joined[-1] if joined else ""
-        halves = any(end.search(previous) and part.startswith(rest) for end, rest in _SPACED_HALVES)
-        if halves or _DOTTED_END.search(previous) or ((_ABBREVIATION_END.search(previous) or _INITIAL_END.search(previous)) and part[:1].isupper()):
+        if _DOTTED_END.search(previous) or ((_ABBREVIATION_END.search(previous) or _INITIAL_END.search(previous)) and part[:1].isupper()):
             joined[-1] = f"{previous} {part}"
         else:
             joined.append(part)

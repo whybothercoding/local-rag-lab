@@ -65,9 +65,9 @@ LANGS = {"en"}
 
 # --- gates -----------------------------------------------------------------------------------
 
-def test_keyword_alternatives_accept_either_language():
-    assert keyword_recall("Am Montag nicht erlaubt.", [["montag", "monday"]]) == 1.0
-    assert keyword_recall("Not on Monday.", [["montag", "monday"], "45"]) == 0.5
+def test_keyword_alternatives_accept_any_one_spelling():
+    assert keyword_recall("Closed on Mon.", [["monday", "mon"]]) == 1.0
+    assert keyword_recall("Not on Monday.", [["monday", "mon"], "45"]) == 0.5
 
 
 def test_external_slice_is_self_consistent_and_carries_its_licence():
