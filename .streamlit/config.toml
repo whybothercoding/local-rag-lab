@@ -1,3 +1,11 @@
 # Plain HTTP stays on this machine. Colleagues connect through the TLS proxy: make lan-tls (README.md).
 [server]
 address = "127.0.0.1"
+
+# Nothing leaves the machine: Streamlit's usage statistics are on unless switched off here.
+[browser]
+gatherUsageStats = false
+
+# No "Deploy" button, which offers to publish the app on Streamlit's cloud.
+[client]
+toolbarMode = "minimal"

@@ -199,7 +199,10 @@ def test_the_ui_listens_on_this_machine_only():
     """Colleagues connect through the TLS proxy (make lan-tls); plain HTTP never leaves the machine."""
     config = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
     assert config["server"]["address"] == "127.0.0.1"
+    assert config["browser"]["gatherUsageStats"] is False
+    assert config["client"]["toolbarMode"] == "minimal"
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     recipe = makefile.split("\nui:\n", 1)[1].split("\n\n", 1)[0]
     assert "0.0.0.0" not in recipe
     assert "lan-tls" in recipe, "LAN=1 says what to do instead"
+    assert "STREAMLIT_BROWSER_GATHER_USAGE_STATS=false" in recipe
