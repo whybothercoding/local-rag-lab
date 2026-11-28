@@ -14,7 +14,7 @@ from conftest import token_for
 # The real functions, taken before the autouse stand-ins replace them.
 _REAL_CHAT, _REAL_OLLAMA, _REAL_VERIFY = quotes._chat, ollama.chat, ollama.verify_chat_model
 
-PASSAGE = ("# File: closing\n# Closing the shop\n## Checklist\n1. Count the till twice.\n2. Set the alarm.\n"
+PASSAGE = ("# File: closing\n# Closing the shop\n## Checklist\n1. Count the till twice.\n2. Set the alarm.\n\n"
            "The keys stay with the duty manager. Nobody takes them\nhome overnight.")
 PRICES = "# File: prices\n## Sheet 2026\nService | Price EUR\nService: Brake bleed | Price EUR: 35"
 
@@ -232,3 +232,30 @@ def test_quotes_are_shown_as_plain_text_with_their_source():
     source = (Path(__file__).resolve().parent.parent / "rag_lab" / "ui" / "streamlit_app.py").read_text(encoding="utf-8")
     body = source.split("def render_answer(")[1].split("\ndef ")[0]
     assert 'st.text(quote.get("text", ""))' in body and "markdown(" not in body
+
+
+FIRST = ("# File: refunds\n# Refunds\n1. Open the till.\n2. Scan the receipt:\n   hold it flat.\n"
+         "\nManagers may watch.\n\n3. Choose the reason\nfrom the list.")
+SECOND = "# File: refunds\n# Refunds\n4. Staple the slip.\n1. A new list starts here.\n- A bullet stands alone.\n- So does this."
+OTHER = "# File: opening\n# Opening\n5. Unlock the door."
+
+
+@pytest.mark.parametrize("picked", [[1, 2], [3, 5], [1, 7]])  # neighbours, a wrapped half, the next passage
+def test_picking_two_steps_of_a_numbered_list_quotes_the_whole_list(picked, monkeypatch):
+    _model(monkeypatch, picked)
+    selection = quotes.select_quotes("How do I refund?", [FIRST, SECOND, OTHER])
+    assert selection.quotes == ["Open the till.", "Scan the receipt:", "hold it flat.", "Choose the reason",
+                                "from the list.", "Staple the slip."]
+    assert selection.passages == [0, 1]
+
+
+@pytest.mark.parametrize("picked, quoted", [
+    ([1], ["Open the till."]),                        # one step is a single fact
+    ([2, 3], ["Scan the receipt:", "hold it flat."]),  # a step and its wrapped line are still one step
+    ([1, 4], ["Open the till.", "Managers may watch."]),  # prose between steps is not a step
+    ([1, 8], ["Open the till.", "A new list starts here."]),  # numbering that starts again is another list
+    ([9, 10], ["A bullet stands alone.", "So does this."]),
+    ([7, 11], ["Staple the slip.", "Unlock the door."])])  # another section never joins
+def test_anything_less_is_quoted_as_picked(picked, quoted, monkeypatch):
+    _model(monkeypatch, picked)
+    assert quotes.select_quotes("What?", [FIRST, SECOND, OTHER]).quotes == quoted
