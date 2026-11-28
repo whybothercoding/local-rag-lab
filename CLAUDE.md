@@ -4,26 +4,27 @@ Standards for AI assistants working on **Local RAG Lab**: a local, zero-trust RA
 
 ## 1. Invariants
 
-* **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make models` and `make ollama-pull`.
+* **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make setup`, `make models` and `make ollama-pull`. The model server must be a loopback address.
 * **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`) over HTTP, in-process ONNX embeddings (`bge-small-en-v1.5`) + reranker (`bge-reranker-v2-m3` int8), one SQLite index (vectors + FTS5), SQLite checkpoints, Streamlit. English only. Aim: simple and measured; no second backend or fallback path.
 * **Fail closed**: two roles, document clearance, signed revocable session tokens, mandatory admin TOTP, HMAC hash-chained audit log, keys in the OS keychain, AES-256-GCM sealing of state.
 
 ## 2. Commands
 
 ```bash
-make setup | models | verify-models | ollama-pull | status
+make setup | models | verify-models | ollama-setup | status
 make lint | typecheck | test | test-offline
 make eval                    # retrieval, abstention and access gates; no model server needed
 make eval-business           # small-business set with the real model; fails on a wrong or leaked answer
 make graph                   # regenerate docs/architecture.mmd after editing graph edges
 make add-user ACCOUNT=<u> ADMIN=1        # first admin; later ADMIN=<admin> [MAKE_ADMIN=1]
 make set-role | set-password | delete-user | users | totp-enroll | recover ...
-make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]
+make sync ADMIN=<admin> [FORCE=1]
+make backup | backup-verify DIR=<d> | backup-restore DIR=<d> OUT=<empty folder>
 make ui [ADMIN=<admin>] [LAN=1]
 make clean | factory-reset [CONFIRM=yes]   # factory-reset also deletes `knowledge_base/`
 ```
 
-Use `make` targets (`WS=`, never `WORKSPACE`).
+Use `make` targets.
 
 ## 3. Architecture
 
@@ -44,12 +45,15 @@ Use `make` targets (`WS=`, never `WORKSPACE`).
 [`docs/architecture.mmd`](docs/architecture.mmd) is generated and authoritative; a test fails when it is stale. Code is `rag_lab/` (`security/ retrieval/ ingestion/ storage/ pipeline/ ops/ ui/`). Configuration is one mutable `settings` object ([`config.py`](rag_lab/config.py)) read at call time: never copy a field into a global or default argument.
 
 * **Answers are quotes** ([`quotes.py`](rag_lab/pipeline/quotes.py)): the model returns line numbers constrained by a JSON schema; the app copies those lines. The model never writes answer text. Nothing picked = "not found". No PII masking of answers; logs and prompts stay masked. Shown with `st.text`, never markdown.
-* **No model, no answer** ([`ollama.py`](rag_lab/pipeline/ollama.py)): temperature 0, fixed seed and `num_ctx` on every request. An unreachable server yields the unavailable message.
+* **No model, no answer** ([`ollama.py`](rag_lab/pipeline/ollama.py)): temperature 0, fixed seed and `num_ctx` on every request. An unreachable server, a model whose digest is not the pinned one, or an index built by another embedder yields the unavailable message.
 * **Review**: only evidence problems hold an answer (`BLOCKING_DEGRADED_PREFIXES`: cut or incomplete context, conflicting versions, a failed search). An admin's own held answer is released at once, marked unverified and audited (token-verified only). Otherwise `interrupt()` waits for an admin who is not the requester.
-* **Access** ([`access.py`](rag_lab/security/access.py)): `employee` = query + release; `admin` adds review and management. Clearance follows the role (admin: all; employee: `public`). Admins need TOTP before managing or reviewing. The last admin stays. Account changes revoke tokens. Older policy files are refused, never converted.
+* **One knowledge base**: `knowledge_base/everyone/` and `admins/`; the top folder alone sets clearance (`public` / `secret`), other files are not indexed, old clearance marks refuse a file. `workspace_id` is an internal column with one value in the app (`company`); eval uses others.
+* **Access** ([`access.py`](rag_lab/security/access.py)): `employee` = query + release; `admin` adds review and management. Clearance follows the role (admin: both; employee: `public`). Admins need TOTP before managing or reviewing. The last admin stays. Account changes revoke tokens. Older policy files are refused, never converted.
 * **Index** ([`vector_store.py`](rag_lab/storage/vector_store.py)): one file; `publish()` replaces a workspace in one transaction; clearance stored once and filtered in both searches, plus `guard_hits()`. Exact cosine search.
 * **Ingestion**: one chunk per section, else split between list items, rows or paragraphs, never inside one; every chunk starts with `# File:` and its headings. A passage matching [`injection_patterns.tsv`](rag_lab/security/injection_patterns.tsv) is not indexed. Same-clearance files that differ only in figures are flagged ([`conflicts.py`](rag_lab/ingestion/conflicts.py)). Changing parser or chunker output means bumping `CHUNKER_VERSION`. Non-text formats parse in a sandboxed child.
 * **Retrieval**: dense + BM25, reciprocal rank fusion, cross-encoder rerank, relevance gate. The cutoffs belong to these models: changing a model means measuring new ones (`eval/README.md`, Choosing the models). Models are pinned by SHA-256 ([`model_integrity.py`](rag_lab/security/model_integrity.py)).
+* **Split lists** ([`whole_lists.py`](rag_lab/retrieval/whole_lists.py)): the other pieces are added as their own passages; one that cannot be completed holds the answer.
+* **Upkeep** ([`maintenance.py`](rag_lab/ops/maintenance.py)): the running app indexes changed files and applies the 90-day retention. [`insights.py`](rag_lab/ops/insights.py): reports and admin counts. The audit log records passage references and a trace, never document text.
 * **Degradation** is labelled, never silent.
 
 ## 4. Rules
