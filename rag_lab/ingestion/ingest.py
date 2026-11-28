@@ -65,7 +65,7 @@ class IngestResult:
 # Bump when chunk text changes for the same input, so unchanged files are still re-indexed.
 # Bump when parser or chunker output changes: every workspace then re-indexes its unchanged files on the next sync.
 # v2: DOCX in document order with headings, table rows labelled by column. v3: PDFs chunked per page.
-CHUNKER_VERSION = "sections-v6"
+CHUNKER_VERSION = "sections-v7"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
@@ -249,21 +249,44 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
     return raw_docs, skipped
 
 
-def _chunks_with_pages(source: str, content: str, max_chars: int = CHUNK_CHARS) -> tuple[list[tuple[str, int | None]], list[int]]:
+_SENTENCE_END = (".", "!", "?", ":")
+
+
+def _stitch_pages(pages: list[str]) -> set[int]:
+    """Move the rest of a sentence that runs over a page break back to the page it began on.
+
+    Only when it plainly runs over: the page ends without closing punctuation and the next one starts in lower case.
+    Changes `pages` in place and returns the numbers of the pages that now hold text from the following page.
+    """
+    crossed: set[int] = set()
+    for i in range(len(pages) - 1):
+        before, after = pages[i].rstrip(), pages[i + 1].lstrip()
+        if not before or before.endswith(_SENTENCE_END) or not after[:1].islower():
+            continue
+        end = re.search(r"[.!?](?=\s|$)", after)
+        cut = end.end() if end else len(after)
+        pages[i], pages[i + 1] = f"{before} {after[:cut]}", after[cut:].lstrip()
+        crossed.add(i + 1)
+    return crossed
+
+
+def _chunks_with_pages(source: str, content: str, max_chars: int = CHUNK_CHARS) -> tuple[list[tuple[str, int | str | None]], list[int]]:
     """Chunks with the page each came from (PDFs only), plus the pages that had no text.
 
-    A PDF is chunked page by page so a citation names an exact page; a sentence that runs across a page
-    break is therefore split there. Other formats have no pages.
+    A PDF is chunked page by page so a citation names an exact page. A sentence that runs across a page break is
+    kept whole in the first page's last chunk, which is cited with both pages. Other formats have no pages.
     """
     if not source.lower().endswith(".pdf"):
         return [(chunk, None) for chunk in chunk_document(content, source, max_chars)], []
-    pieces: list[tuple[str, int | None]] = []
-    blank: list[int] = []
-    for number, page in enumerate(content.split(PDF_PAGE_BREAK), 1):
-        if not page.strip():
-            blank.append(number)
-            continue
-        pieces.extend((chunk, number) for chunk in chunk_document(page, source, max_chars))
+    pages = content.split(PDF_PAGE_BREAK)
+    blank = [number for number, page in enumerate(pages, 1) if not page.strip()]
+    crossed = _stitch_pages(pages)
+    pieces: list[tuple[str, int | str | None]] = []
+    for number, page in enumerate(pages, 1):
+        chunks = chunk_document(page, source, max_chars) if page.strip() else []
+        for position, chunk in enumerate(chunks, 1):
+            both = number in crossed and position == len(chunks)
+            pieces.append((chunk, f"{number}-{number + 1}" if both else number))
     return pieces, blank
 
 

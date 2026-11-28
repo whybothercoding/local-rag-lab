@@ -17,6 +17,7 @@ from rag_lab.retrieval.embedding_provider import stored_fingerprint
 from rag_lab.storage.vector_store import WorkspaceNotIndexed, get_vector_store
 from rag_lab.retrieval.reranker import rerank_with_status, score_pairs
 from rag_lab.retrieval.sparse_search import search_sparse_chunks
+from rag_lab.retrieval.whole_lists import whole_lists
 from rag_lab.security.access import allowed_clearances
 from rag_lab.security.access import get_user_clearance
 from rag_lab.security.access import verify_token
@@ -196,6 +197,12 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
         ]
         telemetry["passages_cut"] = len(reranked_docs) - len(kept)
         reranked_docs = kept
+
+    if reranked_docs:
+        before = len(reranked_docs)
+        reranked_docs, list_notes = whole_lists(ws_id, reranked_docs, authorized_clrs)
+        telemetry["passages_added"] = len(reranked_docs) - before
+        degraded.extend(list_notes)
 
     chunks_found = [item["content"] for item in reranked_docs]
     citations = [item["citation"] for item in reranked_docs]

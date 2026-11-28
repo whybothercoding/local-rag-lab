@@ -146,6 +146,15 @@ class VectorStore:
                                 (workspace, *ids)).fetchall()
         return {row[0]: json.loads(row[1]) for row in rows}
 
+    def source_chunks(self, workspace: str, source: str, allowed_clearances: Sequence[str]) -> list[Hit]:
+        """Every chunk of one file the caller may read, in no particular order."""
+        with closing(connect()) as conn:
+            rows = conn.execute("SELECT id, text, meta, clearance FROM chunks WHERE workspace = ? "
+                                "AND json_extract(meta, '$.source') = ?", (workspace, source)).fetchall()
+        hits = [Hit(cid, text, {**json.loads(meta), "workspace": workspace, "clearance": clearance}, 0.0)
+                for cid, text, meta, clearance in rows]
+        return guard_hits(hits, workspace, allowed_clearances)
+
     def read_vectors(self, workspace: str) -> Iterator[tuple[str, list[float]]]:
         """(chunk text, vector) for every chunk, so an unchanged chunk need not be embedded again."""
         with closing(connect()) as conn:
