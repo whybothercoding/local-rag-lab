@@ -87,9 +87,9 @@ def reciprocal_rank_fusion(
 def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
     """Retrieve candidates, then keep them only if they are relevant enough to answer from.
 
-    Relevance is judged two ways: the best cosine similarity from the vector store, and how many
-    of the query's content words one chunk contains. If neither clears its threshold, no documents
-    are passed on, and the graph rewrites the query and eventually abstains.
+    The best passage's cross-encoder score decides. Without that score (reranker off or failed), the best cosine
+    similarity or the share of the question's content words in one chunk decides. When the gate fails, no documents
+    are passed on and the answer is "not found".
     """
     t0 = time.perf_counter()
     query = state.get("sanitized_question", "")
@@ -132,7 +132,7 @@ def hybrid_retrieval_node(state: StateInput) -> dict[str, Any]:
                      data={"citations": [], "relevant": False, "degraded": [outdated]})
         return {"documents": [], "citations": [], "telemetry": telemetry, "degraded": [outdated]}
 
-    # 2. Sparse retrieval (SQLite FTS5 with BM25 ranking, filtered by clearance, legacy fallback)
+    # 2. Sparse retrieval (SQLite FTS5 with BM25 ranking, filtered by clearance)
     try:
         sparse_candidates = search_sparse_chunks(
             ws_id,

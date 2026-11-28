@@ -1,7 +1,7 @@
 """Thread-safe, offline-cached Cross-Encoder Reranker using ONNX Runtime.
 
-Loads pinned models (e.g. Xenova/ms-marco-MiniLM-L-6-v2) verified by SHA-256
-hash in model_integrity.py without network access.
+Loads the configured model (settings.reranker_model) without network access, only after its files match the
+SHA-256 pins in model_integrity.py.
 """
 from __future__ import annotations
 
