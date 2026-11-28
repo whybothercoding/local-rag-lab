@@ -38,6 +38,9 @@ from rag_lab.ops.approve import list_pending_threads
 from rag_lab.storage.checkpointer import close_checkpointer, fetch_checkpoint_threads, open_checkpointer
 from rag_lab.config import settings
 from rag_lab.storage.workspace_manager import KNOWLEDGE_BASE, get_stats
+from rag_lab.ops.insights import flag_answer, summary
+from rag_lab.ops.maintenance import check_documents, last_sync
+from rag_lab.ops.maintenance import start as start_maintenance
 
 st.set_page_config(page_title="Local Knowledge Hub", layout="wide")
 
@@ -69,6 +72,58 @@ def render_degraded(notes) -> None:
     """Shows what went wrong when an answer was produced in a reduced mode, so no one reads it as a full answer."""
     for note in notes or []:
         st.warning(note if note.startswith(UNVERIFIED_PREFIX) else f"Degraded answer: {note}")
+
+
+def report_button(index: int, user: str, workspace: str) -> None:
+    """"This is wrong" under an answer. Records the question and the files quoted, never their text."""
+    messages = st.session_state.messages
+    message = messages[index]
+    asked = next((m["content"] for m in reversed(messages[:index]) if m["role"] == "user"), "")
+    if not asked:
+        return
+    if message.get("reported"):
+        st.caption("Reported to the administrator.")
+        return
+    if st.button("This is wrong", key=f"report-{st.session_state.thread_id}-{index}"):
+        sources = [q["source"] for q in message.get("quotes") or []]
+        flag_answer(user, st.session_state.thread_id, workspace, asked, sources)
+        message["reported"] = True
+        st.rerun()
+
+
+def documents_panel(user: str) -> None:
+    if st.button("Check documents now", key="check_documents_btn"):
+        check_documents(actor=user)
+        st.rerun()
+    if not last_sync:
+        st.caption("Not checked since the app started.")
+        return
+    st.caption(f"Last checked {last_sync['at']} UTC: {last_sync['files']} files indexed.")
+    if last_sync["error"]:
+        st.error(last_sync["error"])
+    for line in [*last_sync["skipped"], *last_sync["warnings"]]:
+        st.text(line)
+
+
+def quality_panel() -> None:
+    if not st.toggle("Show", key="quality_toggle"):
+        return
+    found = summary()
+    st.caption(f"{found['questions']} questions · {len(found['not_found'])} not found · {found['held']} held · "
+               f"{len(found['flagged'])} reported wrong · median {found['median_seconds'] or '-'} s")
+    for title, questions in (("Reported wrong", found["flagged"]), ("Not found", found["not_found"])):
+        if questions:
+            st.caption(title)
+            st.text("\n".join(questions[:20]))
+    for item in found["recent"]:
+        st.caption(f"{item['at']} · {item['decision']}")
+        st.text(item["question"])
+        st.json({"citations": item["citations"], **item["trace"]}, expanded=False)
+
+
+@st.cache_resource(show_spinner=False)
+def background_maintenance():
+    return start_maintenance()
 
 
 def _sign_out(notice: str = "", revoke: bool = False) -> None:
@@ -359,6 +414,7 @@ def totp_panel(user: str) -> None:
                 st.rerun()
 
 
+background_maintenance()
 login_gate()
 user = st.session_state.user
 admin = is_admin(user)
@@ -405,6 +461,12 @@ if admin:
             record("audit_export", workspace_id="", session_id="", data={"actor": user, "records": len(export)})
             payload = "\n".join(json.dumps(event, sort_keys=True) for event in export)
             st.download_button("Download audit export (JSON lines)", payload, file_name="audit-export.jsonl")
+
+if admin:
+    with st.sidebar.expander("Documents (Admin)"):
+        documents_panel(user)
+    with st.sidebar.expander("Questions and quality (Admin)"):
+        quality_panel()
 
 active_ws = KNOWLEDGE_BASE
 stats = get_stats()
@@ -507,7 +569,7 @@ if admin:
 st.title("Company knowledge")
 
 # Display conversation history
-for msg in st.session_state.messages:
+for index, msg in enumerate(st.session_state.messages):
     with st.chat_message(msg["role"]):
         if msg["role"] == "assistant":
             render_answer(msg["content"], msg.get("quotes"))
@@ -516,6 +578,8 @@ for msg in st.session_state.messages:
         render_degraded(msg.get("degraded"))
         if msg.get("citations"):
             render_citations(msg["citations"])
+        if msg["role"] == "assistant" and msg["content"] != REJECTION_NOTICE:
+            report_button(index, user, KNOWLEDGE_BASE)
 
 config: RunnableConfig = {"configurable": {"thread_id": st.session_state.thread_id}}
 

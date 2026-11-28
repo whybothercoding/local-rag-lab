@@ -319,8 +319,9 @@ def harvest_feedback(
     workspace_id: str | None = None,
     path: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Convert reviewer rejections into candidate evaluation cases for eval/golden.json."""
-    rejections = list_rejections(limit=limit, workspace_id=workspace_id, path=path)
+    """Convert reviewer rejections and reader reports into candidate evaluation cases for eval/golden.json."""
+    flagged = list_events(limit=limit, workspace_id=workspace_id, event_type="answer_flagged", path=path)
+    rejections = list_rejections(limit=limit, workspace_id=workspace_id, path=path) + flagged
     candidates = []
     for item in rejections:
         data = item.get("data", {})

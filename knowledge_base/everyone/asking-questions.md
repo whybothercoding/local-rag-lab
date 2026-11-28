@@ -4,6 +4,10 @@
 
 A conversation remembers your earlier questions, so you can ask "and for part-time staff?". Use New Chat to start afresh.
 
+## When an answer is wrong
+
+Press "This is wrong" under the answer. The question and the files quoted go to the administrator.
+
 ## When an answer waits
 
 Most answers appear at once. An answer waits for an administrator when two versions of a document state different figures, when the evidence had to be cut short, or when a search failed.

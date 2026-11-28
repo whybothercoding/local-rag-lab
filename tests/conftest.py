@@ -30,6 +30,8 @@ os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"
 os.environ["AUDIT_ANCHOR_COPY_DIR"] = ""
 # Seeded admins have no second factor; tests of the requirement turn it on.
 os.environ["ADMIN_TOTP_REQUIRED"] = "off"
+# No background indexing of the real knowledge_base/ while the UI is under test.
+os.environ["SCAN_INTERVAL_SEC"] = "0"
 os.environ["BACKUP_DIR"] = os.path.join(_scratch_dir, "backups")
 os.environ["DB_URI"] = f"sqlite:///{os.path.join(_scratch_dir, 'checkpoints.db')}"
 # The index too: no test may write to the repository's data/. knowledge_base/ stays real and is only read; a test
