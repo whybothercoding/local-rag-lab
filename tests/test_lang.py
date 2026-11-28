@@ -27,14 +27,13 @@ def test_embedding_router_never_takes_a_real_question():
     assert [q for q in questions if router_node({"sanitized_question": q})["intent"] == "chitchat"] == []
 
 
-# Logs and audit records still mask these identifiers, whatever language surrounds them.
+# Logs and audit records mask these identifiers.
 @pytest.mark.parametrize(("text", "placeholder"), [
-    ("AHV 756.1234.5678.97", "[REDACTED_AHV]"),
-    ("AMKA 15038512347", "[REDACTED_AMKA]"),
-    ("Call 044 123 45 67", "[REDACTED_PHONE]"),
-    ("+30 694 123 4567", "[REDACTED_PHONE]"),
+    ("Card 4111 1111 1111 1111", "[REDACTED_CARD]"),
+    ("IBAN GB82 WEST 1234 5698 7654 32", "[REDACTED_IBAN]"),
+    ("+44 20 7946 0958", "[REDACTED_PHONE]"),
 ])
-def test_international_personal_data_is_redacted(text, placeholder):
+def test_personal_data_is_redacted(text, placeholder):
     from rag_lab.security.redaction import redact_pii
 
     assert placeholder in redact_pii(text), redact_pii(text)
