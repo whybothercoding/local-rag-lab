@@ -1,4 +1,4 @@
-"""Language heuristics shared by retrieval and grading: content words, coverage, and stated numbers.
+"""Language heuristics shared by retrieval and routing: content words, coverage, and stated numbers.
 
 Everything compares folded words (rag_lab.lang), case- and accent-insensitive.
 """
@@ -13,7 +13,7 @@ from rag_lab.lang import (
     words,
 )
 
-# Folded words in any script (see rag_lab.lang): kept under this name for the graders and the router.
+# Folded words in any script (see rag_lab.lang): kept under this name for the router.
 _WORD = re.compile(r"[^\W_]+")
 _NUMBER_WORDS = NUMBER_WORDS
 
