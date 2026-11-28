@@ -31,7 +31,7 @@ The generated topology is [`docs/architecture.mmd`](docs/architecture.mmd) (`mak
 | Embeddings | `bge-small-en-v1.5`, in process, pinned by SHA-256 |
 | Index | one SQLite file: text, vectors, FTS5 keywords, access level; written all or nothing |
 | Retrieval | meaning and keyword search (20 each), rank fusion, `bge-reranker-v2-m3` (int8), up to 5 passages; a list that was split is completed |
-| Generation | `qwen3:8b` through Ollama returns line numbers under a JSON schema; temperature 0, fixed seed and context size |
+| Generation | `qwen3:8b` through Ollama returns line numbers under a JSON schema; temperature 0, fixed seed and context size; picking two or more steps of a numbered list quotes the whole list |
 | Review | an answer waits only for conflicting versions, cut or incomplete evidence, or a failed search |
 | Observability | audit log with a per-question trace; admin counts, not-found list, "this is wrong" reports |
 

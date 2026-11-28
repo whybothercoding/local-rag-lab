@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,6 +26,7 @@ SELECT_PROMPT = (
 
 _SCHEMA = {"type": "object", "properties": {"lines": {"type": "array", "items": {"type": "integer"}}}, "required": ["lines"]}
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s+")
+_NUMBERED = re.compile(r"^\s*(\d{1,3})[.)]\s+")
 _TABLE_ROW = re.compile(r"\S \| \S")
 # Tokens kept free for the instructions, the question and the reply.
 _RESERVED_TOKENS = 1000
@@ -45,31 +47,59 @@ class Selection:
     truncated: bool  # the model reported a prompt as long as its context: some of it may have been cut
 
 
-def units(passage: str) -> tuple[list[str], list[str]]:
-    """(heading lines, quotable units) of one chunk: list items, table rows and the sentences of paragraphs."""
+def _parse(passage: str) -> tuple[list[str], list[str], list[tuple[int, int] | None]]:
+    """units(), plus for each unit the numbered step it belongs to as (which item of the passage, its number), or None."""
     headings: list[str] = []
     found: list[str] = []
+    steps: list[tuple[int, int] | None] = []
     prose: list[str] = []
+    items = 0
+    step: tuple[int, int] | None = None  # the numbered item being read: it runs on until a blank line, then only while indented
+    blank = False
+
+    def add(unit: str) -> None:
+        if unit.strip():
+            found.append(unit)
+            steps.append(step)
 
     def flush() -> None:
         if prose:
-            found.extend(split_prose(" ".join(" ".join(prose).split())))
+            for sentence in split_prose(" ".join(" ".join(prose).split())):
+                add(sentence)
             prose.clear()
 
     for line in passage.splitlines():
         text = line.strip()
         if not text:
             flush()
-        elif text.startswith("#"):
+            blank = True
+            continue
+        item = bool(_TABLE_ROW.search(text) or _LIST_ITEM.match(text))
+        nested = step is not None and line[0].isspace()
+        if text.startswith("#"):
             flush()
+            step = None
             headings.append(text.lstrip("# ").strip())
-        elif _TABLE_ROW.search(text) or _LIST_ITEM.match(text):
+        elif item:
             flush()
-            found.append(_LIST_ITEM.sub("", text) if _LIST_ITEM.match(text) else text)
+            if not nested:
+                numbered = _NUMBERED.match(text)
+                items += 1
+                step = (items, int(numbered.group(1))) if numbered else None
+            add(_LIST_ITEM.sub("", text) if _LIST_ITEM.match(text) else text)
         else:
+            if blank and not nested:
+                step = None
             prose.append(text)
+        blank = False
     flush()
-    return headings, [u for u in found if u.strip()]
+    return headings, found, steps
+
+
+def units(passage: str) -> tuple[list[str], list[str]]:
+    """(heading lines, quotable units) of one chunk: list items, table rows and the sentences of paragraphs."""
+    headings, found, _ = _parse(passage)
+    return headings, found
 
 
 def numbered_context(passages: list[str]) -> tuple[str, list[tuple[int, str, str]], int]:
@@ -97,6 +127,29 @@ def numbered_context(passages: list[str]) -> tuple[str, list[tuple[int, str, str
     return "\n\n".join(blocks), index, skipped
 
 
+def _complete_lists(chosen: set[int], passages: list[str], index: list[tuple[int, str, str]]) -> list[int]:
+    """The chosen line numbers, plus the rest of any numbered list two or more of whose steps were chosen.
+
+    Several steps mean a procedure was asked for, and half a procedure reads like all of it. One step alone is taken
+    as a single fact. A list carries on into the next passage under the same headings while its numbers do not go down.
+    """
+    step_of: dict[int, tuple[int, tuple[int, int]]] = {}  # line number -> (list, step)
+    number = lists = 0
+    last: tuple[list[str], int, int] | None = None  # headings, passage and number of the previous step
+    for position in dict.fromkeys(position for position, _, _ in index):
+        headings, _, steps = _parse(passages[position])
+        for step in steps:
+            number += 1
+            if step is None:
+                continue
+            if not (last and last[0] == headings and position - last[1] <= 1 and step[1] >= last[2]):
+                lists += 1
+            last = (headings, position, step[1])
+            step_of[number] = (lists, (position, step[0]))
+    picked = Counter(found for found, _ in {step_of[n] for n in chosen if n in step_of})
+    return sorted(chosen | {n for n, (found, _) in step_of.items() if picked[found] > 1})
+
+
 def _chat(system: str, user: str, transport: Any = None) -> dict[str, Any]:
     try:
         reply = ollama.chat(system, user, schema=_SCHEMA, transport=transport)
@@ -115,7 +168,7 @@ def select_quotes(question: str, passages: list[str], transport: Any = None) -> 
         return Selection([], [], [], skipped, False)
     reply = _chat(SELECT_PROMPT, f"{context}\n\nQuestion: {question}", transport)
     # Anything that is not the number of a line shown is ignored: the reply can select, never add.
-    chosen = sorted({n for n in reply["lines"] if type(n) is int and 0 < n <= len(index)})
+    chosen = _complete_lists({n for n in reply["lines"] if type(n) is int and 0 < n <= len(index)}, passages, index)
     picked: dict[str, tuple[int, str]] = {}
     for n in chosen:
         position, line, section = index[n - 1]
