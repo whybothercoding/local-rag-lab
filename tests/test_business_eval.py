@@ -1,7 +1,9 @@
 """The small-business evaluation set: gold labels must be reproducible from the files, and the scorer exact."""
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
+from rag_lab.config import settings
 from rag_lab.ingestion.parsers import extract_text_from_file
 
 HERE = Path(__file__).resolve().parents[1] / "eval" / "business"
@@ -80,3 +82,13 @@ def test_facts_are_in_the_gold_sentences_and_cases_are_well_formed():
         assert case["expect"] in ("answer", "hold", "not_found"), case["id"]
         assert bool(case["needed"]) == (case["expect"] != "not_found"), case["id"]
         assert all(score.norm(f) in gold for f in case["facts"]), case["id"]
+
+
+def test_a_run_records_the_model_that_answered(monkeypatch):
+    spec = importlib.util.spec_from_file_location("business_run", HERE / "run_lab_v1.py")
+    run = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(run)
+    listed = "NAME ID SIZE\nqwen3:8b 111 5GB\nbigger:32b 222 20GB\n"
+    monkeypatch.setattr(run.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout=listed, returncode=0))
+    monkeypatch.setattr(settings, "chat_model", "bigger:32b")
+    assert run.provenance("current")["model"] == "bigger:32b 222"
