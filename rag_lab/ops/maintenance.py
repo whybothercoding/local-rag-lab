@@ -42,9 +42,6 @@ def check_documents(actor: str = "scan") -> dict[str, Any]:
             report = {"ok": False, "error": f"{type(exc).__name__}: {exc}", "skipped": [], "warnings": [],
                       "files": 0, "unchanged": False}
         report["at"] = datetime.now(UTC).isoformat(timespec="seconds")
-        # An unchanged index reports no problems of its own: keep the ones found when it was built.
-        if report["unchanged"] and last_sync:
-            report["warnings"] = last_sync.get("warnings", [])
         last_sync.clear()
         last_sync.update(report)
         return report

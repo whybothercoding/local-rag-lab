@@ -181,6 +181,36 @@ def _decode(row: tuple) -> dict[str, Any]:
     }
 
 
+def _sealed(event_type: str, workspace_id: str, session_id: str, data: dict[str, Any],
+            subject: str = "") -> tuple[str, str, str, str, str, str]:
+    """One event ready to chain: (time, type, workspace, session, subject tag, sealed payload). Needs no lock."""
+    ts = datetime.now(UTC).isoformat(timespec="microseconds")
+    subject_value = subject_tag(subject) if subject else ""
+    stored = seal_text(
+        json.dumps(data, sort_keys=True, separators=(",", ":"), default=str),
+        _aad(ts, event_type, workspace_id, session_id, subject_value),
+    )
+    return ts, event_type, workspace_id, session_id, subject_value, stored
+
+
+def _append(conn: sqlite3.Connection, event: tuple[str, str, str, str, str, str]) -> int:
+    """Chain a sealed event onto the log, inside the write transaction the caller holds."""
+    ts, event_type, workspace_id, session_id, subject_value, stored = event
+    row = conn.execute("SELECT record_hash FROM audit_events ORDER BY seq DESC LIMIT 1").fetchone()
+    prev_hash = row[0] if row else _base(conn)[1]
+    digest = _digest(prev_hash, ts, event_type, workspace_id, session_id, subject_value, stored)
+    cursor = conn.execute(
+        "INSERT INTO audit_events (ts, event_type, workspace_id, session_id, subject, data, prev_hash, record_hash) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (ts, event_type, workspace_id, session_id, subject_value, stored, prev_hash, digest),
+    )
+    if cursor.lastrowid is None:
+        # Checked before the COMMIT: a row that stored but was reported as failed would invert the
+        # fail-closed contract (the answer is withheld although the event exists).
+        raise RuntimeError("audit insert returned no row id")
+    return cursor.lastrowid
+
+
 def record(
     event_type: str,
     *,
@@ -191,31 +221,15 @@ def record(
     path: str | None = None,
 ) -> int:
     """Append one event and return its sequence number. Raises if it cannot be stored."""
-    ts = datetime.now(UTC).isoformat(timespec="microseconds")
-    subject_value = subject_tag(subject) if subject else ""
-    stored = seal_text(
-        json.dumps(data, sort_keys=True, separators=(",", ":"), default=str),
-        _aad(ts, event_type, workspace_id, session_id, subject_value),
-    )
+    event = _sealed(event_type, workspace_id, session_id, data, subject)  # before the lock is taken
     conn = _open(path)
     try:
         # BEGIN IMMEDIATE takes the write lock before reading the head, so concurrent
         # writers cannot both chain onto the same previous record.
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT record_hash FROM audit_events ORDER BY seq DESC LIMIT 1").fetchone()
-        prev_hash = row[0] if row else _base(conn)[1]
-        digest = _digest(prev_hash, ts, event_type, workspace_id, session_id, subject_value, stored)
-        cursor = conn.execute(
-            "INSERT INTO audit_events (ts, event_type, workspace_id, session_id, subject, data, prev_hash, record_hash) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (ts, event_type, workspace_id, session_id, subject_value, stored, prev_hash, digest),
-        )
-        if cursor.lastrowid is None:
-            # Checked before the COMMIT: a row that stored but was reported as failed would invert the
-            # fail-closed contract (the answer is withheld although the event exists).
-            raise RuntimeError("audit insert returned no row id")
+        seq = _append(conn, event)
         conn.execute("COMMIT")
-        return cursor.lastrowid
+        return seq
     except BaseException:
         if conn.in_transaction:
             conn.execute("ROLLBACK")
@@ -574,7 +588,8 @@ def verify_anchors(
 # --- Retention --------------------------------------------------------------
 
 def prune(retention_days: int | None = None, path: str | None = None, now: datetime | None = None) -> dict[str, Any]:
-    """Delete records older than the retention period. The deletion is recorded in the chain.
+    """Delete records older than the retention period. The deletion is recorded in the chain, in the same
+    transaction: a run stopped part way changes nothing.
 
     The chain base moves to the hash of the last deleted record, so the remaining log still verifies.
     """
@@ -600,6 +615,8 @@ def prune(retention_days: int | None = None, path: str | None = None, now: datet
             "INSERT OR REPLACE INTO audit_meta (key, value) VALUES ('base_mac', ?)",
             (base_mac(json.dumps([str(last_seq), last_hash], separators=(",", ":"))),),
         )
+        _append(conn, _sealed("retention_prune", "", "",
+                              {"cutoff": cutoff, "removed": removed, "base_seq": last_seq, "retention_days": retention_days}))
         conn.execute("COMMIT")
     except BaseException:
         if conn.in_transaction:
@@ -608,13 +625,6 @@ def prune(retention_days: int | None = None, path: str | None = None, now: datet
     finally:
         conn.close()
 
-    record(
-        "retention_prune",
-        workspace_id="",
-        session_id="",
-        data={"cutoff": cutoff, "removed": removed, "base_seq": last_seq, "retention_days": retention_days},
-        path=path,
-    )
     return {"cutoff": cutoff, "removed": removed, "base_seq": last_seq}
 
 

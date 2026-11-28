@@ -25,7 +25,7 @@ from rag_lab.pipeline.text import split_prose
 from rag_lab.security.access import DEFAULT_CLEARANCE, FOLDER_CLEARANCE, prompt_second_factor, require_admin, sign_in
 from rag_lab.security.audit import record as audit_record
 from rag_lab.config import settings
-from rag_lab.security.context_sanitizer import scan_chunk
+from rag_lab.security.context_sanitizer import PATTERNS_FINGERPRINT, scan_chunk
 from rag_lab.retrieval.embedding_provider import (
     EmbeddingUnavailableError,
     embedding_fingerprint,
@@ -386,6 +386,7 @@ def ingest_workspace(
             and manifest.get("embedding") == fingerprint
             and manifest.get("passage_prefix") == settings.embedding_passage_prefix
             and manifest.get("chunker") == CHUNKER_VERSION
+            and manifest.get("patterns") == PATTERNS_FINGERPRINT
         ):
             try:
                 if get_vector_store().exists(ws_id):
@@ -393,6 +394,8 @@ def ingest_workspace(
                     result.chunks = manifest.get("total_chunks", 0)
                     result.indexed_files = list(file_hashes.keys())
                     result.unchanged = True
+                    # What was found when this index was built still holds.
+                    result.warnings = manifest.get("warnings", [])
                     logger.info("Workspace '%s' unchanged; skipping redundant embedding.", ws_id)
                     return result
             except Exception:
@@ -474,6 +477,8 @@ def ingest_workspace(
         "embedding": fingerprint,
         "passage_prefix": settings.embedding_passage_prefix,
         "chunker": CHUNKER_VERSION,
+        "patterns": PATTERNS_FINGERPRINT,
+        "warnings": result.warnings,
         "total_chunks": len(chunks),
         "total_docs": len(raw_docs),
     }
