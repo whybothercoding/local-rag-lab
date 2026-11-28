@@ -46,39 +46,15 @@ def test_extract_csv_and_tsv(tmp_path: Path):
     assert "Dept: Engineering | Budget: 500000" in tsv_text
 
 
-def test_extract_json_and_jsonl(tmp_path: Path):
-    json_file = tmp_path / "config.json"
-    json_file.write_text('{"service":"rag","port":8501}', encoding="utf-8")
-    json_text = extract_text_from_file(json_file)
-    assert '"service": "rag"' in json_text
-
-    bad_json = tmp_path / "malformed.json"
-    bad_json.write_text("{not valid json but still text}", encoding="utf-8")
-    assert "{not valid json but still text}" in extract_text_from_file(bad_json)
-
-    jsonl_file = tmp_path / "events.jsonl"
-    jsonl_file.write_text('{"seq":1,"event":"login"}\n\nraw_unparsed_line\n{"seq":2}\n', encoding="utf-8")
-    jsonl_text = extract_text_from_file(jsonl_file)
-    assert '{"seq": 1, "event": "login"}' in jsonl_text
-    assert "raw_unparsed_line" in jsonl_text
-    assert '{"seq": 2}' in jsonl_text
+@pytest.mark.parametrize("suffix", [".rtf", ".epub", ".xml", ".json", ".jsonl", ".rst", ".log", ".text"])
+def test_formats_that_cannot_be_quoted_correctly_are_skipped_with_advice(tmp_path: Path, suffix: str):
+    path = tmp_path / f"file{suffix}"
+    path.write_text("content", encoding="utf-8")
+    assert extract_text_from_file(path) == ""
+    assert "save it as" in unsupported_reason(suffix)
 
 
-def test_extract_xml_and_rtf(tmp_path: Path):
-    xml_file = tmp_path / "doc.xml"
-    xml_file.write_text("<root><section><title>Security</title><body_text>Zero Trust</body_text></section></root>", encoding="utf-8")
-    xml_text = extract_text_from_file(xml_file)
-    assert "Security" in xml_text
-    assert "Zero Trust" in xml_text
-
-    rtf_file = tmp_path / "memo.rtf"
-    rtf_file.write_text(r"{\rtf1\ansi\b Confidential Memo\b0\par Retain for 183 days. \{escaped\}}", encoding="utf-8")
-    rtf_text = extract_text_from_file(rtf_file)
-    assert "Confidential Memo" in rtf_text
-    assert "Retain for 183 days." in rtf_text
-
-
-def test_extract_odt_and_epub(tmp_path: Path):
+def test_extract_odt(tmp_path: Path):
     odt_file = tmp_path / "handbook.odt"
     with zipfile.ZipFile(odt_file, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(
@@ -88,13 +64,6 @@ def test_extract_odt_and_epub(tmp_path: Path):
             "<text:p>ODT policy paragraph.</text:p></office:document-content>",
         )
     assert "ODT policy paragraph." in extract_text_from_file(odt_file)
-
-    epub_file = tmp_path / "manual.epub"
-    with zipfile.ZipFile(epub_file, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("__MACOSX/._chapter1.xhtml", "<html/>")
-        zf.writestr("OEBPS/chapter1.xhtml", "<html><body><p>Chapter One EPUB content.</p></body></html>")
-        zf.writestr("OEBPS/broken.html", "<unclosed")
-    assert "Chapter One EPUB content." in extract_text_from_file(epub_file)
 
 
 def test_extract_docx_paragraphs_and_tables(tmp_path: Path):

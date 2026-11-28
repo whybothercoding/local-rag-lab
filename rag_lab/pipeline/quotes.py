@@ -28,6 +28,8 @@ _SCHEMA = {"type": "object", "properties": {"lines": {"type": "array", "items": 
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s+")
 _NUMBERED = re.compile(r"^\s*(\d{1,3})[.)]\s+")
 _TABLE_ROW = re.compile(r"\S \| \S")
+# At the start of the line only, as the chunker reads it: an indented "# comment" in code is not a heading.
+_HEADING = re.compile(r"#{1,6}\s")
 # Tokens kept free for the instructions, the question and the reply.
 _RESERVED_TOKENS = 1000
 # A rough, deliberately high estimate: three characters per token.
@@ -76,7 +78,7 @@ def _parse(passage: str) -> tuple[list[str], list[str], list[tuple[int, int] | N
             continue
         item = bool(_TABLE_ROW.search(text) or _LIST_ITEM.match(text))
         nested = step is not None and line[0].isspace()
-        if text.startswith("#"):
+        if _HEADING.match(line):
             flush()
             step = None
             headings.append(text.lstrip("# ").strip())

@@ -8,7 +8,7 @@ While the app is running it indexes new, changed and removed files within five m
 
 ## Formats
 
-Markdown, plain text, PDF, DOCX, PPTX, XLSX and CSV files are read.
+Markdown, plain text, PDF, DOCX, PPTX, XLSX, ODT, HTML and CSV files are read.
 Scanned PDFs have no text layer and are refused: there is no OCR.
 Old `.doc`, `.xls` and `.ppt` files are not read.
 
