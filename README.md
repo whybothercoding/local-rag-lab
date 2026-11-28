@@ -156,7 +156,7 @@ A conversation is shown only to the account that had it, and only while its role
 | Personal data | questions are masked in logs and prompts; quotes are shown unmasked to those who may read the file; conversations are sealed with AES-256-GCM |
 | Audit tampering | append-only triggers, HMAC hash chain, signed anchors |
 | Swapped models | SHA-256 pin on embedder and reranker; digest pin on the chat model |
-| Data leaving the machine | no runtime downloads; the model server must be a loopback address |
+| Data leaving the machine | no runtime downloads; the model server must be a loopback address, reached without any proxy |
 
 Not covered: injection detection is English pattern matching; a procedure written as prose or bullets, or a numbered one from which the model picks a single step, can be quoted in part; a quoted line can be true to its file and still not answer the question, or lack a condition stated elsewhere; document text in the index is not encrypted (use FileVault or another disk encryption); Ollama itself has no authentication on the loopback port.
 

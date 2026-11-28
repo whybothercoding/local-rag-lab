@@ -74,7 +74,7 @@ def print_status() -> int:
     from rag_lab.security.audit import verify_anchors, verify_chain
     from rag_lab.storage.checkpointer import get_checkpointer
     from rag_lab.retrieval.embedding_provider import EmbeddingUnavailableError, embedding_fingerprint
-    from rag_lab.pipeline.ollama import ModelUnavailableError, ollama_models, ollama_version, verify_chat_model
+    from rag_lab.pipeline.ollama import ModelUnavailableError, local_client, ollama_models, ollama_version, verify_chat_model
     from rag_lab.security.model_integrity import ModelIntegrityError, verify_model
 
     ok = True
@@ -107,7 +107,7 @@ def print_status() -> int:
         print(f"[!!] Ollama              : offline at {settings.ollama_base_url}; no question can be answered")
         ok = False
     elif settings.chat_model in pulled:
-        with httpx.Client(timeout=5) as client:
+        with local_client(5) as client:
             try:
                 verify_chat_model(client)
                 print(f"[OK] Ollama              : {settings.chat_model} matches its pinned digest")
