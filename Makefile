@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help status setup models verify-models ollama-pull test test-offline lint typecheck coverage sync ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify backup-restore add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
+.PHONY: help status setup ollama-setup models verify-models ollama-pull test test-offline lint typecheck coverage sync ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify backup-restore add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
 
 # 0. Command Reference & System Readiness
 help:
@@ -9,8 +9,9 @@ help:
 	@echo "  make setup                                     Create venv and install Python dependencies"
 	@echo "  make models                          Download and verify the pinned models"
 	@echo "  make verify-models               Verify cached ONNX model SHA-256 hashes offline"
-	@echo "  make ollama-pull                               Pull the optional Ollama chat model"
-	@echo "  make lan-tls                                   Optional HTTPS for the UI on the LAN (Caddy profile, README.md)"
+	@echo "  make ollama-pull                               Pull the chat model"
+	@echo "  make ollama-setup                              Install Ollama if missing, pull the chat model, check its digest"
+	@echo "  make lan-tls                                   Optional HTTPS for the UI on the LAN (native Caddy, README.md)"
 	@echo "  make lan-tls-down                              Stop the LAN TLS proxy"
 	@echo "  make lan-tls-ca                                Export Caddy's local root certificate for client devices"
 	@echo "  make status                                    Check models, LLM, keys, index, and audit health"
@@ -77,6 +78,7 @@ setup:
 	./venv/bin/pip install --upgrade pip
 	./venv/bin/pip install -r requirements.txt
 	./venv/bin/pip install -e . --no-build-isolation
+	@$(MAKE) --no-print-directory ollama-setup
 	@echo "Setup complete. Next steps:"
 	@echo "  1. 'make models' (one-time download; requires network)"
 	@echo "  2. 'make add-user ACCOUNT=<name> ADMIN=1' to create your admin account"
@@ -93,21 +95,29 @@ verify-models:
 	./venv/bin/python -m rag_lab.ops.fetch_models --verify-only
 
 # Optional LAN TLS (compose profile "caddy"): Caddy terminates HTTPS with its own local CA and proxies to the
-# Streamlit UI on the host. Set RAG_LAN_HOST and RAG_HTTPS_PORT in .env.
+# Optional HTTPS in front of the Streamlit UI, with a natively installed Caddy (`brew install caddy`).
 lan-tls:
-	@docker info >/dev/null 2>&1 || { echo "Error: Docker daemon is not running."; exit 1; }
-	docker compose --profile caddy up -d caddy
+	@command -v caddy >/dev/null || { echo "Error: Caddy is not installed (brew install caddy)."; exit 1; }
+	caddy start --config deploy/Caddyfile --adapter caddyfile
 
 lan-tls-down:
-	docker compose --profile caddy rm -sf caddy
+	caddy stop
 
-# Copy Caddy's local root certificate out of the container, to install on the devices that open the UI.
 lan-tls-ca:
-	@mkdir -p data && docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt data/caddy-root.crt && echo "Wrote data/caddy-root.crt (public certificate; install it as a trusted root on your devices)."
+	@cp data/caddy/pki/authorities/local/root.crt data/caddy-root.crt && echo "Wrote data/caddy-root.crt (public certificate; install it as a trusted root on your devices)."
 
 # 5. Optional: pull the Ollama chat model (name resolved by config.py, so .env applies). Embeddings are in-process ONNX.
 ollama-pull:
 	ollama pull "$$(./venv/bin/python -c 'from rag_lab import config; print(config.settings.chat_model)')"
+
+# Install Ollama when missing (Homebrew), fetch the chat model and check it is the pinned one. NO_OLLAMA=1 skips.
+ollama-setup:
+	@if [ -n "$(NO_OLLAMA)" ]; then echo "Skipping Ollama."; exit 0; fi; \
+	if ! command -v ollama >/dev/null; then \
+		command -v brew >/dev/null || { echo "Install Ollama from https://ollama.com/download, then run 'make ollama-setup'."; exit 1; }; \
+		brew install ollama && brew services start ollama && sleep 5; \
+	fi; \
+	$(MAKE) --no-print-directory ollama-pull && ./venv/bin/python -m rag_lab.pipeline.ollama
 
 # 6. Run the test suite
 test:
