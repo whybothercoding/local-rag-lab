@@ -4,7 +4,7 @@ Standards for AI assistants working on **Local RAG Lab**: a local, zero-trust RA
 
 ## 1. Invariants
 
-* **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make setup`, `make models` and `make ollama-pull`. The model server must be a loopback address.
+* **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make setup`, `make models` and `make ollama-pull`. The model server must be a loopback address, reached only through `ollama.local_client` (ignores proxies).
 * **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`) over HTTP, in-process ONNX embeddings (`bge-small-en-v1.5`) + reranker (`bge-reranker-v2-m3` int8), one SQLite index (vectors + FTS5), SQLite checkpoints, Streamlit. English only. Aim: simple and measured; no second backend or fallback path.
 * **Fail closed**: two roles, document clearance, signed revocable session tokens, mandatory admin TOTP, HMAC hash-chained audit log, keys in the OS keychain, AES-256-GCM sealing of state.
 

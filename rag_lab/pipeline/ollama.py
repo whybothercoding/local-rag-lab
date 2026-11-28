@@ -28,6 +28,12 @@ class Reply:
 _LOOPBACK = ("localhost", "127.0.0.1", "::1")
 
 
+def local_client(timeout: float, transport: Any = None) -> httpx.Client:
+    """The one way to reach the model server. Proxy settings, from the environment or the system, are ignored: they
+    would carry questions and documents off this machine."""
+    return httpx.Client(timeout=timeout, transport=transport, trust_env=False)
+
+
 def model_digest(base_url: str, name: str, client: httpx.Client) -> str:
     """The digest of an installed model, or "" when it is not installed."""
     response = client.get(f"{base_url.rstrip('/')}/api/tags")
@@ -50,7 +56,8 @@ def verify_chat_model(client: httpx.Client) -> None:
 
 def ollama_version(base_url: str | None = None, timeout_sec: float = 0.5) -> str | None:
     try:
-        response = httpx.get(f"{(base_url or settings.ollama_base_url).rstrip('/')}/api/version", timeout=timeout_sec)
+        with local_client(timeout_sec) as client:
+            response = client.get(f"{(base_url or settings.ollama_base_url).rstrip('/')}/api/version")
         return str(response.json()["version"])
     except Exception:
         return None
@@ -69,7 +76,7 @@ def chat(system: str, user: str, schema: dict[str, Any] | None = None, transport
     if urlsplit(settings.ollama_base_url).hostname not in _LOOPBACK:
         raise ModelUnavailableError("OLLAMA_BASE_URL is not a loopback address")
     try:
-        with httpx.Client(timeout=settings.ollama_timeout_sec, transport=transport) as client:
+        with local_client(settings.ollama_timeout_sec, transport) as client:
             verify_chat_model(client)
             response = client.post(f"{settings.ollama_base_url.rstrip('/')}/api/chat", json=payload)
         response.raise_for_status()
@@ -88,7 +95,8 @@ def ollama_models(base_url: str | None = None, timeout_sec: float = 0.5) -> set[
     """
     base_url = settings.ollama_base_url if base_url is None else base_url
     try:
-        resp = httpx.get(f"{base_url.rstrip('/')}/api/tags", timeout=timeout_sec)
+        with local_client(timeout_sec) as client:
+            resp = client.get(f"{base_url.rstrip('/')}/api/tags")
         if resp.status_code != 200:
             return None
         names: set[str] = set()
@@ -109,7 +117,7 @@ def main() -> int:
     Never pull over an installed model: the registry tag may have moved, and the measured weights would be replaced.
     """
     try:
-        with httpx.Client(timeout=5) as client:
+        with local_client(5) as client:
             if not model_digest(settings.ollama_base_url, settings.chat_model, client):
                 subprocess.run(["ollama", "pull", settings.chat_model], check=True)
             if not settings.chat_model_digest:
