@@ -112,6 +112,12 @@ def main() -> int:
         with httpx.Client(timeout=5) as client:
             if not model_digest(settings.ollama_base_url, settings.chat_model, client):
                 subprocess.run(["ollama", "pull", settings.chat_model], check=True)
+            if not settings.chat_model_digest:
+                found = model_digest(settings.ollama_base_url, settings.chat_model, client)
+                if found:
+                    print("To use this model, put these lines in .env (README, A different model):\n"
+                          f"OLLAMA_MODEL={settings.chat_model}\nOLLAMA_MODEL_DIGEST={found}")
+                    return 1
             verify_chat_model(client)
     except (ModelUnavailableError, httpx.HTTPError, ValueError, OSError, subprocess.CalledProcessError) as exc:
         print(f"Chat model check failed: {exc}")

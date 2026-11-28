@@ -91,6 +91,19 @@ Set these in `.env` (see `.env.example`); every setting is in `rag_lab/config.py
 
 The relevance cutoffs belong to the shipped models. After changing a model, measure them again and run `make sync ADMIN=<admin> FORCE=1`.
 
+### A different model
+
+On a machine with more memory you can run another Ollama model. It must support JSON-schema output.
+
+```bash
+make ollama-pull OLLAMA_MODEL=<name> OLLAMA_MODEL_DIGEST=   # downloads it and prints the two lines that pin it
+# put those lines in .env, replacing any OLLAMA_MODEL and OLLAMA_MODEL_DIGEST lines
+make status                            # must say it matches its pinned digest
+make eval-business                     # must pass before you rely on it
+```
+
+The first command ends with an error on purpose: nothing is pinned until you add the lines. Delete both lines to go back to the default. The measured results above are for `qwen3:8b` only. A model with room for longer prompts can also take a higher `OLLAMA_NUM_CTX`. The embedder and reranker stay as they are: the relevance cutoffs were measured for them.
+
 ## Operating it
 
 `make help` lists every command. Once an administrator exists, commands that change accounts need `ADMIN=<admin>`.
