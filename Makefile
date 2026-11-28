@@ -156,7 +156,7 @@ demo-remove:
 ui:
 	@if [ -n "$(LAN)" ]; then echo "LAN=1 served plain HTTP and was removed. Run 'make ui', then 'make lan-tls RAG_LAN_HOST=<name of this machine>'."; exit 1; fi
 	@if [ -n "$(ADMIN)" ]; then ./venv/bin/python -m rag_lab.ingestion.ingest --as $(ADMIN) || echo "Indexing failed; launching the UI anyway."; else echo "Skipping indexing. To index knowledge_base/ on launch: make ui ADMIN=<admin account>"; fi
-	STREAMLIT_SERVER_HEADLESS=$${STREAMLIT_SERVER_HEADLESS:-true} ./venv/bin/streamlit run ui.py
+	STREAMLIT_SERVER_HEADLESS=$${STREAMLIT_SERVER_HEADLESS:-true} STREAMLIT_BROWSER_GATHER_USAGE_STATS=false ./venv/bin/streamlit run ui.py
 
 # 10. Verify the audit hash chain (exits non-zero if any record was altered or removed)
 audit-verify:
