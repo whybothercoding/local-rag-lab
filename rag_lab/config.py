@@ -82,7 +82,7 @@ class Settings:
     # Name of a registered envelope-encryption provider (Vault/KMS) that wraps newly created keys. Empty: none.
     key_envelope: str
     backup_dir: str
-    # Audit records and idle checkpoint threads older than this are deleted. Six months.
+    # Audit records and idle checkpoint threads older than this are deleted.
     retention_days: int
     # How often the running app looks for changed documents; 0 turns the scan off.
     scan_interval_sec: int

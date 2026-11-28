@@ -1,4 +1,4 @@
-"""English word lists and text folding shared by retrieval, grading and the extractive fallback.
+"""English word lists and text folding shared by retrieval and routing.
 
 Every comparison runs on folded text: case-folded and stripped of diacritics, so "Café" matches "cafe" and a
 document in another script still splits into words.

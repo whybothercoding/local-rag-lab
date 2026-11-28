@@ -1,7 +1,7 @@
 """Follow-up questions: rewrite "And for longer flights?" into a standalone question before anything uses it.
 
-Runs after the guardrail and before the cache, so the cache key, retrieval, generation, and relevance
-grading all see a question that means the same thing outside this conversation. Only answers that were
+Runs after the guardrail, so routing, retrieval and generation all see a question that means the same thing outside
+this conversation. Only answers that were
 released enter the history (see review.py), so an unapproved answer never shapes a later question.
 
 The rewrite is new input: it is scanned for injection and masked for PII again, and an unsafe or empty

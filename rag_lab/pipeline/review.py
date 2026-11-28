@@ -1,4 +1,4 @@
-"""Human-in-the-loop release: auto-approval rules, reviewer checks, audit, and caching of released answers."""
+"""Human-in-the-loop release: auto-approval rules, reviewer checks, and audit."""
 from __future__ import annotations
 
 from typing import Any
