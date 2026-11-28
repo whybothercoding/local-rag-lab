@@ -15,7 +15,6 @@ from rag_lab.security.access import (
     authorize,
     check_password_strength,
     hash_password,
-    is_idle_expired,
     issue_token,
     load_policy,
     needs_rehash,
@@ -195,11 +194,6 @@ def test_passwords_containing_the_account_name_are_refused():
 
 
 # --- G5: idle timeout -------------------------------------------------------
-
-def test_idle_timeout_is_thirty_minutes():
-    assert not is_idle_expired(last_seen=0, now=access.IDLE_TIMEOUT_SECONDS)
-    assert is_idle_expired(last_seen=0, now=access.IDLE_TIMEOUT_SECONDS + 1)
-
 
 # --- G11: indexing is an administrative action ------------------------------
 

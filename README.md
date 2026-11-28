@@ -133,7 +133,7 @@ Limits, by design: English only; no OCR or layout analysis.
 | employee | ask questions; read `everyone/` |
 | admin | the same, plus read `admins/`, review other people's held answers and manage accounts and indexing |
 
-`make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. An admin's own held answer is shown at once, marked unverified and audited, since nobody may approve their own. Anyone else sees their held answer only once it is approved.
+`make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. A sign-in lasts 8 hours and ends after 30 minutes without activity; the token in the page address follows the same limits, so an old link does not sign anyone in. An admin's own held answer is shown at once, marked unverified and audited, since nobody may approve their own. Anyone else sees their held answer only once it is approved.
 
 A conversation is shown only to the account that had it, and only while its role still reads what the conversation read: a demoted admin loses the earlier ones. Deleting an account deletes its conversations; the audit log keeps its records.
 

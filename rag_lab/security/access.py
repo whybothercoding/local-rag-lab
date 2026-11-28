@@ -290,19 +290,32 @@ def _token_version(user: dict[str, Any] | None) -> str:
     return f"{user['uid']}.{int(user.get('token_version', 0))}"
 
 
-def issue_token(username: str, now: float | None = None, path: str | None = None) -> str:
+def issue_token(username: str, now: float | None = None, path: str | None = None, signed_in: int | None = None) -> str:
+    """A signed token that stops working after IDLE_TIMEOUT_SECONDS without being renewed, and TOKEN_TTL_SECONDS
+    after the sign-in (`signed_in`, kept across renewals) however much it is used."""
     issued = int(now if now is not None else time.time())
+    auth = issued if signed_in is None else signed_in
     try:
         user = load_policy(path)["users"].get(username)
         version = _token_version(user)
     except PolicyIntegrityError:
         version = ""
+    expires = min(issued + IDLE_TIMEOUT_SECONDS, auth + TOKEN_TTL_SECONDS)
     payload = json.dumps(
-        {"sub": username, "iat": issued, "exp": issued + TOKEN_TTL_SECONDS, "tv": version},
+        {"sub": username, "auth": auth, "exp": expires, "tv": version},
         separators=(",", ":"),
     )
     body = _b64encode(payload.encode("utf-8"))
     return f"{body}.{_token_mac(body)}"
+
+
+def refresh_token(token: str, now: float | None = None, path: str | None = None) -> str:
+    """A fresh token for a session still in use, or "" when the one given no longer verifies."""
+    username = verify_token(token, now=now, path=path)
+    if not username:
+        return ""
+    signed_in = int(json.loads(_b64decode(token.split(".")[0]))["auth"])
+    return issue_token(username, now=now, path=path, signed_in=signed_in)
 
 
 def verify_token(token: str, now: float | None = None, path: str | None = None) -> str:
@@ -317,6 +330,7 @@ def verify_token(token: str, now: float | None = None, path: str | None = None) 
             return ""
         payload = json.loads(_b64decode(body))
         current = now if now is not None else time.time()
+        int(payload["auth"])  # a token without its sign-in time predates the idle limit and is refused
         if int(payload["exp"]) <= current:
             return ""
         subject = str(payload["sub"])
@@ -327,10 +341,6 @@ def verify_token(token: str, now: float | None = None, path: str | None = None) 
         return subject
     except (ValueError, KeyError, TypeError, AttributeError, PolicyIntegrityError):
         return ""
-
-
-def is_idle_expired(last_seen: float, now: float, timeout_seconds: int = IDLE_TIMEOUT_SECONDS) -> bool:
-    return now - last_seen > timeout_seconds
 
 
 # --- Accounts and sign-in ---------------------------------------------------
