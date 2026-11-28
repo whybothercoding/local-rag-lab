@@ -65,6 +65,18 @@ make ui                             # http://127.0.0.1:8501
 
 `make status` checks models, keys, index and audit chain. `make test` and `make eval` need no model server.
 
+### Demo: a small business
+
+The shipped `knowledge_base/` only describes this system. To try it on the invented bike shop used for the measurements, point it at that corpus (after the steps above):
+
+```bash
+export KNOWLEDGE_BASE_DIR="$PWD/eval/business/corpus"   # for this terminal only
+make sync ADMIN=me
+make ui
+```
+
+Sign in as `me` and ask "Who can approve a refund of 120 EUR?". For the access rule, add an employee (`make add-user ACCOUNT=sam ADMIN=me`): what is in `admins/` is "not found" for them. To go back, run `unset KNOWLEDGE_BASE_DIR` and `make sync ADMIN=me`.
+
 ## Settings
 
 Set these in `.env` (see `.env.example`); every setting is in `rag_lab/config.py`.
