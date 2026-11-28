@@ -89,7 +89,7 @@ Set these in `.env` (see `.env.example`); every setting is in `rag_lab/config.py
 | `RETENTION_DAYS` | 90 | age at which audit records and idle conversations are deleted |
 | `SCAN_INTERVAL_SEC` | 300 | how often the running app indexes changed documents; 0 turns it off |
 
-The relevance cutoffs belong to the shipped models. After changing a model, measure them again and run `make sync ADMIN=<admin> FORCE=1`.
+The relevance cutoffs belong to the shipped embedder and reranker. After changing either, measure them again and run `make sync ADMIN=<admin> FORCE=1`.
 
 ### A different model
 

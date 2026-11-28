@@ -12,7 +12,7 @@ Press "This is wrong" under the answer. The question and the files quoted go to 
 
 Most answers appear at once. An answer waits for an administrator when two versions of a document state different figures, when the evidence had to be cut short, or when a search failed.
 While an answer waits you cannot ask a new question in that conversation.
-An administrator approves or rejects it, and cannot approve their own for you.
+Another administrator approves or rejects it: nobody approves their own question. An administrator's own held answer is shown at once, marked unverified.
 
 ## What you can read
 
