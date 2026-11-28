@@ -68,3 +68,12 @@ ehthumbs.db
 docs/*.png
 # The README screenshot is a committed asset, not a generated export
 !docs/ui-screenshot.png
+
+# The knowledge base holds real documents. Only the shipped help files are ever committed (this repo is public).
+/knowledge_base/**
+!/knowledge_base/*/
+!/knowledge_base/everyone/overview.md
+!/knowledge_base/everyone/asking-questions.md
+!/knowledge_base/everyone/adding-documents.md
+!/knowledge_base/everyone/privacy-and-security.md
+!/knowledge_base/admins/operations.md

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help status setup ollama-setup models verify-models ollama-pull test test-offline lint typecheck coverage sync ui audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify backup-restore add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
+.PHONY: help status setup ollama-setup models verify-models ollama-pull test test-offline lint typecheck coverage sync ui demo demo-remove audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify backup-restore add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
 
 # 0. Command Reference & System Readiness
 help:
@@ -35,6 +35,8 @@ help:
 	@echo "Knowledge base & UI:"
 	@echo "  make sync ADMIN=<u> [FORCE=1]                  Index knowledge_base/everyone and knowledge_base/admins"
 	@echo "  make ui [ADMIN=<u>]                            Launch Streamlit web interface"
+	@echo "  make demo ADMIN=<u>                            Add the invented bike shop and index it"
+	@echo "  make demo-remove ADMIN=<u>                     Remove it again and re-index"
 	@echo ""
 	@echo "Human-in-the-Loop (HITL) Compliance Review:"
 	@echo "  make reviews [ACCOUNT=<u>]                    List held answers you may decide (sign-in)"
@@ -140,6 +142,15 @@ coverage:
 sync:
 	@test -n "$(ADMIN)" || (echo "Indexing is an administrative action. Run: make sync ADMIN=<admin account> [FORCE=1]" && exit 1)
 	./venv/bin/python -m rag_lab.ingestion.ingest $(if $(FORCE),--force,) --as $(ADMIN)
+
+# The invented small business (the evaluation corpus) in everyone/demo/ and admins/demo/, and its removal.
+demo:
+	@test -n "$(ADMIN)" || (echo "Usage: make demo ADMIN=<admin account>" && exit 1)
+	./venv/bin/python -m rag_lab.ops.demo add --as $(ADMIN)
+
+demo-remove:
+	@test -n "$(ADMIN)" || (echo "Usage: make demo-remove ADMIN=<admin account>" && exit 1)
+	./venv/bin/python -m rag_lab.ops.demo remove --as $(ADMIN)
 
 # 9. Sync, then launch the UI headlessly, on 127.0.0.1 (.streamlit/config.toml). Colleagues connect through 'make lan-tls'.
 ui:
