@@ -51,12 +51,6 @@ def test_an_unindexed_workspace_is_reported_not_guessed(store):
     assert search_sparse_chunks("ghost", "anything", allowed_clearances=CLEARANCES) == []
 
 
-def test_ensure_creates_an_empty_workspace(store):
-    store.ensure("fresh")
-    assert store.exists("fresh") and store.count("fresh") == 0
-    assert store.query("fresh", [0.1] * DIM, 3, CLEARANCES) == []
-
-
 def test_similarity_is_cosine_ranked_best_first(store):
     ids, _, vectors = publish(store)
     question = np.random.default_rng(9).normal(size=DIM)

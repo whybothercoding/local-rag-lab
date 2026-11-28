@@ -9,7 +9,7 @@ Verifies:
 
 from rag_lab.config import settings
 from rag_lab.security.model_integrity import PINNED_MODELS, verify_model
-from rag_lab.retrieval.reranker import rerank_documents, score_pairs
+from rag_lab.retrieval.reranker import rerank_with_status, score_pairs
 
 
 def test_reranker_pinned_model_integrity():
@@ -43,7 +43,7 @@ def test_reranker_reorders_by_relevance():
         },
     ]
 
-    reranked = rerank_documents(query, candidates, top_n=2)
+    reranked = rerank_with_status(query, candidates, top_n=2)[0]
     assert len(reranked) == 2
     # c2 directly answers the return window question and should be top ranked
     assert reranked[0]["id"] == "c2"
@@ -52,10 +52,10 @@ def test_reranker_reorders_by_relevance():
 
 
 def test_reranker_empty_and_single_candidate():
-    assert rerank_documents("query", []) == []
+    assert rerank_with_status("query", [])[0] == []
 
     single = [{"id": "c1", "content": "one chunk", "citation": "[c1] doc.md"}]
-    res = rerank_documents("query", single, top_n=3)
+    res = rerank_with_status("query", single, top_n=3)[0]
     assert len(res) == 1
     assert res[0]["id"] == "c1"
 
@@ -71,7 +71,7 @@ def test_reranker_graceful_fallback(monkeypatch):
         raise RuntimeError("ONNX memory error")
 
     monkeypatch.setattr("rag_lab.retrieval.reranker.get_reranker", faulty_get_reranker)
-    res = rerank_documents("test query", candidates, top_n=1)
+    res = rerank_with_status("test query", candidates, top_n=1)[0]
     assert len(res) == 1
     assert res[0]["id"] == "c1"
 
@@ -107,7 +107,7 @@ def test_reranker_whitespace_query_returns_candidates():
         {"id": "c1", "content": "chunk 1", "citation": "[c1]"},
         {"id": "c2", "content": "chunk 2", "citation": "[c2]"},
     ]
-    res = rerank_documents("   ", candidates, top_n=2)
+    res = rerank_with_status("   ", candidates, top_n=2)[0]
     assert len(res) == 2
     assert res[0]["id"] == "c1"
 

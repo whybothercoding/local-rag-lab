@@ -56,10 +56,3 @@ def search_sparse_chunks(
         citation = f"[{cid}] {source_label(meta.get('source', 'document'), meta.get('page'))}"
         results.append({"id": cid, "content": text, "citation": citation, "clearance": clearance})
     return results
-
-
-def indexed_clearances(workspace_id: str) -> set[str]:
-    """Clearance levels present among a workspace's indexed chunks; empty when it is not indexed."""
-    with closing(connect()) as conn:
-        rows = conn.execute("SELECT DISTINCT clearance FROM chunks WHERE workspace = ?", (workspace_id,)).fetchall()
-    return {row[0] for row in rows if row[0]}

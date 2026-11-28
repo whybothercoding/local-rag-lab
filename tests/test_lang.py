@@ -1,17 +1,16 @@
-"""The text layer: folding, words, number detection, chitchat routing and compound questions."""
+"""The text layer: folding, words and chitchat routing."""
 import json
 from pathlib import Path
 
 import pytest
 
-from rag_lab.lang import CHITCHAT_REPLY, NEGATIONS, fold, words
+from rag_lab.lang import CHITCHAT_REPLY, fold, words
 from rag_lab.pipeline.entry import chitchat_node, router_node
 
 
 def test_folding_ignores_case_and_accents_and_words_drop_underscores():
     assert fold("Café") == fold("CAFE") == "cafe"
     assert words("Do NOT send for_all 2 files") == ["do", "not", "send", "for", "all", "2", "files"]
-    assert fold("not") in NEGATIONS
 
 
 @pytest.mark.parametrize("greeting", ["Hello!", "How are you doing today?", "thank you"])

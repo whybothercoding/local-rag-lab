@@ -40,7 +40,6 @@ SUITE_GATES: dict[str, dict[str, float]] = {
     # Near-identical regional files: the only suite where the candidate pool can decide what reaches the answer.
     "stress": {"context_recall": 0.9},
 }
-WORKSPACES = ("engineering", "finance", "hr", "messy", "stress", "xquad_en")
 
 
 def redirect_stores(out_dir: Path) -> None:
@@ -54,7 +53,6 @@ def redirect_stores(out_dir: Path) -> None:
     os.environ["ANCHOR_PATH"] = str(out_dir / "audit_anchors.jsonl")
     # Throwaway keys belong in out_dir, never in the OS keychain.
     os.environ["KEY_STORE"] = "file"
-    os.environ["KEY_ENVELOPE"] = ""
     os.environ["AUDIT_ANCHOR_COPY_DIR"] = ""
     os.environ["DB_URI"] = f"sqlite:///{out_dir / 'unused_checkpoints.db'}"
     if "rag_lab.config" in sys.modules:

@@ -845,12 +845,6 @@ def set_role(username: str, role: str, path: str | None = None, actor: str | Non
     _audit("role_changed", who, {"username": name, "from": previous, "to": clean})
 
 
-TEAM_MODE_SUGGESTION_USERS = 3
-GROUPS_SUGGESTION_USERS = 6
-
-
-# --- Groups -----------------------------------------------------------------
-
 def delete_user(username: str, path: str | None = None, actor: str | None = None) -> None:
     """Permanently delete a user account. The last administrator stays."""
     name = _normalize_username(username)

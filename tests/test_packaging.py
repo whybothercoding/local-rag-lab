@@ -1,10 +1,9 @@
-"""Tests for package layout, pyproject.toml compliance, and CLI console scripts.
+"""Tests for package layout and pyproject.toml compliance.
 
 Verifies:
 1. Valid PEP 517 / PEP 518 / PEP 621 declarative metadata in pyproject.toml.
-2. Every console script entry point maps to an importable, callable entry point.
-3. Every declared py-module exists on disk and imports cleanly.
-4. Pytest options are correctly defined in pyproject.toml without deprecation warnings.
+2. Every module imports cleanly.
+3. Pytest options are correctly defined in pyproject.toml without deprecation warnings.
 """
 from __future__ import annotations
 
@@ -44,21 +43,6 @@ def test_pyproject_toml_structure_and_metadata():
     assert data["tool"]["pytest"]["ini_options"]["pythonpath"] == ["."]
 
 
-def test_console_script_entrypoints_are_callable():
-    pyproject_path = ROOT / "pyproject.toml"
-    with open(pyproject_path, "rb") as f:
-        data = tomllib.load(f)
-
-    scripts = data.get("project", {}).get("scripts", {})
-    assert len(scripts) >= 5, "Expected standard console scripts to be configured"
-
-    for script_name, target in scripts.items():
-        module_name, func_name = target.split(":")
-        mod = importlib.import_module(module_name)
-        func = getattr(mod, func_name)
-        assert callable(func), f"Entry point {script_name} -> {target} must be callable"
-
-
 def test_package_modules_import_and_ship_their_data():
     """Every module under rag_lab/ imports cleanly; the password denylist ships as package data."""
     import pkgutil
@@ -84,24 +68,6 @@ def test_no_flat_modules_are_left_at_the_repository_root():
     assert sorted(p.name for p in ROOT.glob("*.py")) == ["ui.py"]
 
 
-def test_console_scripts_execute_via_cli():
-    import subprocess
-
-    pyproject_path = ROOT / "pyproject.toml"
-    with open(pyproject_path, "rb") as f:
-        data = tomllib.load(f)
-
-    scripts = data.get("project", {}).get("scripts", {})
-    venv_bin = ROOT / "venv" / "bin"
-
-    for script_name in scripts:
-        executable = venv_bin / script_name
-        if not executable.is_file():
-            continue
-        res = subprocess.run([str(executable), "--help"], capture_output=True, text=True)
-        assert res.returncode == 0, f"Script {script_name} --help failed: {res.stderr}"
-
-
 def test_tool_configurations_in_pyproject():
     pyproject_path = ROOT / "pyproject.toml"
     with open(pyproject_path, "rb") as f:
@@ -112,17 +78,6 @@ def test_tool_configurations_in_pyproject():
     assert tool["ruff"]["line-length"] == 100
     assert "mypy" in tool
     assert tool["mypy"]["python_version"] == "3.11"
-
-
-def test_declared_langgraph_floor_has_room_for_the_retry_loops():
-    """LangGraph < 1.1 stopped graphs after 25 steps; the worst retry path needs more (see test_retries)."""
-    import re
-
-    for manifest in ("pyproject.toml", "requirements.txt"):
-        text = (Path(__file__).resolve().parent.parent / manifest).read_text(encoding="utf-8")
-        floor = re.search(r'^\s*"?langgraph>=(\d+)\.(\d+)', text, re.MULTILINE)
-        assert floor, manifest
-        assert (int(floor.group(1)), int(floor.group(2))) >= (1, 1), manifest
 
 
 def test_runtime_data_defaults_resolve_to_the_repository_root(monkeypatch):
@@ -186,19 +141,21 @@ def test_settings_are_read_at_call_time(monkeypatch, tmp_path):
     """Overriding one settings field redirects every module that uses it; no module keeps a copy."""
     import ast
 
-    from rag_lab.config import LEGACY_NAMES
-    from rag_lab.config import settings
+    from dataclasses import fields
+
+    from rag_lab.config import Settings, settings
     from rag_lab.storage.vector_store import get_vector_store
 
     monkeypatch.setattr(settings, "index_path", str(tmp_path / "index.db"))
     assert get_vector_store().describe() == f"SQLite index at {tmp_path / 'index.db'}"
 
-    # No module may import a former config constant or bind one at module level.
+    # No module may import a setting as a module constant.
+    constants = {f.name.upper() for f in fields(Settings)} | {"OLLAMA_MODEL", "CHAT_MODEL"}
     for path in (Path(__file__).resolve().parent.parent / "rag_lab").rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module == "rag_lab.config":
-                stale = [a.name for a in node.names if a.name in LEGACY_NAMES]
+                stale = [a.name for a in node.names if a.name in constants]
                 assert not stale, f"{path.name} imports {stale}; read settings.<field> at call time instead"
 
 

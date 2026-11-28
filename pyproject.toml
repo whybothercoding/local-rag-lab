@@ -48,7 +48,6 @@ dependencies = [
     "pyotp>=2.9.0",
     "langgraph-checkpoint-sqlite>=3.1.0",
     "streamlit>=1.53.0",
-    "pydantic>=2.8.0",
     "python-dotenv>=1.0.0",
     "watchdog>=4.0.0",
     "setuptools>=61.0",
@@ -62,18 +61,6 @@ dev = [
     "pytest-mock>=3.14.0",
     "pytest-cov>=5.0.0",
 ]
-
-[project.scripts]
-local-rag = "rag_lab.storage.workspace_manager:main"
-local-rag-sync = "rag_lab.ingestion.ingest:main"
-local-rag-access = "rag_lab.security.access:main"
-local-rag-audit = "rag_lab.security.audit:main"
-local-rag-approve = "rag_lab.ops.approve:main"
-local-rag-eval = "rag_lab.ops.eval:main"
-local-rag-retention = "rag_lab.storage.retention:main"
-local-rag-backup = "rag_lab.storage.backup:main"
-local-rag-models = "rag_lab.ops.fetch_models:main"
-local-rag-graph = "rag_lab.ops.export_graph:main"
 
 [project.urls]
 Homepage = "https://github.com/whybothercoding/local-rag-lab"
