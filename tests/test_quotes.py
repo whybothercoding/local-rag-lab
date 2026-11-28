@@ -78,6 +78,27 @@ def test_the_pinned_model_is_asked_and_only_on_this_machine(monkeypatch):
         _REAL_OLLAMA("s", "u", transport=httpx.MockTransport(handler))
 
 
+@pytest.mark.parametrize("installed, pulled, code", [
+    (["pinned"], 0, 0),            # already the measured weights: nothing to fetch
+    (["other"], 0, 1),             # other weights are reported, never overwritten
+    (["", "pinned"], 1, 0),        # absent: fetched once, then checked
+    (["", "other"], 1, 1)])        # the registry tag moved
+def test_setup_pulls_only_a_missing_model(installed, pulled, code, monkeypatch):
+    answers = iter([settings.chat_model_digest if d == "pinned" else d for d in installed])
+    last = [""]
+
+    def digest(*args):
+        last[0] = next(answers, last[0])
+        return last[0]
+
+    runs: list[list[str]] = []
+    monkeypatch.setattr(ollama, "model_digest", digest)
+    monkeypatch.setattr(ollama, "verify_chat_model", _REAL_VERIFY)
+    monkeypatch.setattr(ollama.subprocess, "run", lambda command, check: runs.append(command))
+    assert ollama.main() == code
+    assert runs == [["ollama", "pull", settings.chat_model]] * pulled
+
+
 def test_a_passage_that_does_not_fit_is_left_out_whole_and_counted(monkeypatch):
     monkeypatch.setattr(settings, "ollama_num_ctx", 1100)  # room for about 300 characters
     context, index, skipped = quotes.numbered_context([PASSAGE, "word " * 200 + "end.", PRICES])
