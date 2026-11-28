@@ -177,7 +177,9 @@ def test_harvest_feedback_creates_eval_candidates(tmp_path):
 
     # Test CLI harvest --output
     out_file = tmp_path / "candidates.json"
-    exit_code = main(["harvest", "-o", str(out_file)], path=path)
+    with pytest.MonkeyPatch.context() as signed_in:
+        signed_in.setattr("rag_lab.security.access.getpass.getpass", lambda *a, **k: "correct-horse-battery")
+        exit_code = main(["harvest", "-o", str(out_file), "--as", "alice"], path=path)
     assert exit_code == 0
     written = json.loads(out_file.read_text(encoding="utf-8"))
     assert len(written) == 1

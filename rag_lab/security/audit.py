@@ -640,7 +640,20 @@ def main(argv: list[str] | None = None, path: str | None = None) -> int:
     harvest.add_argument("-o", "--output", help="Optional file path to write candidate cases to")
     export_p = sub.add_parser("export", help="Print every event, oldest first, as JSON lines (decrypted)")
     export_p.add_argument("-o", "--output", help="Optional file path to write JSONL export to")
+    for reader in (tail, feedback, harvest, export_p):  # these print questions and reasons
+        reader.add_argument("--as", dest="signer", required=True, metavar="ADMIN",
+                            help="Administrator reading the log (prompts for the password)")
     args = parser.parse_args(argv)
+
+    signer = ""
+    if getattr(args, "signer", None):
+        from rag_lab.security.access import PolicyIntegrityError, authenticate_admin, require_admin
+
+        try:
+            signer = require_admin(authenticate_admin(args.signer))
+        except (PermissionError, PolicyIntegrityError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
 
     if args.command == "verify":
         ok, bad_seq, count = verify_chain()
@@ -698,7 +711,7 @@ def main(argv: list[str] | None = None, path: str | None = None) -> int:
 
     if args.command == "export":
         events = export_events()
-        record("audit_export", workspace_id="", session_id="", data={"actor": "cli", "records": len(events)})
+        record("audit_export", workspace_id="", session_id="", data={"actor": signer, "records": len(events)})
         if args.output:
             out_path = Path(args.output)
             out_path.parent.mkdir(parents=True, exist_ok=True)

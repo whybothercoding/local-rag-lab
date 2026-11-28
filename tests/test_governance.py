@@ -280,7 +280,8 @@ def test_backup_list_and_audit_export_cli(tmp_path, monkeypatch, capsys):
     assert "backup-20261102T000000Z" in capsys.readouterr().out
 
     export_file = tmp_path / "audit-out.jsonl"
-    assert audit.main(["export", "-o", str(export_file)]) == 0
+    monkeypatch.setattr("rag_lab.security.access.getpass.getpass", lambda *a, **k: "correct-horse-battery")
+    assert audit.main(["export", "-o", str(export_file), "--as", "alice"]) == 0
     assert export_file.is_file()
     assert len(export_file.read_text(encoding="utf-8").strip().splitlines()) >= 1
 
@@ -493,8 +494,9 @@ def test_idle_checkpoint_threads_are_pruned_but_threads_awaiting_review_are_kept
         assert saver.get_tuple(idle) is None
 
 
-def test_audit_cli_subcommands(capsys):
+def test_audit_cli_subcommands(capsys, monkeypatch):
     import rag_lab.security.audit as audit
+    monkeypatch.setattr("rag_lab.security.access.getpass.getpass", lambda *a, **k: "correct-horse-battery")
     # 1. anchor on empty log or populated log, head, tail, verify, feedback
     record(
         "hitl_decision",
@@ -518,10 +520,10 @@ def test_audit_cli_subcommands(capsys):
     assert audit.main(["verify"]) == 0
     assert "Chain OK" in capsys.readouterr().out
 
-    assert audit.main(["tail", "-n", "5", "--workspace", "default"]) == 0
+    assert audit.main(["tail", "-n", "5", "--workspace", "default", "--as", "alice"]) == 0
     assert "hitl_decision" in capsys.readouterr().out
 
-    assert audit.main(["feedback", "-n", "5", "--workspace", "default"]) == 0
+    assert audit.main(["feedback", "-n", "5", "--workspace", "default", "--as", "alice"]) == 0
     fb_out = capsys.readouterr().out
     assert "Citation mismatch" in fb_out
     assert "approver=bob" in fb_out

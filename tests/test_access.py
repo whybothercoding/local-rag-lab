@@ -182,6 +182,15 @@ def test_reviewer_can_approve_another_users_query(mocker):
     assert event["data"]["approver"] == "bob"
 
 
+def _confirm_reviewer(state, preset):
+    """The two steps the review command takes before it shows anything."""
+    import rag_lab.ops.approve as approve
+
+    name = approve.sign_in_reviewer(preset)
+    approve.check_may_review(state, name)
+    return approve.issue_token(name)
+
+
 @pytest.fixture
 def thread_state():
     from types import SimpleNamespace
@@ -190,49 +199,43 @@ def thread_state():
 
 
 def test_cli_reviewer_signs_in_with_correct_password(mocker, thread_state, capsys):
-    import rag_lab.ops.approve as approve
     mocker.patch("rag_lab.ops.approve.getpass.getpass", return_value=TEST_PASSWORD)
-    assert verify_token(approve.confirm_reviewer(thread_state, "bob")) == "bob"
+    assert verify_token(_confirm_reviewer(thread_state, "bob")) == "bob"
     assert "Forgot the password" in capsys.readouterr().out
 
 
 def test_cli_reviewer_gets_attempts_left_and_can_retry(mocker, thread_state, capsys):
-    import rag_lab.ops.approve as approve
     mocker.patch("rag_lab.ops.approve.getpass.getpass", side_effect=["wrong-password-value", TEST_PASSWORD])
-    assert verify_token(approve.confirm_reviewer(thread_state, "bob")) == "bob"
+    assert verify_token(_confirm_reviewer(thread_state, "bob")) == "bob"
     assert "Attempts left: 2" in capsys.readouterr().out
 
 
 def test_cli_reviewer_is_refused_after_three_failures(mocker, thread_state):
-    import rag_lab.ops.approve as approve
     prompt = mocker.patch("rag_lab.ops.approve.getpass.getpass", return_value="wrong-password-value")
     with pytest.raises(SystemExit, match="too many times"):
-        approve.confirm_reviewer(thread_state, "bob")
+        _confirm_reviewer(thread_state, "bob")
     assert prompt.call_count == 3
 
 
 def test_cli_reviewer_can_cancel_without_recording_anything(mocker, thread_state):
-    import rag_lab.ops.approve as approve
     mocker.patch("rag_lab.ops.approve.getpass.getpass", side_effect=KeyboardInterrupt)
     with pytest.raises(SystemExit, match="Cancelled"):
-        approve.confirm_reviewer(thread_state, "bob")
+        _confirm_reviewer(thread_state, "bob")
 
 
 def test_cli_reviewer_needs_review_grant_even_with_correct_password(mocker, thread_state):
-    import rag_lab.ops.approve as approve
     mocker.patch("rag_lab.ops.approve.getpass.getpass", return_value=TEST_PASSWORD)
     with pytest.raises(SystemExit, match="no review permission"):
-        approve.confirm_reviewer(thread_state, "carol")
+        _confirm_reviewer(thread_state, "carol")
 
 
 def test_cli_reviewer_cannot_approve_own_query(mocker):
-    import rag_lab.ops.approve as approve
     from types import SimpleNamespace
 
     mocker.patch("rag_lab.ops.approve.getpass.getpass", return_value=TEST_PASSWORD)
     own_state = SimpleNamespace(values={"workspace_id": "default", "principal": "bob"})
     with pytest.raises(SystemExit, match="Separation of Duties"):
-        approve.confirm_reviewer(own_state, "bob")
+        _confirm_reviewer(own_state, "bob")
 
 
 def test_password_reset_requires_an_existing_account(policy_path):
@@ -301,10 +304,9 @@ def test_cli_delete_and_reset_user_commands(policy_path, monkeypatch, capsys):
 
 
 def test_cli_reviewer_rejects_empty_account_name(mocker, thread_state):
-    import rag_lab.ops.approve as approve
     mocker.patch("builtins.input", return_value="   ")
     with pytest.raises(SystemExit, match="Account name is required"):
-        approve.confirm_reviewer(thread_state, None)
+        _confirm_reviewer(thread_state, None)
 
 
 def test_approve_list_inspect_and_process_decision(mocker, capsys):
@@ -405,12 +407,12 @@ def test_approve_main_cli_modes(mocker, monkeypatch, capsys):
     # Mode 1: --list with pending thread and with empty queue
     mocker.patch("rag_lab.ops.approve.fetch_checkpoint_threads", return_value=["t-1"])
     fake_app.get_state.return_value = paused_state
-    monkeypatch.setattr("sys.argv", ["approve.py", "--list"])
+    monkeypatch.setattr("sys.argv", ["approve.py", "--list", "--approver", "bob"])
     approve.main()
     assert "1. t-1" in capsys.readouterr().out
 
     mocker.patch("rag_lab.ops.approve.fetch_checkpoint_threads", return_value=[])
-    monkeypatch.setattr("sys.argv", ["approve.py", "--list"])
+    monkeypatch.setattr("sys.argv", ["approve.py", "--list", "--approver", "bob"])
     approve.main()
     assert "No threads currently paused" in capsys.readouterr().out
 
@@ -433,7 +435,7 @@ def test_approve_main_cli_modes(mocker, monkeypatch, capsys):
 
     # Mode 3: Interactive auto-select when no pending threads exist exits with code 0
     mocker.patch("rag_lab.ops.approve.fetch_checkpoint_threads", return_value=[])
-    monkeypatch.setattr("sys.argv", ["approve.py"])
+    monkeypatch.setattr("sys.argv", ["approve.py", "--approver", "bob"])
     with pytest.raises(SystemExit) as excinfo:
         approve.main()
     assert excinfo.value.code == 0

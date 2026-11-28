@@ -37,18 +37,18 @@ help:
 	@echo "  make ui [ADMIN=<u>]                            Launch Streamlit web interface"
 	@echo ""
 	@echo "Human-in-the-Loop (HITL) Compliance Review:"
-	@echo "  make reviews                                   List paused threads awaiting review"
+	@echo "  make reviews [ACCOUNT=<u>]                    List held answers you may decide (sign-in)"
 	@echo "  make review [THREAD=<id>] [ACCOUNT=<u>]        Interactive review of a paused thread"
 	@echo "  make approve THREAD=<id> [ACCOUNT=<u>] [REASON=\"...\"]"
 	@echo "  make reject THREAD=<id> [ACCOUNT=<u>] [REASON=\"...\"]"
 	@echo ""
 	@echo "Audit, Backups & Governance:"
 	@echo "  make audit-verify                              Verify HMAC audit hash chain and anchors"
-	@echo "  make audit-tail [N=20]               Show most recent audit events"
-	@echo "  make audit-feedback [N=20]           Show rejected answers and reviewer reasons"
-	@echo "  make audit-harvest [N=50] [OUT=path] Export rejected answers as candidate eval cases"
+	@echo "  make audit-tail ADMIN=<u> [N=20]     Show most recent audit events"
+	@echo "  make audit-feedback ADMIN=<u> [N=20] Show rejected answers and reviewer reasons"
+	@echo "  make audit-harvest ADMIN=<u> [OUT=p] Export rejected answers as candidate eval cases"
 	@echo "  make audit-anchor                              Record signed audit head hash anchor (+ AUDIT_ANCHOR_COPY_DIR copy)"
-	@echo "  make audit-export [OUT=audit-export.jsonl]     Export decrypted audit trail as JSONL"
+	@echo "  make audit-export ADMIN=<u> [OUT=file]         Export decrypted audit trail as JSONL"
 	@echo "  make retention [DAYS=90]                       Prune expired audit records and idle checkpoints"
 	@echo "  make backup                                    Create checksummed snapshot in backups/"
 	@echo "  make backups                                   List existing backup snapshots"
@@ -152,7 +152,8 @@ audit-verify:
 
 # 11. Show recent audit events (defaults to N=20)
 audit-tail:
-	./venv/bin/python -m rag_lab.security.audit tail -n $(or $(N),20)
+	@test -n "$(ADMIN)" || (echo "Usage: make audit-tail ADMIN=<admin account>" && exit 1)
+	./venv/bin/python -m rag_lab.security.audit tail -n $(or $(N),20) --as $(ADMIN)
 
 # 15. Anchor the audit head hash. Run on a schedule. With AUDIT_ANCHOR_COPY_DIR the anchors are also written to a
 # second location (another disk or share); the command exits non-zero when that copy cannot be updated.
@@ -161,7 +162,8 @@ audit-anchor:
 
 # Export decrypted audit trail as JSON lines (to stdout or OUT=<file>)
 audit-export:
-	./venv/bin/python -m rag_lab.security.audit export $(if $(OUT),-o $(OUT),)
+	@test -n "$(ADMIN)" || (echo "Usage: make audit-export ADMIN=<admin account>" && exit 1)
+	./venv/bin/python -m rag_lab.security.audit export $(if $(OUT),-o $(OUT),) --as $(ADMIN)
 
 # 16. Apply the retention policy (90 days by default) to audit records and idle checkpoint threads
 retention:
@@ -238,7 +240,7 @@ delete-user:
 # 12. Human-in-the-Loop compliance review CLI targets
 # List all threads awaiting human review
 reviews:
-	./venv/bin/python -m rag_lab.ops.approve --list
+	./venv/bin/python -m rag_lab.ops.approve --list $(if $(ACCOUNT),--approver $(ACCOUNT),)
 
 # Interactive review of a paused thread (auto-selects first pending thread if THREAD not set)
 review:
@@ -278,11 +280,13 @@ graph:
 
 # List answers reviewers rejected, with their reasons (defaults to N=20)
 audit-feedback:
-	./venv/bin/python -m rag_lab.security.audit feedback -n $(or $(N),20)
+	@test -n "$(ADMIN)" || (echo "Usage: make audit-feedback ADMIN=<admin account>" && exit 1)
+	./venv/bin/python -m rag_lab.security.audit feedback -n $(or $(N),20) --as $(ADMIN)
 
 # Export reviewer rejections as candidate golden eval cases (feedback loop)
 audit-harvest:
-	./venv/bin/python -m rag_lab.security.audit harvest -n $(or $(N),50) $(if $(OUT),--output $(OUT),)
+	@test -n "$(ADMIN)" || (echo "Usage: make audit-harvest ADMIN=<admin account>" && exit 1)
+	./venv/bin/python -m rag_lab.security.audit harvest -n $(or $(N),50) $(if $(OUT),--output $(OUT),) --as $(ADMIN)
 
 # 14. Clean caches and test artifacts
 clean:
