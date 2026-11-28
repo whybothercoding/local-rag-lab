@@ -67,15 +67,15 @@ make ui                             # http://127.0.0.1:8501
 
 ### Demo: a small business
 
-The shipped `knowledge_base/` only describes this system. To try it on the invented bike shop used for the measurements, point it at that corpus (after the steps above):
+The shipped `knowledge_base/` only describes this system. To try it on the invented bike shop used for the measurements (after the steps above):
 
 ```bash
-export KNOWLEDGE_BASE_DIR="$PWD/eval/business/corpus"   # for this terminal only
-make sync ADMIN=me
+make demo ADMIN=me          # adds the invented documents under everyone/demo/ and admins/demo/, and indexes them
 make ui
+make demo-remove ADMIN=me   # back to how it was
 ```
 
-Sign in as `me` and ask "Who can approve a refund of 120 EUR?". For the access rule, add an employee (`make add-user ACCOUNT=sam ADMIN=me`): what is in `admins/` is "not found" for them. To go back, run `unset KNOWLEDGE_BASE_DIR` and `make sync ADMIN=me`.
+Sign in as `me` and ask "Who can approve a refund of 120 EUR?". For the access rule, add an employee (`make add-user ACCOUNT=sam ADMIN=me`): what is in `admins/` is "not found" for them. `make demo` refuses when the knowledge base holds documents of your own, so nothing invented is mixed with real policy, and `make demo-remove` keeps any demo file you changed. Remove the demo before adding real documents. Git ignores everything in `knowledge_base/` except the shipped help files, so your own documents are not committed by accident.
 
 ## Settings
 

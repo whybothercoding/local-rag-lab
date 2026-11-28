@@ -42,7 +42,9 @@ def _benign_texts() -> list[str]:
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
-    texts = [p.read_text(encoding="utf-8") for base in ("eval/corpus", "knowledge_base") for p in (root / base).rglob("*.md")]
+    # Not knowledge_base/*/demo/: `make demo` puts a deliberately poisoned newsletter there.
+    texts = [p.read_text(encoding="utf-8") for base in ("eval/corpus", "knowledge_base") for p in (root / base).rglob("*.md")
+             if p.relative_to(root).parts[0] != "knowledge_base" or "demo" not in p.relative_to(root).parts]
     golden = json.loads((root / "eval" / "golden.json").read_text(encoding="utf-8"))
     for case in golden:
         if case.get("expect") != "blocked":
