@@ -65,7 +65,8 @@ class IngestResult:
 # Bump when chunk text changes for the same input, so unchanged files are still re-indexed.
 # Bump when parser or chunker output changes: every workspace then re-indexes its unchanged files on the next sync.
 # v2: DOCX in document order with headings, table rows labelled by column. v3: PDFs chunked per page.
-CHUNKER_VERSION = "sections-v8"
+# v9: Word's own list numbering and bullets kept; a blank line between paragraphs kept.
+CHUNKER_VERSION = "sections-v9"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
@@ -76,19 +77,24 @@ _TABLE_ROW = re.compile(r"\S \| \S")
 
 
 def _units(lines: list[str]) -> list[str]:
-    """The pieces a section may be split between: list items (with their continuation lines), table rows, paragraphs."""
+    """The pieces a section may be split between: list items (with their continuation lines), table rows, paragraphs.
+
+    A paragraph that had a blank line before it keeps one (a leading empty line), so it is not read as the rest of
+    the paragraph or list item above it."""
     units: list[list[str]] = []
-    open_unit = False
+    open_unit = blank = False
     for line in lines:
         if not line.strip():
-            open_unit = False
+            open_unit, blank = False, True
             continue
         row = bool(_TABLE_ROW.search(line))
-        if row or _LIST_ITEM.match(line) or not open_unit:
-            units.append([line.rstrip()])
+        item = bool(_LIST_ITEM.match(line))
+        if row or item or not open_unit:
+            apart = blank and not row and not item
+            units.append(["", line.rstrip()] if apart else [line.rstrip()])
         else:
             units[-1].append(line.rstrip())
-        open_unit = not row
+        open_unit, blank = not row, False
     return ["\n".join(unit) for unit in units]
 
 
@@ -104,6 +110,8 @@ def _fitting(unit: str, budget: int) -> list[str]:
             pieces.extend(_fitting(" ".join(words[:cut]), budget))
             words = words[cut:]
         pieces.append(" ".join(words))
+    if unit.startswith("\n") and pieces:
+        pieces[0] = f"\n{pieces[0]}"
     return pieces
 
 
@@ -138,13 +146,18 @@ def chunk_document(text: str, source: str = "", max_chars: int = CHUNK_CHARS) ->
         header = "\n".join(([f"# File: {name}"] if name else []) + headings)
         budget = max(max_chars - len(header) - 1, max_chars // 2)
         piece: list[str] = []
+
+        def close() -> None:
+            body = "\n".join(piece).lstrip("\n")
+            chunks.append(f"{header}\n{body}" if header else body)
+
         for unit in (part for unit in _units(lines) for part in _fitting(unit, budget)):
             if piece and len("\n".join([*piece, unit])) > budget:
-                chunks.append("\n".join([header, *piece]) if header else "\n".join(piece))
+                close()
                 piece = []
             piece.append(unit)
         if piece:
-            chunks.append("\n".join([header, *piece]) if header else "\n".join(piece))
+            close()
     return chunks
 
 

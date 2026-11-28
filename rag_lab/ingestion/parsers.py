@@ -134,6 +134,73 @@ def _extract_pdf(file_path: Path) -> str:
     return PDF_PAGE_BREAK.join((page.extract_text() or "").strip() for page in reader.pages)
 
 
+class _WordLists:
+    """The markers Word draws for its own lists. They are not part of a paragraph's text, so without this a numbered
+    procedure arrives as loose paragraphs and could be quoted in part."""
+
+    def __init__(self, document) -> None:
+        from docx.opc.constants import RELATIONSHIP_TYPE
+        from docx.oxml.ns import qn
+
+        self._qn = qn
+        self._counts: dict[tuple[str, int], int] = {}
+        self._restarted: set[tuple[str, int]] = set()
+        try:
+            self._numbering = document.part.part_related_by(RELATIONSHIP_TYPE.NUMBERING).element
+        except KeyError:
+            self._numbering = None
+
+    def _val(self, element, *path: str) -> str | None:
+        for tag in path:
+            element = None if element is None else element.find(self._qn(tag))
+        return None if element is None else element.get(self._qn("w:val"))
+
+    def _find(self, tag: str, attribute: str, value: str | None, within):
+        return next((e for e in within.findall(self._qn(tag)) if e.get(self._qn(attribute)) == value), None)
+
+    def _numbering_of(self, paragraph) -> tuple[str | None, int]:
+        """(list id, level), set on the paragraph itself or on its style or a style that one is based on."""
+        sources, style = [paragraph._p.pPr], paragraph.style
+        while style is not None:
+            sources.append(style.element.pPr)
+            style = style.base_style
+        found = [self._val(s, "w:numPr", "w:numId") for s in sources]
+        levels = [self._val(s, "w:numPr", "w:ilvl") for s in sources]
+        return next((v for v in found if v is not None), None), int(next((v for v in levels if v is not None), 0))
+
+    def marker(self, paragraph) -> str:
+        """"1. ", "- " or "", indented by the list level."""
+        num_id, level = self._numbering_of(paragraph)
+        if self._numbering is None or num_id in (None, "0"):
+            return ""
+        num = self._find("w:num", "w:numId", num_id, self._numbering)
+        if num is None:
+            return ""
+        list_id = self._val(num, "w:abstractNumId") or ""
+        abstract = self._find("w:abstractNum", "w:abstractNumId", list_id, self._numbering)
+        definition = None if abstract is None else self._find("w:lvl", "w:ilvl", str(level), abstract)
+        kind = self._val(definition, "w:numFmt")
+        indent = "  " * level
+        if kind == "none":
+            return ""
+        if kind == "bullet":
+            return f"{indent}- "
+        # Letters and roman numerals are written as digits: the marker is not part of what gets quoted.
+        override = self._find("w:lvlOverride", "w:ilvl", str(level), num)
+        restart = self._val(override, "w:startOverride")
+        key = (list_id, level)
+        if restart is not None and (num_id, level) not in self._restarted:
+            self._restarted.add((num_id, level))
+            self._counts[key] = int(restart)
+        elif key in self._counts:
+            self._counts[key] += 1
+        else:
+            self._counts[key] = int(self._val(definition, "w:start") or 1)
+        for deeper in [k for k in self._counts if k[0] == list_id and k[1] > level]:
+            del self._counts[deeper]
+        return f"{indent}{self._counts[key]}. "
+
+
 def _extract_docx(file_path: Path) -> str:
     """Paragraphs and tables in document order; Heading/Title styles become `#` lines so chunks keep their section."""
     import docx
@@ -141,6 +208,7 @@ def _extract_docx(file_path: Path) -> str:
     from docx.text.paragraph import Paragraph
 
     document = docx.Document(str(file_path))
+    lists = _WordLists(document)
     parts: list[str] = []
     for element in document.element.body.iterchildren():
         if element.tag.endswith("}p"):
@@ -154,6 +222,8 @@ def _extract_docx(file_path: Path) -> str:
                 text = f"{'#' * min(int(match.group(1)), 6)} {text}"
             elif style == "Title":
                 text = f"# {text}"
+            else:
+                text = lists.marker(paragraph) + text
             parts.append(text)
         elif element.tag.endswith("}tbl"):
             table = Table(element, document)
