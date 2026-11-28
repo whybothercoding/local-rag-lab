@@ -49,9 +49,22 @@ One configuration, chosen on the calibration questions only (17 answerable ones 
 | Admin text reaching an employee | 0 | 0 |
 | Median seconds per question | 2.3 | 3.4 |
 
-Held-out questions alone: 16 of 17 answerable correct, 0 wrong. The one miss asks about a "wage slip" where the document says something else; it was left as it is. Read these figures with care: the author wrote the documents and the questions, and the held-out questions were looked at after earlier changes, so they are no longer unseen. 46 questions cannot show a wrong-answer rate below roughly 7%.
+Held-out questions alone: 16 of 17 answerable correct, 0 wrong. The one miss asks about a "wage slip" where the document says "payslip"; it was left as it is. Traced (2026-11-28): the passage ranks 12th on meaning and 64th on words, so it is not among the 20 candidates the reranker reads, although the reranker would accept it (-5.1 against a floor of -9). 30 candidates recover it, but the 17 calibration questions and 10 new rewordings written for this check are all found with 20, so only this held-out case argues for a change, and each 10 candidates more add about a second to every question. The setting stays at 20. Read these figures with care: the author wrote the documents and the questions, and the held-out questions were looked at after earlier changes, so they are no longer unseen. 46 questions cannot show a wrong-answer rate below roughly 7%.
 
 The embedder is a quantized ONNX build. Its scores were measured on Apple silicon; `tests/test_embedding_provider.py` pins three of them so that CI checks x86.
+
+## Several people at once
+
+`PYTHONPATH=. venv/bin/python eval/load_test.py 1 3 5 8` (2026-11-29, Apple M4 with 16 GB, Ollama 0.40.16 serving one request at a time, `OLLAMA_NUM_PARALLEL=1`, model fully on the GPU). The 46 business questions through one engine and one checkpoint database, as the app serves them. "At once" means that many people asking back to back with no pause, which is harsher than real use.
+
+| At once | Median s | 95th percentile s | Slowest s | All 46 done in |
+|---|---|---|---|---|
+| 1 | 3.2 | 5.7 | 6.1 | 154 s |
+| 3 | 5.2 | 8.4 | 9.7 | 81 s |
+| 5 | 7.1 | 12.1 | 14.8 | 73 s |
+| 8 | 10.6 | 36.8 | 40.5 | 99 s |
+
+No errors at any level, answers identical to one at a time, and each level scored 0 wrong and 0 leaks. About five people asking continuously is comfortable. At eight the slowest waits grew sharply and the whole run took longer than at five; the cause was not investigated. The 120 s model timeout was never reached.
 
 ## Public data
 
@@ -64,6 +77,6 @@ A slice of XQuAD (`external/`, CC BY-SA 4.0): 179 questions over 90 Wikipedia pa
 
 - Real documents and real users. The author wrote the business and golden sets.
 - A wrong-answer rate: 46 questions cannot show one below roughly 7%.
-- Response time with several people asking at once.
-- A split list whose later pieces start on a new PDF page without list markers, Files made by Word, PowerPoint, Excel or LibreOffice themselves (the format tests build their own); numbering that carries on or restarts in unusual ways; multi-column PDFs.
+- A split list whose later pieces start on a new PDF page without list markers.
+- Files made by Word, PowerPoint, Excel or LibreOffice themselves (the format tests build their own); numbering that carries on or restarts in unusual ways; multi-column PDFs.
 - Prompt injection that avoids the patterns.
