@@ -155,7 +155,7 @@ A conversation is shown only to the account that had it, and only while its role
 
 ## LAN HTTPS (optional)
 
-`make ui` serves plain HTTP on `127.0.0.1`. For colleagues: `brew install caddy`, run `make ui`, then `make lan-tls RAG_LAN_HOST=<name of this machine>` (port 8443, `RAG_HTTPS_PORT` changes it; stop with `make lan-tls-down`), and install the certificate from `make lan-tls-ca` (`data/caddy-root.crt`) on each device. Anyone who can read `data/caddy/` can issue certificates those devices trust. The proxy authenticates nobody. This is not a setup for internet exposure.
+`make ui` serves plain HTTP on `127.0.0.1` only (`.streamlit/config.toml`). For colleagues: `brew install caddy`, run `make ui`, then `make lan-tls RAG_LAN_HOST=<name of this machine>` (port 8443, `RAG_HTTPS_PORT` changes it; stop with `make lan-tls-down`), and install the certificate from `make lan-tls-ca` (`data/caddy-root.crt`) on each device. Anyone who can read `data/caddy/` can issue certificates those devices trust. The proxy authenticates nobody. This is not a setup for internet exposure.
 
 ## Threat model
 

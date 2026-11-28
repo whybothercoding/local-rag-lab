@@ -193,3 +193,13 @@ def test_requirements_txt_lists_every_runtime_dependency():
 def test_ci_runs_the_oldest_and_newest_supported_python():
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert all(f'"{version}"' in workflow for version in ("3.11", "3.12", "3.13", "3.14"))
+
+
+def test_the_ui_listens_on_this_machine_only():
+    """Colleagues connect through the TLS proxy (make lan-tls); plain HTTP never leaves the machine."""
+    config = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))
+    assert config["server"]["address"] == "127.0.0.1"
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    recipe = makefile.split("\nui:\n", 1)[1].split("\n\n", 1)[0]
+    assert "0.0.0.0" not in recipe
+    assert "lan-tls" in recipe, "LAN=1 says what to do instead"

@@ -1,0 +1,3 @@
+# Plain HTTP stays on this machine. Colleagues connect through the TLS proxy: make lan-tls (README.md).
+[server]
+address = "127.0.0.1"
