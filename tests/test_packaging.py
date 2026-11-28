@@ -174,3 +174,11 @@ def test_requirements_lock_is_hash_pinned():
     assert len(hash_matches) >= len(pkg_matches), "Every package must have at least one cryptographic hash"
     assert len(hash_matches) > 1000, f"Expected full multi-platform hash coverage, found {len(hash_matches)}"
 
+
+
+def test_make_status_passes_arguments_the_command_accepts(monkeypatch):
+    from rag_lab.storage import workspace_manager
+
+    recipe = (ROOT / "Makefile").read_text(encoding="utf-8").split("\nstatus:\n", 1)[1].splitlines()[0]
+    monkeypatch.setattr(workspace_manager, "print_status", lambda: 0)
+    assert workspace_manager.main(recipe.split("rag_lab.storage.workspace_manager", 1)[1].split()) == 0

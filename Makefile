@@ -70,7 +70,7 @@ help:
 	@echo "  make factory-reset [CONFIRM=yes]               Wipe all data, keys, users, indexes, and logs"
 
 status:
-	./venv/bin/python -m rag_lab.storage.workspace_manager status
+	./venv/bin/python -m rag_lab.storage.workspace_manager
 
 # 1. Bootstrap: create the venv and install pure-Python dependencies.
 setup:
