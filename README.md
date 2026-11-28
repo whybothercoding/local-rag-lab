@@ -112,7 +112,7 @@ The first command ends with an error on purpose: nothing is pinned until you add
 
 Put files in `knowledge_base/everyone/` or `knowledge_base/admins/` on the server; there are no uploads, and files elsewhere are not indexed. The running app picks up changes within five minutes, or use "Check documents now" or `make sync`. Unreadable files are listed for the administrator. If every document disappears the old index is kept until `make sync ADMIN=<admin> FORCE=1`.
 
-Limits, by design: English only; no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order); headings only from Markdown and DOCX; list numbering only from DOCX and from markers written in the text (PowerPoint, HTML and ODT lose it); no images, charts or legacy `.doc`/`.xls`/`.ppt`.
+Limits, by design: English only; no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order); headings only from Markdown, DOCX, HTML and ODT; list markers from DOCX, PowerPoint, HTML, ODT and those written in the text (EPUB and RTF lose them); no images, charts or legacy `.doc`/`.xls`/`.ppt`.
 
 ### Accounts, roles and review
 
@@ -158,7 +158,7 @@ A conversation is shown only to the account that had it, and only while its role
 | Swapped models | SHA-256 pin on embedder and reranker; digest pin on the chat model |
 | Data leaving the machine | no runtime downloads; the model server must be a loopback address, reached without any proxy |
 
-Not covered: injection detection is English pattern matching; a procedure written as prose or bullets, one in a PowerPoint, HTML or ODT list, or a numbered one from which the model picks a single step, can be quoted in part; a quoted line can be true to its file and still not answer the question, or lack a condition stated elsewhere; document text in the index is not encrypted (use FileVault or another disk encryption); Ollama itself has no authentication on the loopback port.
+Not covered: injection detection is English pattern matching; a procedure written as prose or bullets, one in an EPUB or RTF list, or a numbered one from which the model picks a single step, can be quoted in part; a quoted line can be true to its file and still not answer the question, or lack a condition stated elsewhere; document text in the index is not encrypted (use FileVault or another disk encryption); Ollama itself has no authentication on the loopback port.
 
 **What does not scale:** the index (`data/index.db`), source documents, audit log (`data/audit.db`), access policy (`access_policy.json`) and keys are local files for one machine. SQLite over a network file system is not safe.
 

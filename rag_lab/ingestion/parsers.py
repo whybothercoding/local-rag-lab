@@ -32,30 +32,148 @@ MAX_ARCHIVE_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 100
 
 
+def _join(blocks: list[tuple[bool, str]]) -> str:
+    """(is a list item, text) blocks as text: items follow each other line by line, anything else stands apart."""
+    out = ""
+    for position, (item, text) in enumerate(blocks):
+        if position:
+            out += "\n" if item and blocks[position - 1][0] else "\n\n"
+        out += text
+    return out
+
+
+def _count(counts: dict[int, int], level: int, start: int | None = None, first: int = 1) -> int:
+    """The next number at one list level. Going back up a level starts the deeper ones again."""
+    counts[level] = start if start is not None else counts[level] + 1 if level in counts else first
+    for deeper in [k for k in counts if k > level]:
+        del counts[deeper]
+    return counts[level]
+
+
+def _integer(value: str | None) -> int | None:
+    return int(value) if value and value.isdigit() else None
+
+
 class _HTMLText(HTMLParser):
-    """Collect visible HTML text and skip script, style, and noscript blocks."""
+    """Visible text as blocks: headings as `#` lines, list items with their markers, tables row by row. Script,
+    style and noscript are skipped. End tags that HTML allows to be left out are implied."""
+
+    _BLOCKS = frozenset({"address", "article", "aside", "blockquote", "body", "caption", "dd", "div", "dl", "dt",
+                         "figure", "footer", "head", "header", "main", "nav", "p", "pre", "section", "title"})
+    _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
+        self.blocks: list[tuple[bool, str]] = []
         self._skip = 0
-        self.parts: list[str] = []
+        self._text: list[str] = []
+        self._marker = ""
+        self._heading = 0
+        self._lists: list[dict] = []
+        self._tables: list[list[list[str]]] = []
+        self._cell = False
+
+    def _flush(self) -> None:
+        text = " ".join("".join(self._text).split())
+        if self._cell:
+            return  # a cell is one piece, whatever it holds
+        self._text.clear()
+        if not text:
+            return
+        if self._heading:
+            self.blocks.append((False, f"{'#' * self._heading} {text}"))
+        elif self._marker:
+            self.blocks.append((True, self._marker + text))
+        else:
+            # More text under a list item stays indented, so it is read as part of that item.
+            inside = bool(self._lists) and self._lists[-1]["open"]
+            self.blocks.append((False, "  " * len(self._lists) + text if inside else text))
+        self._marker = ""
+
+    def _end_cell(self) -> None:
+        if self._cell:
+            self._tables[-1][-1].append(" ".join("".join(self._text).split()))
+            self._text.clear()
+            self._cell = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = dict(attrs)
         if tag in {"script", "style", "noscript"}:
             self._skip += 1
+        elif tag == "table":
+            self._end_cell()
+            self._flush()
+            self._tables.append([])
+        elif tag == "tr" and self._tables:
+            self._end_cell()
+            self._tables[-1].append([])
+        elif tag in {"td", "th"} and self._tables:
+            self._end_cell()
+            if not self._tables[-1]:
+                self._tables[-1].append([])
+            self._text.clear()
+            self._cell = True
+        elif tag == "br":
+            self._text.append(" ")
+        elif self._cell:
+            self._text.append(" ")
+        elif tag in {"ol", "ul"}:
+            self._flush()
+            self._lists.append({"ordered": tag == "ol", "next": _integer(values.get("start")) or 1, "open": False})
+        elif tag == "li":
+            self._flush()
+            level = max(len(self._lists) - 1, 0)
+            current = self._lists[-1] if self._lists else {"ordered": False, "next": 1}
+            if current["ordered"]:
+                number = _integer(values.get("value"))
+                number = current["next"] if number is None else number
+                current["next"] = number + 1
+                self._marker = f"{'  ' * level}{number}. "
+            else:
+                self._marker = f"{'  ' * level}- "
+            current["open"] = True
+        elif tag in self._HEADINGS:
+            self._flush()
+            self._heading = int(tag[1])
+        elif tag in self._BLOCKS:
+            self._flush()
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"script", "style", "noscript"} and self._skip:
-            self._skip -= 1
-        if tag in {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "section"}:
-            self.parts.append("\n")
+        if tag in {"script", "style", "noscript"}:
+            self._skip = max(self._skip - 1, 0)
+        elif tag in {"td", "th"}:
+            self._end_cell()
+        elif tag == "table" and self._tables:
+            self._end_cell()
+            lines = _table_lines(self._tables.pop())
+            if lines:
+                self.blocks.append((False, "\n".join(lines)))
+        elif self._cell:
+            self._text.append(" ")
+        elif tag in {"ol", "ul"}:
+            self._flush()
+            self._marker = ""
+            if self._lists:
+                self._lists.pop()
+        elif tag == "li":
+            self._flush()
+            self._marker = ""
+            if self._lists:
+                self._lists[-1]["open"] = False
+        elif tag in self._HEADINGS:
+            self._flush()
+            self._heading = 0
+        elif tag in self._BLOCKS:
+            self._flush()
 
     def handle_data(self, data: str) -> None:
-        if self._skip:
-            return
-        text = data.strip()
-        if text:
-            self.parts.append(text)
+        if not self._skip:
+            self._text.append(data)
+
+    def close(self) -> None:
+        super().close()
+        self._end_cell()
+        self._flush()
 
 
 def _extract_plain(file_path: Path) -> str:
@@ -65,7 +183,8 @@ def _extract_plain(file_path: Path) -> str:
 def _extract_html(file_path: Path) -> str:
     parser = _HTMLText()
     parser.feed(file_path.read_text(encoding="utf-8", errors="replace"))
-    return " ".join(parser.parts)
+    parser.close()
+    return _join(parser.blocks)
 
 
 def _extract_csv(file_path: Path) -> str:
@@ -242,22 +361,53 @@ def _extract_docx(file_path: Path) -> str:
     return "\n\n".join(parts)
 
 
+def _pptx_blocks(shape) -> list[tuple[bool, str]]:
+    """The paragraphs of one text frame. A paragraph is a list item when it says how it is marked, or, in a body
+    placeholder, unless it says it has no bullet (the bullet then comes from the slide master)."""
+    from pptx.enum.shapes import PP_PLACEHOLDER
+    from pptx.oxml.ns import qn
+
+    body = shape.is_placeholder and shape.placeholder_format.type in (
+        PP_PLACEHOLDER.BODY, PP_PLACEHOLDER.OBJECT, PP_PLACEHOLDER.VERTICAL_BODY, PP_PLACEHOLDER.VERTICAL_OBJECT)
+    blocks: list[tuple[bool, str]] = []
+    counts: dict[int, int] = {}
+    for paragraph in shape.text_frame.paragraphs:
+        text = " ".join(paragraph.text.split())  # a line break inside a paragraph is a vertical tab
+        if not text:
+            continue
+        level, properties = paragraph.level, paragraph._p.pPr
+        marked = {} if properties is None else {child.tag: child for child in properties}
+        number = marked.get(qn("a:buAutoNum"))
+        if number is not None:
+            start = _integer(number.get("startAt")) or 1
+            blocks.append((True, f"{'  ' * level}{_count(counts, level, first=start)}. {text}"))
+            continue
+        for deeper in [k for k in counts if k >= level]:
+            del counts[deeper]
+        bullet = qn("a:buChar") in marked or qn("a:buBlip") in marked or (body and qn("a:buNone") not in marked)
+        blocks.append((True, f"{'  ' * level}- {text}") if bullet else (False, text))
+    return blocks
+
+
 def _extract_pptx(file_path: Path) -> str:
     from pptx import Presentation
 
     presentation = Presentation(str(file_path))
     slides: list[str] = []
     for index, slide in enumerate(presentation.slides, 1):
-        bits: list[str] = []
+        shapes: list[str] = []
         for shape in slide.shapes:
+            found: list[tuple[bool, str]] = []
             if getattr(shape, "has_text_frame", False):
-                text = shape.text_frame.text.strip()
-                if text:
-                    bits.append(text)
+                found = _pptx_blocks(shape)
             if getattr(shape, "has_table", False):
-                bits.extend(_table_lines([[cell.text or "" for cell in row.cells] for row in shape.table.rows]))
-        if bits:
-            slides.append(f"## Slide {index}\n" + "\n".join(bits))
+                lines = _table_lines([[cell.text or "" for cell in row.cells] for row in shape.table.rows])
+                found = [(False, "\n".join(lines))] if lines else []
+            if found:
+                shapes.append(_join(found))
+        if shapes:
+            # Shapes stand apart: a title is not the first words of the text under it.
+            slides.append(f"## Slide {index}\n" + "\n\n".join(shapes))
     return "\n\n".join(slides)
 
 
@@ -309,8 +459,94 @@ def _zip_markup_text(file_path: Path, names: list[str] | None, suffixes: tuple[s
     return "\n\n".join(texts)
 
 
+_ODF = {name: f"{{urn:oasis:names:tc:opendocument:xmlns:{name}:1.0}}" for name in ("office", "style", "table", "text")}
+
+
+class _ODTText:
+    """An ODT body as blocks. Whether a list is numbered or bulleted is said by its list style, not by the list."""
+
+    def __init__(self, roots: list) -> None:
+        text, style = _ODF["text"], _ODF["style"]
+        # style name -> level (1-based) -> the first number, or None for a bullet
+        self._styles: dict[str, dict[int, int | None]] = {}
+        for root in roots:
+            for found in root.iter(f"{text}list-style"):
+                levels = self._styles.setdefault(found.get(f"{style}name", ""), {})
+                for level in found:
+                    number = level.tag == f"{text}list-level-style-number" and level.get(f"{style}num-format", "") != ""
+                    depth = _integer(level.get(f"{text}level")) or 1
+                    levels[depth] = (_integer(level.get(f"{text}start-value")) or 1) if number else None
+        self._counts: dict[str, dict[int, int]] = {}
+        self.blocks: list[tuple[bool, str]] = []
+
+    def _inline(self, element) -> str:
+        """A paragraph's words: its own text, its spans' and what follows each of them."""
+        text = _ODF["text"]
+        parts = [element.text or ""]
+        for child in element:
+            if child.tag == f"{text}s":
+                parts.append(" " * (_integer(child.get(f"{text}c")) or 1))
+            elif child.tag in (f"{text}tab", f"{text}line-break"):
+                parts.append(" ")
+            elif child.tag != f"{_ODF['office']}annotation":
+                parts.append(self._inline(child))
+            parts.append(child.tail or "")
+        return "".join(parts)
+
+    def walk(self, element) -> None:
+        text, table = _ODF["text"], _ODF["table"]
+        for child in element:
+            if child.tag in (f"{text}tracked-changes", f"{_ODF['office']}annotation"):
+                continue  # deleted wording and comments are not what the document says
+            if child.tag in (f"{text}p", f"{text}h"):
+                words = " ".join(self._inline(child).split())
+                if words:
+                    level = min(_integer(child.get(f"{text}outline-level")) or 1, 6)
+                    self.blocks.append((False, f"{'#' * level} {words}" if child.tag == f"{text}h" else words))
+            elif child.tag == f"{text}list":
+                self._list(child, 0, "")
+            elif child.tag == f"{table}table":
+                rows = [[" ".join(self._inline(p) for p in cell.iter(f"{text}p")) for cell in row.findall(f"{table}table-cell")]
+                        for row in child.iter(f"{table}table-row")]
+                lines = _table_lines(rows)
+                if lines:
+                    self.blocks.append((False, "\n".join(lines)))
+            else:
+                self.walk(child)
+
+    def _list(self, element, depth: int, inherited: str) -> None:
+        text = _ODF["text"]
+        name = element.get(f"{text}style-name") or inherited
+        counts = self._counts.setdefault(name, {})
+        if depth == 0 and element.get(f"{text}continue-numbering") != "true" and not element.get(f"{text}continue-list"):
+            counts.clear()
+        first = self._styles.get(name, {}).get(depth + 1)
+        for item in element:
+            numbered = first is not None and item.tag == f"{text}list-item"
+            marker = "- "
+            if numbered:
+                marker = f"{_count(counts, depth, _integer(item.get(f'{text}start-value')), first or 1)}. "
+            elif item.tag == f"{text}list-header":
+                marker = ""
+            for part in item:
+                if part.tag == f"{text}list":
+                    self._list(part, depth + 1, name)
+                    continue
+                words = " ".join(self._inline(part).split())
+                if words:
+                    indent = "  " * (depth if marker else depth + 1)
+                    self.blocks.append((bool(marker), indent + marker + words))
+                    marker = ""
+
+
 def _extract_odt(file_path: Path) -> str:
-    return _zip_markup_text(file_path, ["content.xml"], ())
+    with zipfile.ZipFile(file_path) as archive:
+        roots = [ET.fromstring(archive.read(name)) for name in ("content.xml", "styles.xml") if name in archive.namelist()]
+        if "content.xml" not in archive.namelist():
+            return ""
+    reader = _ODTText(roots)
+    reader.walk(roots[0])
+    return _join(reader.blocks)
 
 
 def _extract_epub(file_path: Path) -> str:
