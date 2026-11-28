@@ -48,7 +48,7 @@ def normalize_for_scan(text: str) -> str:
     past the patterns.
     """
     folded = unicodedata.normalize("NFKC", text or "").translate(_INVISIBLE)
-    # Strip accents so "PRÉCÉDENTES" and "Αγνόησε" meet the accent-free patterns. Case is kept: the
+    # Strip accents so "ignóre" and "prévious" meet the accent-free patterns. Case is kept: the
     # patterns are case-insensitive, and the matched text is reported back as written.
     decomposed = unicodedata.normalize("NFKD", folded)
     stripped = unicodedata.normalize("NFC", "".join(c for c in decomposed if not unicodedata.combining(c)))
