@@ -14,9 +14,9 @@
 
 ## Reviewing held answers
 
-`make reviews` lists answers waiting for a decision. `make review` walks through one. `make approve` and `make reject` decide it with a reason.
+`make reviews` signs you in and lists answers waiting for your decision. `make review` walks through one. `make approve` and `make reject` decide it with a reason.
 You cannot approve your own question.
-`make audit-feedback` shows rejected answers and the reasons given.
+`make audit-feedback ADMIN=<admin>` shows rejected answers and the reasons given.
 
 ## Backups and retention
 

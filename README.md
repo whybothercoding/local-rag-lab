@@ -148,7 +148,7 @@ A conversation is shown only to the account that had it, and only while its role
 ### Keys, audit and backups
 
 - Keys go to the OS keychain when one is usable, else to owner-only files (`KEY_STORE=auto|file|keyring`; `make migrate-keys`, `REVERSE=1` to go back). On macOS the keychain item belongs to the Python binary that created it, so a rebuilt `venv` can be asked again.
-- `make audit-verify | audit-tail | audit-feedback | audit-harvest | audit-anchor | audit-export`. Set `AUDIT_ANCHOR_COPY_DIR` to a second disk so a rewound anchor file is detected.
+- `make audit-verify | audit-anchor`, and with `ADMIN=<admin>` (they print questions and reasons) `make audit-tail | audit-feedback | audit-harvest | audit-export`. The review commands sign you in before showing anything. Commands that run without a sign-in do so on purpose: scheduled upkeep (`audit-verify`, `audit-anchor`, `retention`, `backup`), recovery when nobody can sign in (`recover`, `backup-restore`), and `status` and `users`, which print counts and account names. Anyone who can run commands as this machine's user can reach the keys, so these sign-ins guard against casual reading, not against that user. Set `AUDIT_ANCHOR_COPY_DIR` to a second disk so a rewound anchor file is detected.
 - `make retention [DAYS=90]` (the running app also applies it daily).
 - `make backup` writes documents, accounts, audit log and conversations to `backups/`, encrypted where they hold content; `make backup-verify DIR=<dir>`, `make backup-restore DIR=<dir> OUT=<empty folder>`. **Backups exclude the keys, and without the data key a backup cannot be read: keep a copy of it elsewhere.**
 - `make factory-reset` also deletes `knowledge_base/`.

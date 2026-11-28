@@ -18,6 +18,7 @@ from rag_lab.security.access import (
 )
 from rag_lab.pipeline.graph import workflow
 from rag_lab.storage.checkpointer import get_checkpointer, fetch_checkpoint_threads
+from rag_lab.storage.workspace_manager import KNOWLEDGE_BASE
 
 logger = logging.getLogger("HITL-Operator-CLI")
 
@@ -28,11 +29,13 @@ def list_pending_threads(
     app,
     viewer_clearance: str | None = None,
     prefix: str | None = None,
+    not_asked_by: str | None = None,
 ) -> list[str]:
     """Inspects checkpoints to find threads paused at an interrupt.
 
     When `viewer_clearance` is given, threads whose requester holds a higher clearance
-    than the viewer are excluded so lower-clearance reviewers cannot browse them.
+    than the viewer are excluded so lower-clearance reviewers cannot browse them. `not_asked_by` leaves out that
+    account's own questions, which it may not decide.
     """
     thread_ids = fetch_checkpoint_threads(prefix=prefix) if prefix is not None else fetch_checkpoint_threads()
     pending = []
@@ -43,6 +46,8 @@ def list_pending_threads(
             state = app.get_state(config)
             # Check if the thread is halted at the human_approval node with an active interrupt
             if state.next == ("human_approval",) and state.tasks and any(t.interrupts for t in state.tasks):
+                if not_asked_by is not None and state.values.get("principal") == not_asked_by:
+                    continue
                 if viewer_clearance is not None:
                     requester = state.values.get("principal", "")
                     req_clr = state.values.get("principal_clearance") or get_user_clearance(requester)
@@ -55,10 +60,10 @@ def list_pending_threads(
     return pending
 
 
-def inspect_thread(app, thread_id: str, viewer_clearance: str | None = None):
-    """Retrieves and prints the candidate payload held in the checkpointer."""
+def inspect_thread(app, thread_id: str, viewer_clearance: str | None = None, state=None):
+    """Prints the candidate payload held in the checkpointer. `state`, when the caller already read it."""
     config = {"configurable": {"thread_id": thread_id}}
-    state = app.get_state(config)
+    state = app.get_state(config) if state is None else state
 
     if state.next != ("human_approval",):
         print(f"\n[!] Thread '{thread_id}' is not awaiting approval. Current next node: {state.next}")
@@ -127,10 +132,9 @@ def process_decision(app, thread_id: str, decision: str, approver_token: str, re
     print(f"Final Emitted Output:\n{final_state.values.get('generation')}\n")
 
 
-def confirm_reviewer(state, preset: str | None) -> str:
-    """Sign the reviewer in, check their review grant on this thread's workspace, and return a session token."""
-    workspace = state.values.get("workspace_id", "")
-    print("\nTo record this decision, sign in with the reviewer account.")
+def sign_in_reviewer(preset: str | None) -> str:
+    """Sign a reviewer in and return the account name. Nothing about any held answer is shown before this."""
+    print("\nSign in with the reviewer account.")
     print("Enter the account name and the password set for that account.")
     print("Forgot the password? An administrator can reset it with: make set-password ACCOUNT=<name>")
     print("Unsure of the account name? List accounts with: make users")
@@ -157,25 +161,30 @@ def confirm_reviewer(state, preset: str | None) -> str:
     if needs_totp_enrolment(result.username):
         sys.exit(f"'{result.username}' must set up two-factor sign-in before reviewing: make totp-enroll "
                  f"ADMIN={result.username}. No decision recorded.")
-    if not authorize(result.username, workspace, "review"):
+    return result.username
+
+
+def check_may_review(state, name: str) -> None:
+    """Exit unless this account may see and decide this held answer."""
+    workspace = state.values.get("workspace_id", "")
+    if not authorize(name, workspace, "review"):
         sys.exit(
-            f"'{result.username}' signed in but has no review permission on workspace '{workspace}'. "
+            f"'{name}' signed in but has no review permission on workspace '{workspace}'. "
             "No decision recorded."
         )
     requester = state.values.get("principal", "")
-    if requester and result.username == requester:
+    if requester and name == requester:
         sys.exit(
-            f"Separation of Duties: '{result.username}' submitted this query and cannot review their own request. "
+            f"Separation of Duties: '{name}' submitted this query and cannot review their own request. "
             "No decision recorded; the query remains in the queue for another reviewer."
         )
     req_clearance = state.values.get("principal_clearance") or get_user_clearance(requester)
-    reviewer_clearance = get_user_clearance(result.username)
+    reviewer_clearance = get_user_clearance(name)
     if not clearance_covers(reviewer_clearance, req_clearance):
         sys.exit(
-            f"Clearance Violation: '{result.username}' [{reviewer_clearance}] cannot review a "
+            f"Clearance Violation: '{name}' [{reviewer_clearance}] cannot review a "
             f"'{req_clearance}' query. No decision recorded."
         )
-    return issue_token(result.username)
 
 
 def main():
@@ -194,10 +203,16 @@ def main():
 
     with get_checkpointer() as checkpointer:
         app = workflow.compile(checkpointer=checkpointer)
+        reviewer = sign_in_reviewer(args.approver)
+        if not authorize(reviewer, KNOWLEDGE_BASE, "review"):
+            sys.exit(f"'{reviewer}' signed in but has no review permission. No decision recorded.")
 
-        # Mode 1: List all pending threads
+        def waiting() -> list[str]:
+            return list_pending_threads(app, viewer_clearance=get_user_clearance(reviewer), not_asked_by=reviewer)
+
+        # Mode 1: List what this account may decide
         if args.list:
-            pending = list_pending_threads(app)
+            pending = waiting()
             print("\n--- THREADS AWAITING HUMAN APPROVAL ---")
             if not pending:
                 print("No threads currently paused at [human_approval].")
@@ -207,45 +222,31 @@ def main():
             print()
             return
 
-        # Mode 2: Direct approval/rejection via CLI args
-        if args.thread and args.action:
-            state = inspect_thread(app, args.thread)
-            if not state:
-                sys.exit(1)
-            approver_token = confirm_reviewer(state, args.approver)
-            process_decision(app, args.thread, args.action, approver_token, args.reason)
-            return
-
-        # Mode 3: Interactive approval
         target_thread = args.thread
         if not target_thread:
-            pending = list_pending_threads(app)
+            pending = waiting()
             if not pending:
                 print("\nNo pending threads found in checkpoint database.")
                 sys.exit(0)
             target_thread = pending[0]
             print(f"Auto-selected pending thread: {target_thread}")
 
-        state = inspect_thread(app, target_thread)
-        if not state:
+        state = app.get_state({"configurable": {"thread_id": target_thread}})
+        if state.next == ("human_approval",):
+            check_may_review(state, reviewer)  # before anything of the answer is printed
+        if not inspect_thread(app, target_thread, state=state):
             sys.exit(1)
 
-        approver_token = confirm_reviewer(state, args.approver)
-
-        if args.action:
-            process_decision(app, target_thread, args.action, approver_token, args.reason)
-            return
-
-        choice = input("Enter decision ('a' for approve / 'r' for reject / 'q' to abort): ").strip().lower()
-        if choice != "q" and not verify_token(approver_token):
-            # Resuming with a dead token would reject the answer, which nobody decided.
-            sys.exit("Your sign-in expired while waiting. No decision recorded; the query is still waiting for review.")
-        if choice in ["a", "approve", "approved"]:
-            process_decision(app, target_thread, "approved", approver_token, args.reason)
-        elif choice in ["r", "reject", "rejected"]:
-            process_decision(app, target_thread, "rejected", approver_token, args.reason)
-        else:
+        decision = args.action
+        if not decision:
+            choice = input("Enter decision ('a' for approve / 'r' for reject / 'q' to abort): ").strip().lower()
+            decision = {"a": "approved", "approve": "approved", "approved": "approved",
+                        "r": "rejected", "reject": "rejected", "rejected": "rejected"}.get(choice)
+        if not decision:
             print("Aborted without changes.")
+            return
+        # Issued only now: a reviewer may read for longer than a token lasts, and a dead one would reject the answer.
+        process_decision(app, target_thread, decision, issue_token(reviewer), args.reason)
 
 
 if __name__ == "__main__":
