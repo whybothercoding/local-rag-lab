@@ -12,8 +12,7 @@ from rag_lab.security.audit import record as audit_record
 from rag_lab.security.redaction import redact_pii
 
 from rag_lab.pipeline.state import ACCESS_DENIED_MESSAGE, StateInput
-from rag_lab.lang import CHITCHAT_PHRASES, CHITCHAT_REPLY, CHITCHAT_WORDS, words
-from rag_lab.pipeline.text import _content_terms
+from rag_lab.lang import CHITCHAT_PHRASES, CHITCHAT_REPLY, CHITCHAT_WORDS, SMALLTALK_WORDS, words
 
 
 def prepare_pipeline_input(
@@ -105,14 +104,17 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
 
 
 def router_node(state: StateInput) -> dict[str, Any]:
-    tokens = words(state.get("sanitized_question", ""))
-    cleaned = " ".join(tokens)
-    if any(phrase in cleaned for phrase in CHITCHAT_PHRASES):
-        return {"intent": "chitchat"}
-    domain_terms = _content_terms(cleaned) - CHITCHAT_WORDS
-    if any(w in CHITCHAT_WORDS for w in tokens) and not domain_terms:
-        return {"intent": "chitchat"}
-    return {"intent": "rag"}
+    """Small talk only when a greeting is there and nothing else of substance: a real question taken for a greeting
+    would be answered without the documents being searched."""
+    text = f" {' '.join(words(state.get('sanitized_question', '')))} "
+    greeted = False
+    for phrase in CHITCHAT_PHRASES:
+        greeted = greeted or f" {phrase} " in text
+        text = text.replace(f" {phrase} ", " ")
+    rest = text.split()
+    greeted = greeted or any(w in CHITCHAT_WORDS for w in rest)
+    only_filler = all(w in CHITCHAT_WORDS or w in SMALLTALK_WORDS for w in rest)
+    return {"intent": "chitchat" if greeted and only_filler else "rag"}
 
 
 def chitchat_node(state: StateInput) -> dict[str, Any]:
