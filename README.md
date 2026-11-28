@@ -121,7 +121,7 @@ Limits, by design: English only; no OCR or layout analysis (PDF tables flatten, 
 | employee | ask questions; read `everyone/` |
 | admin | the same, plus read `admins/`, review other people's held answers and manage accounts and indexing |
 
-`make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. An admin's own held answer is shown at once, marked unverified and audited, since nobody may approve their own.
+`make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. An admin's own held answer is shown at once, marked unverified and audited, since nobody may approve their own. Anyone else sees their held answer only once it is approved.
 
 | Locked out | Fix |
 |---|---|
