@@ -190,6 +190,13 @@ def print_status() -> int:
             print("[--] Anchor copy         : none (set AUDIT_ANCHOR_COPY_DIR to a second location so a rewound "
                   "anchor file is detectable)")
 
+    # 7. Scheduled backups: a job that fails does so silently, so its age is shown here
+    from rag_lab.ops.service import backup_status
+
+    marker, line = backup_status()
+    print(f"[{marker}] Backups             : {line}")
+    ok = ok and marker != "!!"
+
     return 0 if ok else 1
 
 
