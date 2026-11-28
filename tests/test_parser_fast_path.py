@@ -32,7 +32,14 @@ def test_every_plain_suffix_is_read_in_process(tmp_path, suffix, monkeypatch):
 def test_the_in_process_text_is_exactly_the_childs(tmp_path, name):
     path = tmp_path / "doc.md"
     path.write_bytes(CONTENTS[name])
-    assert extract_text_from_file(path) == _extract_in_child(path)
+
+    def outcome(read) -> str:
+        try:
+            return read(path)
+        except ParseError as exc:
+            return f"refused: {exc}"
+
+    assert outcome(extract_text_from_file) == outcome(_extract_in_child)
 
 
 def test_the_child_receives_the_parse_timeout_so_its_cpu_cap_matches(tmp_path, monkeypatch):
@@ -47,8 +54,8 @@ def test_the_child_receives_the_parse_timeout_so_its_cpu_cap_matches(tmp_path, m
 
     monkeypatch.setattr(parsers.subprocess, "run", fake_run)
     monkeypatch.setattr(parsers, "PARSE_TIMEOUT_SEC", 300)
-    path = tmp_path / "doc.json"
-    path.write_text('{"k": "v"}')
+    path = tmp_path / "doc.csv"
+    path.write_text("k,v\n")
     assert extract_text_from_file(path)
     assert seen.get("PARSE_TIMEOUT_SEC") == "300"
 
@@ -57,7 +64,7 @@ def test_everything_else_still_runs_in_the_sandboxed_child(tmp_path, monkeypatch
     calls = []
     real = parsers.subprocess.run
     monkeypatch.setattr(parsers.subprocess, "run", lambda *a, **k: calls.append(a[0]) or real(*a, **k))
-    for name, body in (("a.csv", "x,y\n1,2\n"), ("b.json", '{"k": "v"}'), ("c.html", "<p>hi</p>")):
+    for name, body in (("a.csv", "x,y\n1,2\n"), ("b.tsv", "x\ty\n1\t2\n"), ("c.html", "<p>hi</p>")):
         (tmp_path / name).write_text(body)
         assert extract_text_from_file(tmp_path / name)
     assert len(calls) == 3 and all("parser_worker" in " ".join(c) for c in calls)

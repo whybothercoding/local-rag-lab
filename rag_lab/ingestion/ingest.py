@@ -67,7 +67,8 @@ class IngestResult:
 # v2: DOCX in document order with headings, table rows labelled by column. v3: PDFs chunked per page.
 # v9: Word's own list numbering and bullets kept; a blank line between paragraphs kept.
 # v10: the same for PowerPoint, HTML and ODT; HTML and ODT headings and tables kept; text boxes stand apart.
-CHUNKER_VERSION = "sections-v10"
+# v11: every format read in full (tracked insertions, text boxes, footnotes, groups, encodings, Markdown tables).
+CHUNKER_VERSION = "sections-v11"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
@@ -218,6 +219,7 @@ def _folder_clearance(relative: Path) -> str:
 def _refuse_old_tags(file_path: Path, root: Path, text: str) -> None:
     """Earlier versions marked access inside files and with `.clearance` markers. Such a mark is refused, not
     ignored: a file once marked restricted must not become readable by everyone."""
+    text = text.lstrip()
     front = _FRONT_MATTER.match(text)
     tagged = _HEADER_TAG.match(text) or (front and re.search(r"(?im)^\s*[\"']?clearance[\"']?\s*:", front.group(1)))
     marked = any((folder / ".clearance").exists() for folder in file_path.parents if folder.is_relative_to(root))

@@ -112,7 +112,19 @@ The first command ends with an error on purpose: nothing is pinned until you add
 
 Put files in `knowledge_base/everyone/` or `knowledge_base/admins/` on the server; there are no uploads, and files elsewhere are not indexed. The running app picks up changes within five minutes, or use "Check documents now" or `make sync`. Unreadable files are listed for the administrator. If every document disappears the old index is kept until `make sync ADMIN=<admin> FORCE=1`.
 
-Limits, by design: English only; no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order); headings only from Markdown, DOCX, HTML and ODT; list markers from DOCX, PowerPoint, HTML, ODT and those written in the text (EPUB and RTF lose them); no images, charts or legacy `.doc`/`.xls`/`.ppt`.
+| Format | Read | Not read |
+|---|---|---|
+| Word `.docx` | text including tracked insertions, content controls, text boxes, tables, footnotes; headings and lists | headers, footers, comments, hidden and deleted text, tables of contents |
+| PowerPoint `.pptx` | slide text including groups, tables and SmartArt (as bullets) | speaker notes, hidden slides, charts |
+| Excel `.xlsx` `.xlsm` | visible sheets, rows and columns; percentages and dates as shown | hidden cells, charts, comments; currency signs and fixed decimals appear as plain numbers |
+| OpenDocument text `.odt` | text, text boxes, footnotes, tables, headings and lists | headers, footers, comments, deleted text, tables of contents |
+| Web page `.html` `.htm` | all page text, collapsed sections and menus included; headings, lists and tables | scripts, templates, drawings |
+| Markdown, text, `.csv` `.tsv` | UTF-8, UTF-16 or Windows-1252; Markdown tables and code; CSV with `, ; tab \|` | other encodings (the file is listed as unreadable) |
+| PDF | the text layer; a header, footer or page number repeated on most pages is kept once | scans (no OCR); tables flatten to lines, columns can read out of order, hyphenated line ends stay split |
+
+Other types (`.rtf`, `.epub`, `.xml`, `.json`, `.rst`, `.log`, legacy `.doc` `.xls` `.ppt`, images) are skipped and listed for the administrator with what to save them as.
+
+Limits, by design: English only; no OCR or layout analysis.
 
 ### Accounts, roles and review
 
@@ -158,7 +170,7 @@ A conversation is shown only to the account that had it, and only while its role
 | Swapped models | SHA-256 pin on embedder and reranker; digest pin on the chat model |
 | Data leaving the machine | no runtime downloads; the model server must be a loopback address, reached without any proxy |
 
-Not covered: injection detection is English pattern matching; a procedure written as prose or bullets, one in an EPUB or RTF list, or a numbered one from which the model picks a single step, can be quoted in part; a quoted line can be true to its file and still not answer the question, or lack a condition stated elsewhere; document text in the index is not encrypted (use FileVault or another disk encryption); Ollama itself has no authentication on the loopback port.
+Not covered: injection detection is English pattern matching; a procedure written as prose or bullets (a PDF or text file keeps only the markers written in it), or a numbered one from which the model picks a single step, can be quoted in part; a quoted line can be true to its file and still not answer the question, or lack a condition stated elsewhere; document text in the index is not encrypted (use FileVault or another disk encryption); Ollama itself has no authentication on the loopback port.
 
 **What does not scale:** the index (`data/index.db`), source documents, audit log (`data/audit.db`), access policy (`access_policy.json`) and keys are local files for one machine. SQLite over a network file system is not safe.
 

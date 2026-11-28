@@ -65,5 +65,5 @@ A slice of XQuAD (`external/`, CC BY-SA 4.0): 179 questions over 90 Wikipedia pa
 - Real documents and real users. The author wrote the business and golden sets.
 - A wrong-answer rate: 46 questions cannot show one below roughly 7%.
 - Response time with several people asking at once.
-- A split list whose later pieces start on a new PDF page without list markers, EPUB and RTF lists, which lose their markers; numbering that carries on or restarts in unusual ways in Word, PowerPoint or ODT; PowerPoint text inside grouped shapes.
+- A split list whose later pieces start on a new PDF page without list markers, Files made by Word, PowerPoint, Excel or LibreOffice themselves (the format tests build their own); numbering that carries on or restarts in unusual ways; multi-column PDFs.
 - Prompt injection that avoids the patterns.

@@ -1,16 +1,21 @@
 """Text extraction for source documents dropped into a workspace.
 
-Each parser returns plain text. Callers decide how to chunk and index it.
+Each parser returns plain text: headings as `#` lines, list items with their markers, table rows labelled by column.
+What a reader sees comes through once; deleted and hidden wording does not. A format is supported only while that
+holds, and a file that cannot be read correctly is refused with a reason. Callers decide how to chunk and index it.
 Binary office formats are imported lazily so a missing optional library
 fails that file only when someone actually uploads one.
 """
+import codecs
 import csv
+import datetime
 import json
 import os
 import re
 import subprocess
 import sys
 import zipfile
+from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -24,12 +29,14 @@ PARSE_TIMEOUT_SEC = int(os.getenv("PARSE_TIMEOUT_SEC", "60"))
 PARSER_MEMORY_LIMIT_BYTES = 1536 * 1024 * 1024
 MAX_PDF_PAGES = 1000
 PDF_PAGE_BREAK = "\f"
-ZIP_SUFFIXES = frozenset({".docx", ".pptx", ".xlsx", ".xlsm", ".odt", ".epub"})
+ZIP_SUFFIXES = frozenset({".docx", ".pptx", ".xlsx", ".xlsm", ".odt"})
 # Formats whose whole "parser" is a decode: there is no structure to exploit, so no sandbox is needed. Each used
 # to cost a Python start-up (about 43 ms) in a child process, which dominated re-syncs of unchanged workspaces.
-PLAIN_SUFFIXES = frozenset({".txt", ".md", ".markdown", ".rst", ".log", ".text"})
+PLAIN_SUFFIXES = frozenset({".txt", ".md", ".markdown"})
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 100
+# A spreadsheet or ODT table cell may claim to repeat thousands of times, mostly as empty padding.
+MAX_REPEATED_CELLS = 50
 
 
 def _join(blocks: list[tuple[bool, str]]) -> str:
@@ -40,6 +47,11 @@ def _join(blocks: list[tuple[bool, str]]) -> str:
             out += "\n" if item and blocks[position - 1][0] else "\n\n"
         out += text
     return out
+
+
+def _body(text: str) -> str:
+    """Body text that starts like a heading ("# of staff") is set one space in, or it would never be quotable."""
+    return f" {text}" if re.match(r"#{1,6}\s", text) else text
 
 
 def _count(counts: dict[int, int], level: int, start: int | None = None, first: int = 1) -> int:
@@ -61,6 +73,7 @@ class _HTMLText(HTMLParser):
     _BLOCKS = frozenset({"address", "article", "aside", "blockquote", "body", "caption", "dd", "div", "dl", "dt",
                          "figure", "footer", "head", "header", "main", "nav", "p", "pre", "section", "title"})
     _HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
+    _UNSEEN = frozenset({"script", "style", "noscript", "template", "svg"})
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -87,7 +100,7 @@ class _HTMLText(HTMLParser):
         else:
             # More text under a list item stays indented, so it is read as part of that item.
             inside = bool(self._lists) and self._lists[-1]["open"]
-            self.blocks.append((False, "  " * len(self._lists) + text if inside else text))
+            self.blocks.append((False, "  " * len(self._lists) + text if inside else _body(text)))
         self._marker = ""
 
     def _end_cell(self) -> None:
@@ -98,8 +111,10 @@ class _HTMLText(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
-        if tag in {"script", "style", "noscript"}:
+        if tag in self._UNSEEN:
             self._skip += 1
+        elif self._skip:
+            return
         elif tag == "table":
             self._end_cell()
             self._flush()
@@ -139,8 +154,10 @@ class _HTMLText(HTMLParser):
             self._flush()
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in {"script", "style", "noscript"}:
+        if tag in self._UNSEEN:
             self._skip = max(self._skip - 1, 0)
+        elif self._skip:
+            return
         elif tag in {"td", "th"}:
             self._end_cell()
         elif tag == "table" and self._tables:
@@ -176,48 +193,126 @@ class _HTMLText(HTMLParser):
         self._flush()
 
 
+# A well-formed multi-byte UTF-8 character.
+_UTF8_CHARACTER = re.compile(rb"[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}|[\xf0-\xf4][\x80-\xbf]{3}")
+_META_CHARSET = re.compile(rb"""<meta[^>]+charset\s*=\s*["']?\s*([A-Za-z0-9_.:-]+)""", re.IGNORECASE)
+
+
+def _decode(data: bytes, declared: str | None = None) -> str:
+    """Bytes as text: a byte order mark says which encoding, then the one a web page declares, then UTF-8, then the
+    Windows one older editors save. Anything else is refused rather than indexed as stray symbols, and so is a file
+    that mixes them: the Windows encoding would "read" its UTF-8 characters as nonsense."""
+    if data.startswith(codecs.BOM_UTF8):
+        candidates = ["utf-8-sig"]
+    elif data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        candidates = ["utf-16"]
+    else:
+        candidates = ["utf-8", "cp1252"]
+        if declared:
+            # Browsers read a page that says Latin-1 or ASCII as the Windows encoding.
+            name = declared.lower()
+            name = "cp1252" if name in ("iso-8859-1", "latin-1", "latin1", "us-ascii", "ascii") else name
+            try:
+                codecs.lookup(name)
+                candidates = [name]  # a page that is not what it says it is gets refused
+            except LookupError:
+                pass
+    for encoding in candidates:
+        try:
+            text = data.decode(encoding)
+        except UnicodeDecodeError:
+            if encoding == "utf-8" and _UTF8_CHARACTER.search(data):
+                raise ParseError("mixes text encodings; save it as UTF-8") from None
+            continue
+        if "\x00" not in text:
+            return text.replace("\r\n", "\n").replace("\r", "\n")
+    raise ParseError("unknown text encoding; save it as UTF-8")
+
+
 def _extract_plain(file_path: Path) -> str:
-    return file_path.read_text(encoding="utf-8", errors="replace")
+    return _decode(file_path.read_bytes())
+
+
+_FENCE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+_RULE = re.compile(r"^\s{0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+_TABLE_DIVIDER = re.compile(r"^[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
+_SETEXT = re.compile(r"^\s{0,3}(=+|-{2,})[ \t]*$")
+_BLOCK_START = re.compile(r"^\s*(?:#|>|\||[-*+] |\d{1,3}[.)] )")
+
+
+def _cells(line: str) -> list[str]:
+    return [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def _markdown(text: str) -> str:
+    """Markdown as the other formats arrive: underlined headings as `#`, pipe tables with labelled rows, code indented
+    so a `#` in it is not a heading, and no rules or fences to be quoted. Front matter is left as it is: the check for
+    old restriction marks reads it."""
+    lines = text.split("\n")
+    out: list[str] = []
+    i = 0
+    if lines and lines[0].rstrip() == "---":
+        end = next((n for n in range(1, len(lines)) if lines[n].rstrip() == "---"), None)
+        if end is not None:
+            out, i = lines[: end + 1], end + 1
+    fence = ""
+    while i < len(lines):
+        line = lines[i]
+        opened = _FENCE.match(line)
+        following = lines[i + 1] if i + 1 < len(lines) else ""
+        if fence:
+            if opened and opened.group(1).startswith(fence):
+                fence = ""
+                out.append("")
+            else:
+                out.append(f"    {line}" if line.strip() else "")
+        elif opened:
+            fence = opened.group(1)
+            out.append("")
+        elif "|" in line and "|" in following and _TABLE_DIVIDER.match(following):
+            rows = [_cells(line)]
+            i += 2
+            while i < len(lines) and "|" in lines[i] and lines[i].strip():
+                rows.append(_cells(lines[i]))
+                i += 1
+            out += ["", *_table_lines(rows), ""]
+            continue
+        elif (line.strip() and _SETEXT.match(following) and not _BLOCK_START.match(line)
+              and (not out or not out[-1].strip())):
+            out.append(f"{'#' if following.strip().startswith('=') else '##'} {line.strip()}")
+            i += 1
+        elif _RULE.match(line):
+            out.append("")
+        else:
+            out.append(line)
+        i += 1
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out))
+
+
+def _extract_markdown(file_path: Path) -> str:
+    return _markdown(_decode(file_path.read_bytes()))
 
 
 def _extract_html(file_path: Path) -> str:
+    data = file_path.read_bytes()
+    declared = _META_CHARSET.search(data[:2048])
     parser = _HTMLText()
-    parser.feed(file_path.read_text(encoding="utf-8", errors="replace"))
+    parser.feed(_decode(data, declared.group(1).decode("ascii") if declared else None))
     parser.close()
     return _join(parser.blocks)
 
 
 def _extract_csv(file_path: Path) -> str:
-    delimiter = "\t" if file_path.suffix.lower() == ".tsv" else ","
-    with open(file_path, newline="", encoding="utf-8", errors="replace") as handle:
-        return "\n".join(_table_lines(list(csv.reader(handle, delimiter=delimiter))))
-
-
-def _extract_json(file_path: Path) -> str:
-    raw = file_path.read_text(encoding="utf-8", errors="replace")
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        return raw
-    return json.dumps(parsed, indent=2, ensure_ascii=False)
-
-
-def _extract_jsonl(file_path: Path) -> str:
-    lines: list[str] = []
-    for line in file_path.read_text(encoding="utf-8", errors="replace").splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        try:
-            lines.append(json.dumps(json.loads(stripped), ensure_ascii=False))
-        except json.JSONDecodeError:
-            lines.append(stripped)
-    return "\n".join(lines)
-
-
-def _extract_xml(file_path: Path) -> str:
-    root = ET.parse(file_path).getroot()
-    return "\n".join(part.strip() for part in root.itertext() if part and part.strip())
+    """The separator is the one Excel's `sep=` line names, else the one that cuts the first line into most columns."""
+    text = _decode(file_path.read_bytes())
+    named = re.match(r"sep=(.)\n", text, re.IGNORECASE)
+    if named:
+        delimiter, text = named.group(1), text[named.end():]
+    else:
+        usual = "\t" if file_path.suffix.lower() == ".tsv" else ","
+        first = next((line for line in text.split("\n") if line.strip()), "")
+        delimiter = max([usual, ",", ";", "\t", "|"], key=lambda d: len(next(csv.reader([first], delimiter=d), [])))
+    return "\n".join(_table_lines(list(csv.reader(text.split("\n"), delimiter=delimiter))))
 
 
 def _table_lines(rows: list[list[str]]) -> list[str]:
@@ -225,19 +320,69 @@ def _table_lines(rows: list[list[str]]) -> list[str]:
 
     The header row is kept as `A | B | C`; each data row becomes `A: x | B: y | C: z`. Empty cells are
     dropped from a row but the labels keep the remaining values in their columns. A table without a
-    second non-empty row has no header to carry and is joined plainly.
+    second non-empty row has no header to carry and is joined plainly. A title above the table (rows with
+    only their first cell filled) is not the header.
     """
     rows = [[" ".join(cell.split()) for cell in row] for row in rows]
     rows = [row for row in rows if any(row)]
+    titles: list[str] = []
+    while len(rows) > 2 and len(rows[0]) > 1 and rows[0][0] and not any(rows[0][1:]):
+        titles.append(rows.pop(0)[0])
     if len(rows) < 2:
-        return [" | ".join(cell for cell in row if cell) for row in rows]
+        return list(map(_body, titles + [" | ".join(cell for cell in row if cell) for row in rows]))
     header = rows[0]
-    lines = [" | ".join(cell for cell in header if cell)]
+    lines = [*titles, " | ".join(cell for cell in header if cell)]
     for row in rows[1:]:
         cells = [f"{header[i]}: {cell}" if i < len(header) and header[i] else cell
                  for i, cell in enumerate(row) if cell]
         lines.append(" | ".join(cells))
+    lines = list(map(_body, lines))
+    if all(len(row) < 2 for row in rows):
+        # Without a separator in them, rows next to each other would be read as one paragraph.
+        return [piece for line in lines for piece in (line, "")][:-1]
     return lines
+
+
+_PAGE_NUMBER = re.compile(r"(?i)^\W*(?:page\s*)?\d+(?:\s*(?:of|/)\s*\d+)?\W*$")
+
+
+def _drop_running_lines(pages: list[str]) -> list[str]:
+    """Headers, footers and page numbers repeated down a document are kept on the first page only, so they do not
+    cut a sentence in two on every page. Only a line at the very top or bottom that is the same on most pages goes."""
+    split = [page.split("\n") for page in pages]
+    filled = [lines for lines in split if any(line.strip() for line in lines)]
+    if len(filled) < 3:
+        return pages
+
+    def key(lines: list[str], n: int, page: int) -> str:
+        """What makes two edge lines "the same". A page number is one that steps with the page; a bare number counts
+        only on the very first or last line, so a figure next to the page number is never taken for one."""
+        line = lines[n].strip()
+        if not _PAGE_NUMBER.match(line):
+            return line
+        if n not in (0, len(lines) - 1) and "page" not in line.lower():
+            return ""
+        first = re.search(r"\d+", line)
+        assert first  # _PAGE_NUMBER matched
+        return f"#page{int(first.group()) - page}"
+
+    def edges(lines: list[str]) -> set[int]:
+        return {n for n in (0, 1, len(lines) - 2, len(lines) - 1) if 0 <= n < len(lines)}
+
+    seen = Counter(k for page, lines in enumerate(split) for k in {key(lines, n, page) for n in edges(lines)} if k)
+    running = {k for k, count in seen.items() if count >= max(3, 0.6 * len(filled))}
+    kept: set[str] = set()
+    result = []
+    for page, lines in enumerate(split):
+        drop = set()
+        for n in sorted(edges(lines)):
+            k = key(lines, n, page)
+            if k in running:
+                if k in kept:
+                    drop.add(n)
+                kept.add(k)
+        result.append("\n".join(line for n, line in enumerate(lines) if n not in drop).strip())
+    return result
 
 
 def _extract_pdf(file_path: Path) -> str:
@@ -250,7 +395,8 @@ def _extract_pdf(file_path: Path) -> str:
         raise ParseError(f"PDF has more than {MAX_PDF_PAGES} pages")
     # One entry per page, blank pages included, joined by a form feed: the ingester splits on it to number chunks,
     # so a blank cover page must not shift every later page number.
-    return PDF_PAGE_BREAK.join((page.extract_text() or "").strip() for page in reader.pages)
+    pages = _drop_running_lines([(page.extract_text() or "").strip() for page in reader.pages])
+    return PDF_PAGE_BREAK.join("\n".join(map(_body, page.split("\n"))) for page in pages)
 
 
 class _WordLists:
@@ -320,21 +466,61 @@ class _WordLists:
         return f"{indent}{self._counts[key]}. "
 
 
-def _extract_docx(file_path: Path) -> str:
-    """Paragraphs and tables in document order; Heading/Title styles become `#` lines so chunks keep their section."""
-    import docx
-    from docx.table import Table
-    from docx.text.paragraph import Paragraph
+_MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 
-    document = docx.Document(str(file_path))
-    lists = _WordLists(document)
-    parts: list[str] = []
-    for element in document.element.body.iterchildren():
-        if element.tag.endswith("}p"):
-            paragraph = Paragraph(element, document)
-            text = paragraph.text.strip()
-            if not text:
+
+class _WordText:
+    """A Word body as parts, in document order. python-docx's own `.text` sees only plain runs, so the XML is walked:
+    tracked insertions, fields, content controls, text boxes and nested tables are all text a reader sees."""
+
+    def __init__(self, document) -> None:
+        from docx.oxml.ns import qn
+
+        self._qn = qn
+        self._document = document
+        self._lists = _WordLists(document)
+        self.parts: list[str] = []
+
+    def _gone(self, element) -> bool:
+        """Deleted, moved away, hidden, or the second copy Word keeps for older programs."""
+        qn = self._qn
+        if element.tag in (qn("w:del"), qn("w:moveFrom"), f"{_MC}Fallback"):
+            return True
+        if element.tag != qn("w:r"):
+            return False
+        hidden = element.find(f"{qn('w:rPr')}/{qn('w:vanish')}")
+        return hidden is not None and hidden.get(qn("w:val")) not in ("0", "false")
+
+    def _inline(self, element, boxes: list) -> str:
+        qn = self._qn
+        out = []
+        for child in element:
+            if self._gone(child) or child.tag in (qn("w:pPr"), qn("w:rPr")):
                 continue
+            if child.tag == qn("w:t"):
+                out.append(child.text or "")
+            elif child.tag == qn("w:tab"):
+                out.append("\t")
+            elif child.tag in (qn("w:br"), qn("w:cr")):
+                out.append("\n")
+            elif child.tag == qn("w:noBreakHyphen"):
+                out.append("-")
+            elif child.tag == qn("w:txbxContent"):
+                boxes.append(child)  # its paragraphs stand on their own, not inside this sentence
+            else:
+                out.append(self._inline(child, boxes))
+        return "".join(out)
+
+    def _paragraph(self, element) -> None:
+        from docx.text.paragraph import Paragraph
+
+        properties = element.find(self._qn("w:pPr"))
+        style_id = "" if properties is None else self._style_id(properties)
+        boxes: list = []
+        text = self._inline(element, boxes).strip()
+        # A table of contents repeats the headings with page numbers.
+        if text and not re.match(r"TOC\d", style_id):
+            paragraph = Paragraph(element, self._document._body)
             style = (paragraph.style.name if paragraph.style is not None else "") or ""
             match = re.fullmatch(r"Heading (\d)", style)
             if match:
@@ -342,23 +528,99 @@ def _extract_docx(file_path: Path) -> str:
             elif style == "Title":
                 text = f"# {text}"
             else:
-                text = lists.marker(paragraph) + text
-            parts.append(text)
-        elif element.tag.endswith("}tbl"):
-            table = Table(element, document)
-            rows = []
-            for row in table.rows:
-                seen: set[int] = set()
-                cells = []
-                for cell in row.cells:
-                    if id(cell._tc) not in seen:  # a merged cell is returned once per column it spans
-                        seen.add(id(cell._tc))
-                        cells.append(cell.text)
-                rows.append(cells)
-            lines = _table_lines(rows)
-            if lines:
-                parts.append("\n".join(lines))
-    return "\n\n".join(parts)
+                text = _body(self._lists.marker(paragraph) + text)
+            self.parts.append(text)
+        for box in boxes:
+            self.walk(box)
+
+    def _style_id(self, properties) -> str:
+        style = properties.find(self._qn("w:pStyle"))
+        return "" if style is None else style.get(self._qn("w:val"), "")
+
+    def _unwrapped(self, element, tag: str):
+        """The rows of a table or the cells of a row, including those inside content controls and insertions."""
+        qn = self._qn
+        for child in element:
+            if child.tag == qn(tag):
+                yield child
+            elif not self._gone(child) and child.tag in (qn("w:sdt"), qn("w:sdtContent"), qn("w:ins"), qn("w:customXml")):
+                yield from self._unwrapped(child, tag)
+
+    def _cell(self, cell) -> str:
+        outer, self.parts = self.parts, []
+        self.walk(cell)
+        inner, self.parts = self.parts, outer
+        return " ".join(inner)
+
+    def _table(self, table) -> None:
+        qn = self._qn
+        rows: list[list[str]] = []
+        above: dict[int, str] = {}
+        for row in self._unwrapped(table, "w:tr"):
+            if row.find(f"{qn('w:trPr')}/{qn('w:del')}") is not None:
+                continue
+            cells: list[str] = []
+            column = 0
+            for cell in self._unwrapped(row, "w:tc"):
+                span = cell.find(f"{qn('w:tcPr')}/{qn('w:gridSpan')}")
+                merged = cell.find(f"{qn('w:tcPr')}/{qn('w:vMerge')}")
+                if merged is not None and merged.get(qn("w:val"), "continue") == "continue":
+                    text = above.get(column, "")  # merged downwards: the value applies to this row too
+                else:
+                    text = self._cell(cell)
+                    above[column] = text
+                cells.append(text)
+                column += 1 if span is None else int(span.get(qn("w:val"), "1"))
+            rows.append(cells)
+        lines = _table_lines(rows)
+        if lines:
+            self.parts.append("\n".join(lines))
+
+    def walk(self, element) -> None:
+        qn = self._qn
+        for child in element:
+            if self._gone(child):
+                continue
+            if child.tag == qn("w:p"):
+                self._paragraph(child)
+            elif child.tag == qn("w:tbl"):
+                self._table(child)
+            elif child.tag == qn("w:sdt"):
+                gallery = child.find(f"{qn('w:sdtPr')}/{qn('w:docPartObj')}/{qn('w:docPartGallery')}")
+                if gallery is None or gallery.get(qn("w:val")) != "Table of Contents":
+                    self.walk(child)
+            elif child.tag not in (qn("w:sdtPr"), qn("w:tcPr")):
+                self.walk(child)
+
+    def notes(self) -> None:
+        """Footnotes and endnotes live in their own parts, and often state a condition."""
+        from docx.opc.constants import RELATIONSHIP_TYPE
+        from docx.oxml import parse_xml
+
+        outer, self.parts = self.parts, []
+        for kind in (RELATIONSHIP_TYPE.FOOTNOTES, RELATIONSHIP_TYPE.ENDNOTES):
+            try:
+                part = self._document.part.part_related_by(kind)
+            except KeyError:
+                continue
+            for note in parse_xml(part.blob):
+                if note.get(self._qn("w:type")) is None:  # the others are the separator lines
+                    self.walk(note)
+        found, self.parts = self.parts, outer
+        if found:
+            self.parts += ["# Footnotes", *found]
+
+
+def _extract_docx(file_path: Path) -> str:
+    """Paragraphs and tables in document order; Heading/Title styles become `#` lines so chunks keep their section.
+    Headers and footers repeat on every page and are not read."""
+    import docx
+
+    document = docx.Document(str(file_path))
+    reader = _WordText(document)
+    reader.walk(document.element.body)
+    reader.notes()
+    return "\n\n".join(reader.parts)
 
 
 def _pptx_blocks(shape) -> list[tuple[bool, str]]:
@@ -385,81 +647,112 @@ def _pptx_blocks(shape) -> list[tuple[bool, str]]:
         for deeper in [k for k in counts if k >= level]:
             del counts[deeper]
         bullet = qn("a:buChar") in marked or qn("a:buBlip") in marked or (body and qn("a:buNone") not in marked)
-        blocks.append((True, f"{'  ' * level}- {text}") if bullet else (False, text))
+        blocks.append((True, f"{'  ' * level}- {text}") if bullet else (False, _body(text)))
     return blocks
 
 
+def _smartart(slide, shape) -> list[tuple[bool, str]]:
+    """The words of a diagram, which sit in a part of their own. As bullets: their order is not a numbered one."""
+    from pptx.oxml.ns import qn
+
+    ids = shape._element.findall(".//{http://schemas.openxmlformats.org/drawingml/2006/diagram}relIds")
+    blocks: list[tuple[bool, str]] = []
+    for found in ids:
+        data = ET.fromstring(slide.part.related_part(found.get(qn("r:dm"))).blob)
+        for point in data.iter("{http://schemas.openxmlformats.org/drawingml/2006/diagram}pt"):
+            for paragraph in point.iter(qn("a:p")):
+                words = " ".join("".join(t.text or "" for t in paragraph.iter(qn("a:t"))).split())
+                if words:
+                    blocks.append((True, f"- {words}"))
+    return blocks
+
+
+def _pptx_shapes(slide, shapes) -> list[str]:
+    """The text of each shape, those inside groups included."""
+    found: list[str] = []
+    for shape in shapes:
+        if hasattr(shape, "shapes"):  # a group
+            found += _pptx_shapes(slide, shape.shapes)
+            continue
+        blocks: list[tuple[bool, str]] = []
+        if getattr(shape, "has_text_frame", False):
+            blocks = _pptx_blocks(shape)
+        elif getattr(shape, "has_table", False):
+            lines = _table_lines([[cell.text or "" for cell in row.cells] for row in shape.table.rows])
+            blocks = [(False, "\n".join(lines))] if lines else []
+        else:
+            blocks = _smartart(slide, shape)
+        if blocks:
+            found.append(_join(blocks))
+    return found
+
+
 def _extract_pptx(file_path: Path) -> str:
+    """The slides as shown: hidden slides, speaker notes and charts are not read."""
     from pptx import Presentation
 
     presentation = Presentation(str(file_path))
     slides: list[str] = []
     for index, slide in enumerate(presentation.slides, 1):
-        shapes: list[str] = []
-        for shape in slide.shapes:
-            found: list[tuple[bool, str]] = []
-            if getattr(shape, "has_text_frame", False):
-                found = _pptx_blocks(shape)
-            if getattr(shape, "has_table", False):
-                lines = _table_lines([[cell.text or "" for cell in row.cells] for row in shape.table.rows])
-                found = [(False, "\n".join(lines))] if lines else []
-            if found:
-                shapes.append(_join(found))
+        if slide._element.get("show") in ("0", "false"):
+            continue
+        shapes = _pptx_shapes(slide, slide.shapes)
         if shapes:
             # Shapes stand apart: a title is not the first words of the text under it.
             slides.append(f"## Slide {index}\n" + "\n\n".join(shapes))
     return "\n\n".join(slides)
 
 
+def _shown(cell) -> str:
+    """A cell as the reader sees it, for the formats that change what a value means: percentages and dates.
+    Currency signs and fixed decimals are not reproduced."""
+    value = cell.value
+    if value is None:
+        return ""
+    if isinstance(value, datetime.datetime) and value.time() == datetime.time():
+        return value.date().isoformat()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        pattern = re.sub(r'"[^"]*"|\\.', "", cell.number_format or "")
+        if "%" in pattern:
+            places = re.search(r"\.(0+)%", pattern)
+            return f"{value * 100:.{len(places.group(1)) if places else 0}f}%"
+        return format(value, ".15g")
+    return str(value)
+
+
 def _extract_xlsx(file_path: Path) -> str:
+    """The visible sheets, rows and columns. Charts and comments are not read."""
     from openpyxl import load_workbook
+    from openpyxl.utils import column_index_from_string
 
-    workbook = load_workbook(str(file_path), read_only=True, data_only=True)
+    workbook = load_workbook(str(file_path), data_only=True)
+    formulas = load_workbook(str(file_path), read_only=True)
     try:
-        sheets: list[str] = []
-        for worksheet in workbook.worksheets:
-            rows = _table_lines([["" if cell is None else str(cell) for cell in row]
-                                 for row in worksheet.iter_rows(values_only=True)])
-            if rows:
-                sheets.append(f"## Sheet {worksheet.title}\n" + "\n".join(rows))
-        return "\n\n".join(sheets)
+        # A file written by a program rather than saved by Excel can hold formulas with no results.
+        asked = [(sheet.title, cell.coordinate) for sheet in formulas.worksheets for row in sheet.iter_rows()
+                 for cell in row if cell.data_type == "f"]
+        if asked and all(workbook[title][where].value is None for title, where in asked):
+            raise ParseError("its formulas have no saved results; open and save it in Excel first")
     finally:
-        workbook.close()
-
-
-def _extract_rtf(file_path: Path) -> str:
-    raw = file_path.read_text(encoding="utf-8", errors="replace")
-    raw = re.sub(r"\\'[0-9a-fA-F]{2}", " ", raw)
-    raw = re.sub(r"\\[a-zA-Z]+-?\d* ?", "", raw)
-    raw = raw.replace("\\{", "{").replace("\\}", "}").replace("\\\\", "\\")
-    raw = raw.replace("{", " ").replace("}", " ")
-    raw = re.sub(r"[ \t]+\n", "\n", raw)
-    return re.sub(r"\n{3,}", "\n\n", raw)
-
-
-def _zip_markup_text(file_path: Path, names: list[str] | None, suffixes: tuple[str, ...]) -> str:
-    texts: list[str] = []
-    with zipfile.ZipFile(file_path) as archive:
-        if names is None:
-            chosen = sorted(
-                name
-                for name in archive.namelist()
-                if name.lower().endswith(suffixes) and not name.startswith("__MACOSX")
-            )
-        else:
-            chosen = [name for name in names if name in archive.namelist()]
-        for name in chosen:
-            try:
-                root = ET.fromstring(archive.read(name))
-            except ET.ParseError:
-                continue
-            parts = [part.strip() for part in root.itertext() if part and part.strip()]
-            if parts:
-                texts.append("\n".join(parts))
-    return "\n\n".join(texts)
+        formulas.close()
+    sheets: list[str] = []
+    for worksheet in workbook.worksheets:
+        if worksheet.sheet_state != "visible":
+            continue
+        hidden: set[int] = set()
+        for letter, size in worksheet.column_dimensions.items():
+            if size.hidden:
+                first = size.min or column_index_from_string(letter)
+                hidden.update(range(first, (size.max or first) + 1))
+        rows = _table_lines([[_shown(cell) for column, cell in enumerate(row, row[0].column) if column not in hidden]
+                             for row in worksheet.iter_rows() if row and not worksheet.row_dimensions[row[0].row].hidden])
+        if rows:
+            sheets.append(f"## Sheet {worksheet.title}\n" + "\n".join(rows))
+    return "\n\n".join(sheets)
 
 
 _ODF = {name: f"{{urn:oasis:names:tc:opendocument:xmlns:{name}:1.0}}" for name in ("office", "style", "table", "text")}
+_ODF["draw"] = "{urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}"
 
 
 class _ODTText:
@@ -479,8 +772,9 @@ class _ODTText:
         self._counts: dict[str, dict[int, int]] = {}
         self.blocks: list[tuple[bool, str]] = []
 
-    def _inline(self, element) -> str:
-        """A paragraph's words: its own text, its spans' and what follows each of them."""
+    def _inline(self, element, apart: list) -> str:
+        """A paragraph's words: its own text, its spans' and what follows each of them. Text boxes and footnotes
+        anchored in it are collected in `apart`, to follow it."""
         text = _ODF["text"]
         parts = [element.text or ""]
         for child in element:
@@ -488,27 +782,55 @@ class _ODTText:
                 parts.append(" " * (_integer(child.get(f"{text}c")) or 1))
             elif child.tag in (f"{text}tab", f"{text}line-break"):
                 parts.append(" ")
+            elif child.tag == f"{_ODF['draw']}text-box":
+                apart.append(child)
+            elif child.tag == f"{text}note":
+                apart.extend(child.findall(f"{text}note-body"))
             elif child.tag != f"{_ODF['office']}annotation":
-                parts.append(self._inline(child))
+                parts.append(self._inline(child, apart))
             parts.append(child.tail or "")
         return "".join(parts)
+
+    def _words(self, paragraph) -> tuple[str, list]:
+        apart: list = []
+        return " ".join(self._inline(paragraph, apart).split()), apart
+
+    def _cell(self, cell) -> str:
+        found: list[str] = []
+        for paragraph in cell.iter(f"{_ODF['text']}p"):
+            words, apart = self._words(paragraph)
+            found.append(words)
+            for extra in apart:
+                found.extend(self._words(p)[0] for p in extra.iter(f"{_ODF['text']}p"))
+        return " ".join(found)
+
+    def _row(self, row) -> list[str]:
+        table = _ODF["table"]
+        cells: list[str] = []
+        for cell in row:
+            if cell.tag in (f"{table}table-cell", f"{table}covered-table-cell"):
+                repeated = _integer(cell.get(f"{table}number-columns-repeated")) or 1
+                cells += [self._cell(cell)] * min(repeated, MAX_REPEATED_CELLS)
+        while cells and not cells[-1]:
+            cells.pop()
+        return cells
 
     def walk(self, element) -> None:
         text, table = _ODF["text"], _ODF["table"]
         for child in element:
-            if child.tag in (f"{text}tracked-changes", f"{_ODF['office']}annotation"):
-                continue  # deleted wording and comments are not what the document says
+            if child.tag in (f"{text}tracked-changes", f"{_ODF['office']}annotation", f"{text}table-of-content"):
+                continue  # deleted wording and comments are not what the document says; contents repeat the headings
             if child.tag in (f"{text}p", f"{text}h"):
-                words = " ".join(self._inline(child).split())
+                words, apart = self._words(child)
                 if words:
                     level = min(_integer(child.get(f"{text}outline-level")) or 1, 6)
-                    self.blocks.append((False, f"{'#' * level} {words}" if child.tag == f"{text}h" else words))
+                    self.blocks.append((False, f"{'#' * level} {words}" if child.tag == f"{text}h" else _body(words)))
+                for extra in apart:
+                    self.walk(extra)
             elif child.tag == f"{text}list":
                 self._list(child, 0, "")
             elif child.tag == f"{table}table":
-                rows = [[" ".join(self._inline(p) for p in cell.iter(f"{text}p")) for cell in row.findall(f"{table}table-cell")]
-                        for row in child.iter(f"{table}table-row")]
-                lines = _table_lines(rows)
+                lines = _table_lines([self._row(row) for row in child.iter(f"{table}table-row")])
                 if lines:
                     self.blocks.append((False, "\n".join(lines)))
             else:
@@ -532,11 +854,13 @@ class _ODTText:
                 if part.tag == f"{text}list":
                     self._list(part, depth + 1, name)
                     continue
-                words = " ".join(self._inline(part).split())
+                words, apart = self._words(part)
                 if words:
                     indent = "  " * (depth if marker else depth + 1)
                     self.blocks.append((bool(marker), indent + marker + words))
                     marker = ""
+                for extra in apart:
+                    self.walk(extra)
 
 
 def _extract_odt(file_path: Path) -> str:
@@ -549,32 +873,20 @@ def _extract_odt(file_path: Path) -> str:
     return _join(reader.blocks)
 
 
-def _extract_epub(file_path: Path) -> str:
-    return _zip_markup_text(file_path, None, (".xhtml", ".html", ".htm"))
-
-
 PARSERS = {
     ".txt": _extract_plain,
-    ".md": _extract_plain,
-    ".markdown": _extract_plain,
-    ".rst": _extract_plain,
-    ".log": _extract_plain,
-    ".text": _extract_plain,
+    ".md": _extract_markdown,
+    ".markdown": _extract_markdown,
     ".html": _extract_html,
     ".htm": _extract_html,
     ".csv": _extract_csv,
     ".tsv": _extract_csv,
-    ".json": _extract_json,
-    ".jsonl": _extract_jsonl,
-    ".xml": _extract_xml,
     ".pdf": _extract_pdf,
     ".docx": _extract_docx,
     ".pptx": _extract_pptx,
     ".xlsx": _extract_xlsx,
     ".xlsm": _extract_xlsx,
-    ".rtf": _extract_rtf,
     ".odt": _extract_odt,
-    ".epub": _extract_epub,
 }
 
 SUPPORTED_EXTENSIONS = frozenset(PARSERS)
@@ -582,6 +894,10 @@ SUPPORTED_EXTENSIONS = frozenset(PARSERS)
 # Formats people often drop in that this lab cannot read. The message is
 # shown by the ingester instead of a generic "unsupported" line.
 UNSUPPORTED_HINTS = {
+    **{suffix: f"{suffix} files are not read correctly enough to quote; save it as .docx, .pdf or .md"
+       for suffix in (".rtf", ".epub", ".rst", ".text", ".log")},
+    **{suffix: f"{suffix} is data, not a document; save it as .csv, .xlsx or .md"
+       for suffix in (".xml", ".json", ".jsonl")},
     ".doc": "legacy Word .doc is not supported; save it as .docx",
     ".xls": "legacy Excel .xls is not supported; save it as .xlsx",
     ".ppt": "legacy PowerPoint .ppt is not supported; save it as .pptx",
@@ -618,7 +934,12 @@ def _check_archive(file_path: Path) -> None:
                 if large and info.compress_size and info.file_size / info.compress_size > MAX_COMPRESSION_RATIO:
                     raise ParseError("file has a suspicious compression ratio")
     except zipfile.BadZipFile as exc:
-        raise ParseError("file is not a valid Office or EPUB archive") from exc
+        raise ParseError("file is not a valid Office or OpenDocument file") from exc
+
+
+def _trimmed(text: str) -> str:
+    """Without surrounding blank lines. A leading space stays: it may mark body text (see _body)."""
+    return text.rstrip(" \t\r\n").lstrip("\r\n")
 
 
 def _extract_in_process(file_path: Path) -> str:
@@ -630,7 +951,7 @@ def _extract_in_process(file_path: Path) -> str:
     if suffix in ZIP_SUFFIXES:
         _check_archive(file_path)
     # strip() would also eat a form feed, so leading blank PDF pages would vanish and shift page numbers.
-    return parser(file_path).strip(" \t\r\n")
+    return _trimmed(parser(file_path))
 
 
 def _limit_child_resources() -> None:
@@ -654,13 +975,14 @@ def _limit_child_resources() -> None:
 def _extract_plain_bounded(file_path: Path, limit: int) -> str:
     """Read a plain-text file in this process: the same text the child would return, bounded by `limit`."""
     try:
-        with open(file_path, encoding="utf-8", errors="replace") as handle:
-            text = handle.read(limit + 1)
+        with open(file_path, "rb") as handle:
+            data = handle.read(limit + 1)
     except OSError as exc:
         raise ParseError(str(exc) or type(exc).__name__) from exc
-    if len(text) > limit:
+    if len(data) > limit:
         raise ParseError(f"larger than {limit} bytes")
-    return text.strip()
+    text = _decode(data)
+    return _trimmed(_markdown(text) if file_path.suffix.lower() != ".txt" else text)
 
 
 def extract_text_from_file(file_path: Path) -> str:
