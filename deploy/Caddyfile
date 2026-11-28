@@ -2,6 +2,8 @@
 {
 	# No public ACME and no internet: certificates come from Caddy's own local CA, kept under data/.
 	local_certs
+	# Only the HTTPS port is opened: no redirect listener on port 80.
+	auto_https disable_redirects
 	skip_install_trust
 	storage file_system data/caddy
 }
