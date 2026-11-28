@@ -13,6 +13,7 @@ def test_the_lan_tls_proxy_uses_its_own_certificate_authority_and_a_loopback_ups
     caddyfile = CADDYFILE.read_text(encoding="utf-8")
     assert "tls internal" in caddyfile and "local_certs" in caddyfile, "no public ACME, no internet"
     assert "reverse_proxy 127.0.0.1:8501" in caddyfile
+    assert "auto_https disable_redirects" in caddyfile, "nothing listens on port 80"
     assert "caddy start --config deploy/Caddyfile" in (ROOT / "Makefile").read_text(encoding="utf-8")
     assert not (ROOT / "docker-compose.yml").exists()
 
