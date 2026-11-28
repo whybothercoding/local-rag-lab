@@ -680,7 +680,7 @@ def main(argv: list[str] | None = None, path: str | None = None) -> int:
             if data.get("question"):
                 print(f"  question: {data['question']}")
             print(f"  reason: {data.get('reason') or '(none given)'}")
-            print(f"  groundedness: {data.get('groundedness_ratio')}  degraded: {data.get('degraded') or 'no'}")
+            print(f"  degraded: {data.get('degraded') or 'no'}")
             print(f"  citations: {', '.join(data.get('citations', [])) or 'none'}")
         return 0
 

@@ -523,3 +523,4 @@ def test_audit_cli_subcommands(capsys):
     fb_out = capsys.readouterr().out
     assert "Citation mismatch" in fb_out
     assert "approver=bob" in fb_out
+    assert "groundedness" not in fb_out

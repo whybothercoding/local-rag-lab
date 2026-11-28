@@ -174,7 +174,7 @@ make eval-business  # the measured set above, with the real model
 make graph          # re-export docs/architecture.mmd after changing graph edges
 ```
 
-CI runs lint, mypy and the suite online and offline; a separate workflow scans for secrets and vulnerable dependencies.
+CI runs lint, mypy and the suite online and offline on Python 3.11 to 3.14; a separate workflow scans for secrets and vulnerable dependencies.
 
 ```text
 rag_lab/         pipeline, retrieval, ingestion, security, storage, lang, ops, ui

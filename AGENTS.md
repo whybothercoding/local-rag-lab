@@ -63,4 +63,4 @@ Use `make` targets.
 * Every entry point validates identity through `principal_token` and permissions through `access.py`.
 * Every change needs tests and green `make test`, `make test-offline`, `make lint`, `make typecheck`. Tests never contact a model server (stand-ins in `tests/conftest.py`). The UI is tested with Streamlit `AppTest`; assert `not app.exception`.
 * A change to answering, retrieval or chunking is measured with `make eval-business`; 0 wrong answers is a hard gate. Choose thresholds on the calibration split only.
-* CI: `ci.yml` (lint, mypy, tests online and offline), `security.yml` (gitleaks, bandit, pip-audit).
+* CI: `ci.yml` (lint, mypy, tests online and offline, Python 3.11–3.14), `security.yml` (gitleaks, bandit, pip-audit).
