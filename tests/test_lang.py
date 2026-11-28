@@ -61,3 +61,16 @@ def test_a_question_with_a_greeting_phrase_in_it_still_searches_the_documents(qu
 ])
 def test_small_talk_with_polite_filler_stays_small_talk(greeting):
     assert router_node({"sanitized_question": greeting})["intent"] == "chitchat"
+
+
+def test_every_golden_greeting_is_answered_as_one():
+    """The eval scores only its test split, so the greetings in the calibration split are checked here."""
+    golden = json.loads((Path(__file__).resolve().parent.parent / "eval" / "golden.json").read_text(encoding="utf-8"))
+    missed = [c["question"] for c in golden
+              if c.get("expect") == "chitchat" and router_node({"sanitized_question": c["question"]})["intent"] != "chitchat"]
+    assert missed == []
+
+
+@pytest.mark.parametrize("question", ["Good morning, what is the holiday allowance?", "Good evening, who locks up?"])
+def test_a_question_after_a_time_of_day_greeting_is_searched(question):
+    assert router_node({"sanitized_question": question})["intent"] == "rag"

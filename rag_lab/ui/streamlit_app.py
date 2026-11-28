@@ -30,6 +30,7 @@ from rag_lab.security.access import (
     totp_enabled,
     verify_token,
     ROLES,
+    account_id,
 )
 from rag_lab.pipeline.graph import workflow
 from rag_lab.pipeline.entry import prepare_pipeline_input
@@ -310,9 +311,18 @@ def thread_messages(thread: dict) -> list[dict]:
     return msgs
 
 
+def thread_prefix(username: str, ws_id: str) -> str:
+    """Thread ids carry the account's id, so one account's list is never crowded out by newer threads of others."""
+    return f"ui-{ws_id}-{account_id(username)}-"
+
+
+def new_thread_id(username: str, ws_id: str) -> str:
+    return thread_prefix(username, ws_id) + uuid.uuid4().hex
+
+
 def load_user_threads(engine, username: str, ws_id: str) -> list[dict]:
     """Retrieve existing conversation threads for this user in this workspace."""
-    prefix = f"ui-{ws_id}-"
+    prefix = thread_prefix(username, ws_id)
     threads = []
     for tid in fetch_checkpoint_threads(prefix=prefix, limit=50):
         if not tid.startswith(prefix):
@@ -490,7 +500,7 @@ if not st.session_state.get("thread_id") or "messages" not in st.session_state:
         st.session_state.thread_id = latest["thread_id"]
         st.session_state.messages = thread_messages(latest)
     else:
-        st.session_state.thread_id = f"ui-{active_ws}-{uuid.uuid4().hex}"
+        st.session_state.thread_id = new_thread_id(user, active_ws)
         st.session_state.messages = []
 
 if st.session_state.get("thread_id"):
@@ -499,7 +509,7 @@ if st.session_state.get("thread_id"):
 # Sidebar: Conversation History
 with st.sidebar.expander(f"Conversations ({len(user_threads)})", expanded=True):
     if st.button("➕ New Chat", use_container_width=True, key="new_chat_btn"):
-        st.session_state.thread_id = f"ui-{active_ws}-{uuid.uuid4().hex}"
+        st.session_state.thread_id = new_thread_id(user, active_ws)
         st.session_state.messages = []
         st.query_params["thread"] = st.session_state.thread_id
         st.rerun()
@@ -626,7 +636,7 @@ if user_query:
         question=user_query,
     )
 
-    with st.spinner("Processing query via guardrails, hybrid search, and Self-RAG..."):
+    with st.spinner("Searching the documents..."):
         for _ in engine.stream(inputs, config=config):
             pass
 

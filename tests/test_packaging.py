@@ -182,3 +182,14 @@ def test_make_status_passes_arguments_the_command_accepts(monkeypatch):
     recipe = (ROOT / "Makefile").read_text(encoding="utf-8").split("\nstatus:\n", 1)[1].splitlines()[0]
     monkeypatch.setattr(workspace_manager, "print_status", lambda: 0)
     assert workspace_manager.main(recipe.split("rag_lab.storage.workspace_manager", 1)[1].split()) == 0
+
+
+def test_requirements_txt_lists_every_runtime_dependency():
+    wanted = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    listed = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert [d for d in wanted if d not in listed] == []
+
+
+def test_ci_runs_the_oldest_and_newest_supported_python():
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert all(f'"{version}"' in workflow for version in ("3.11", "3.12", "3.13", "3.14"))

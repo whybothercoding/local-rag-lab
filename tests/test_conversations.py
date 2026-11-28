@@ -1,6 +1,7 @@
 """Who sees what in saved conversations: a held answer stays with the reviewers, and a conversation belongs to one
 account at one level of access."""
 import sqlite3
+import uuid
 from pathlib import Path
 
 import pytest
@@ -11,13 +12,12 @@ from rag_lab.config import settings
 from rag_lab.ingestion.ingest import ingest_workspace
 from rag_lab.pipeline.entry import prepare_pipeline_input
 from rag_lab.pipeline.graph import workflow
-from rag_lab.security.access import add_user, delete_user, load_policy, set_role
+from rag_lab.security.access import account_id, add_user, delete_user, load_policy, owns_conversation, set_role
 from rag_lab.security.audit import list_events
 from rag_lab.storage.checkpointer import fetch_checkpoint_threads, get_checkpointer
 
 UI = str(Path(__file__).resolve().parent.parent / "ui.py")
 ANSWER = "Rollback SLA is strictly under 5 minutes."
-THREAD = "ui-company-conversations"
 
 
 @pytest.fixture
@@ -42,11 +42,14 @@ def erin():
         delete_user("erin")
 
 
-def _ask(name: str) -> None:
+def _ask(name: str, question: str = "What is the rollback SLA?") -> str:
+    """One question in a new conversation, filed as the UI files it. Returns the thread id."""
+    thread = f"ui-company-{account_id(name)}-{uuid.uuid4().hex}"
     with get_checkpointer() as saver:
-        inputs = prepare_pipeline_input(question="What is the rollback SLA?", principal_token=token_for(name),
-                                        workspace_id="company", session_id=THREAD)
-        list(workflow.compile(checkpointer=saver).stream(inputs, config={"configurable": {"thread_id": THREAD}}))
+        inputs = prepare_pipeline_input(question=question, principal_token=token_for(name),
+                                        workspace_id="company", session_id=thread)
+        list(workflow.compile(checkpointer=saver).stream(inputs, config={"configurable": {"thread_id": thread}}))
+    return thread
 
 
 def _page(name: str) -> AppTest:
@@ -87,8 +90,8 @@ def test_a_new_account_with_an_old_name_does_not_see_the_old_conversations(compa
 
 
 def test_deleting_an_account_removes_its_conversations(company, erin):
-    _ask(erin)
-    assert fetch_checkpoint_threads() == [THREAD]
+    thread = _ask(erin)
+    assert fetch_checkpoint_threads() == [thread]
     delete_user(erin)
     assert fetch_checkpoint_threads() == []
 
@@ -108,3 +111,22 @@ def test_the_deletion_is_audited_with_how_many_conversations_went(company, erin)
     _ask(erin)
     assert delete_user(erin) == 1
     assert list_events(limit=1, event_type="user_deleted")[0]["data"]["conversations_removed"] == 1
+
+
+def test_other_peoples_newer_conversations_do_not_push_yours_off_the_list(company, erin):
+    _ask(erin)
+    for _ in range(50):
+        _ask("dave", "hello")
+    assert ANSWER in _shown(_page(erin))
+
+
+def test_a_new_chat_is_filed_under_the_account_that_has_it(company):
+    app = _page("carol")
+    assert app.query_params["thread"].startswith(f"ui-company-{account_id('carol')}-")
+
+
+def test_a_conversation_belongs_only_to_the_same_account_id(erin):
+    values = {"principal": erin, "principal_uid": account_id(erin), "principal_clearance": "secret"}
+    assert owns_conversation(erin, values)
+    assert not owns_conversation(erin, {**values, "principal_uid": "another-account"})
+    assert not owns_conversation(erin, {k: v for k, v in values.items() if k != "principal_uid"})
