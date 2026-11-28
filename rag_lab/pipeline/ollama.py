@@ -100,3 +100,19 @@ def ollama_models(base_url: str | None = None, timeout_sec: float = 0.5) -> set[
         return names
     except Exception:
         return None
+
+
+def main() -> int:
+    """Say whether the installed chat model is the pinned one (used by `make ollama-setup`)."""
+    try:
+        with httpx.Client(timeout=5) as client:
+            verify_chat_model(client)
+    except (ModelUnavailableError, httpx.HTTPError, ValueError) as exc:
+        print(f"Chat model check failed: {exc}")
+        return 1
+    print(f"{settings.chat_model} matches its pinned digest.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

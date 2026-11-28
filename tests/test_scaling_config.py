@@ -1,32 +1,26 @@
-"""The optional HTTPS proxy: its own profile, a local certificate authority, no secrets."""
-import os
+"""The optional HTTPS proxy: native Caddy, a local certificate authority, a loopback upstream, no secrets."""
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
-
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVICES = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+CADDYFILE = ROOT / "deploy" / "Caddyfile"
 
 
-def test_the_lan_tls_proxy_is_a_profile_with_a_local_certificate_authority():
-    assert list(SERVICES) == ["caddy"] and SERVICES["caddy"]["profiles"] == ["caddy"]
-    assert "./deploy/Caddyfile:/etc/caddy/Caddyfile:ro" in SERVICES["caddy"]["volumes"]
-    caddyfile = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+def test_the_lan_tls_proxy_uses_its_own_certificate_authority_and_a_loopback_upstream():
+    caddyfile = CADDYFILE.read_text(encoding="utf-8")
     assert "tls internal" in caddyfile and "local_certs" in caddyfile, "no public ACME, no internet"
-    assert "reverse_proxy" in caddyfile
-    assert "docker compose --profile caddy up -d caddy" in (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "reverse_proxy 127.0.0.1:8501" in caddyfile
+    assert "caddy start --config deploy/Caddyfile" in (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert not (ROOT / "docker-compose.yml").exists()
 
 
-@pytest.mark.skipif(shutil.which("docker") is None, reason="docker is not installed")
-def test_the_profile_is_a_valid_compose_configuration():
-    done = subprocess.run(["docker", "compose", "--profile", "caddy", "config", "--quiet"], cwd=ROOT, env={**os.environ},
+@pytest.mark.skipif(shutil.which("caddy") is None, reason="caddy is not installed")
+def test_the_caddyfile_is_valid():
+    done = subprocess.run(["caddy", "validate", "--config", str(CADDYFILE), "--adapter", "caddyfile"], cwd=ROOT,
                           capture_output=True, text=True)
-    if done.returncode != 0 and "Cannot connect to the Docker daemon" in done.stderr:
-        pytest.skip("the docker daemon is not running")
     assert done.returncode == 0, done.stderr
 
 
