@@ -1,183 +1,139 @@
 # Local RAG Lab
 
-A local, offline retrieval-augmented generation pipeline (LangGraph) that checks every answer sentence against its sources with an NLI model, in English, German, French and Greek, with a measured evaluation harness. It is a single-author lab project run on one machine, **not a deployed product**: nobody else uses it, and its benchmark corpus is synthetic and written by the author.
+A local, zero-trust question-answering system for a small business: one or more administrators, a few employees, one computer, nothing sent outside it. **Answers are quotes.** A local model picks the sentences that answer the question, and the app copies them word for word with their file, section and date. The model never writes answer text.
 
-![The web UI: an out-of-scope question is declined, an answerable one is answered with expandable citations](docs/ui-screenshot.png)
+It is a single-author portfolio project, **not a deployed product**. Its business test set is invented and written by the author.
 
-*Streamlit UI on the synthetic `engineering` workspace, answers from the deterministic extractive answerer (no LLM), throwaway accounts.*
+![The web UI: an employee asking for a restricted figure gets "not found"; an answerable question is answered with the quoted sentence, its file, section and date](docs/ui-screenshot.png)
 
-## What it does
-
-- **Self-correcting pipeline:** guardrail, cache, router, hybrid retrieval (dense + SQLite FTS5/BM25, reranker), relevance and groundedness grading, query rewriting and regeneration with bounded retries, then release or human review. Follow-ups are rewritten into standalone questions from released turns only.
-- **Sealed semantic cache:** released answers (not the extractive stand-in for an unavailable model) are reused only within the same workspace and index version, and never above the reader's clearance (AES-256-GCM).
-- **Documents:** Markdown, text, PDF (cited by page), DOCX, XLSX and other office formats; table rows keep their column names.
-- **Graph retrieval:** experimental and off by default (`ENABLE_GRAPH_RAG=1`); no measured benefit.
-- **Grounding by sentence:** figures absent from the sources are rejected first, then each answer sentence must be entailed by a source sentence (pinned fp32 multilingual NLI model).
-- **Offline at runtime:** no network after `make models` (`HF_HUB_OFFLINE=1`). Models are pinned by SHA-256. Chat model: Ollama (`qwen3:8b`) or any OpenAI-compatible server.
-- **Access control:** roles, per-document clearance, signed session tokens, hash-chained audit log, human review for answers that fail a check. See [Threat model](#threat-model).
+## How it works
 
 ```text
-[START] ──> [guardrail] ──(fail)──> [END]
-                 │ (pass)
+[START] ──> [guardrail] ──(denied)──> [END]
+                 │
           [contextualize]   (follow-up -> standalone question)
                  │
-           [cache_lookup] ──(hit)──> [END]
-                 │ (miss)
              [router] ──(chitchat)──> [chitchat] ──> [END]
-                 │ (rag)
-             [retrieve] <──────── [rewrite] <──────────────────┐
-                 │                    ▲                        │
-          [sanitize_context]          │                        │
-                 │                    │                        │
-            [grade_docs] ──(rewrite)──┘                        │
-                 │ (approved | circuit_break)                  │
-             [generate] <────────────────────┐                 │
-                 │                           │ (retry)         │
-        [grade_hallucination] ───────────────┘                 │
-                 │ (grounded)                                  │
-          [grade_relevance] ──(irrelevant)─────────────────────┘
-                 │ (relevant | circuit_break)
-          [human_approval] ──> [END]
+                 │
+             [retrieve]     (both searches, permitted files only; rerank; relevance gate)
+                 │
+             [generate]     (the model picks source lines; they are copied word for word)
+                 │
+          [human_approval] ──> [END]   (waits for an admin only on incomplete or conflicting evidence)
 ```
 
 The generated topology is [`docs/architecture.mmd`](docs/architecture.mmd) (`make graph`); a test fails when it goes stale.
 
-## Measured findings
+| Stage | What is done |
+|---|---|
+| Knowledge base | two folders, `everyone/` and `admins/`; the folder decides who may read a file |
+| Chunking | one passage per section; a long one is split between list items, rows or paragraphs, never inside one, without overlap; each names its file and headings |
+| Embeddings | `bge-small-en-v1.5`, in process, pinned by SHA-256 |
+| Index | one SQLite file: text, vectors, FTS5 keywords, access level; written all or nothing |
+| Retrieval | meaning and keyword search (20 each), rank fusion, `bge-reranker-v2-m3` (int8), up to 5 passages; a list that was split is completed |
+| Generation | `qwen3:8b` through Ollama returns line numbers under a JSON schema; temperature 0, fixed seed and context size |
+| Review | an answer waits only for conflicting versions, cut or incomplete evidence, or a failed search |
+| Observability | audit log with a per-question trace; admin counts, not-found list, "this is wrong" reports |
 
-Details and tables: [eval/README.md](eval/README.md). Choices, and which were never measured: [Design decisions](#design-decisions).
+## Measured
 
-1. **int8 NLI weights give different verdicts on different CPUs.** CI was the first run on another machine. On an AMD EPYC (x86) the int8 model scored a sentence 0.12 that an Apple-silicon Mac scored 0.93, and a false claim 0.64 instead of 0.01; 25 of 42 labelled claims differed by more than 0.1 between the two. The fp32 weights matched to under 0.0001, so the NLI model is pinned in full precision, and a test refuses quantized NLI weights. The price: 3 of 52 correct qwen3:8b answer sentences are now rejected and go to review.
-2. **Candidate-pool size only matters at the extreme.** A 72-chunk near-duplicate stress suite (12 regional policy files with the same six limits) gave recall 0.92 at a pool of 1+1 and 1.00 from 2+2 up. The default 5+5 stays; a 20+20 pool took the median from 158 ms to 360 ms (one noisy run each) for no gain.
-3. **Running the real model found a grader defect the deterministic run could not.** qwen3:8b answered the stress questions correctly, but only 1 of 12 answers passed the groundedness check, because the office name appeared only in a heading, which was never offered as an NLI premise. Titled premises fixed it (stress entailment 1.00).
-4. **The Ollama embedding path was removed after measurement.** Against thresholds calibrated for the ONNX model it scored retrieval recall 0.75 and abstention accuracy 0.27 (gates: 0.9), could not be hash-pinned, and took 11 ms per query against 4.5 ms. Retrieval quality itself was close (recall@1 0.90 vs 0.93), and its integration never added the task prefixes `nomic-embed-text` expects, so the comparison is not clean.
+On 46 questions about an invented bike shop (64 documents, three of them admin-only), compared with the previous, larger design of this project (git tag `lab-v1`), same machine and chat model:
+
+| Measure | before | now |
+|---|---|---|
+| Wrong answers released | 0 | 0 |
+| Answerable questions answered correctly without a reviewer | 21 of 35 | 34 of 35 |
+| Questions held for a reviewer | 10 of 46 | 1 of 46 |
+| All needed sentences reached the model | 32 of 36 | 35 of 36 |
+| Admin text reaching an employee | 0 | 0 |
+| Median seconds per question (Apple M4, 16 GB) | 2.3 | 3.4 |
+
+Read this with care: the author wrote both documents and questions, the held-out half was looked at after earlier changes, and 46 questions cannot show a wrong-answer rate below roughly 7%. The 98% target for needed text reaching the model is missed by one case. Details, method and what was not measured: [eval/README.md](eval/README.md).
 
 ## Quickstart
 
-Needs Python 3.11–3.14, about 2 GB for the pinned models (network needed once), and optionally Ollama for real model answers.
+Needs Python 3.11–3.14, [Ollama](https://ollama.com) (`make setup` installs it with Homebrew when missing), and about 7 GB for the models (network needed once).
 
 ```bash
-make setup                    # virtualenv and dependencies
-make models                   # download and verify the pinned models (the only network use)
-make add-user ACCOUNT=me ADMIN=1   # first account becomes the owner; prompts for a password
-make sync ADMIN=me            # index knowledge_base/: one workspace, local_rag_lab, which describes this project (prompts for the password)
-make ui ADMIN=me              # Streamlit on 127.0.0.1
-make test                     # 1,000+ tests; those needing Postgres, Qdrant or pgvector skip without them
-make eval                     # offline benchmark gates over eval/golden.json
+make setup                          # virtualenv, dependencies, Ollama and the chat model
+make models                         # download and verify the embedder and reranker
+make add-user ACCOUNT=me ADMIN=1    # the first account, an administrator; prompts for a password
+make totp-enroll ADMIN=me           # two-factor sign-in, required for administrators
+make sync ADMIN=me                  # index knowledge_base/ (the shipped documents describe this system)
+make ui                             # http://127.0.0.1:8501
 ```
 
-For real model answers run `ollama serve` and `make ollama-pull` (`qwen3:8b`, about 5 GB). Without a model server the app quotes the sources itself and labels the answer as extractive. `make status` shows the health of models, accelerator, LLM, keys, workspaces and audit chain; `make verify-models` checks the pinned weights offline. The Rust accelerator is optional: `make setup` installs or builds it when it can (`make rust-build` to build by hand).
+`make status` checks models, keys, index and audit chain. `make test` and `make eval` need no model server.
 
 ## Settings
 
-Set these in `.env` (see `.env.example`); every setting and its default is in `rag_lab/config.py`.
+Set these in `.env` (see `.env.example`); every setting is in `rag_lab/config.py`.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `MODEL_PROFILE` | `multilingual` | embedder, reranker and thresholds: also `multilingual-large` or `en`. After a change: `make models`, then `make sync ADMIN=<admin> FORCE=1` |
-| `LLM_PROVIDER` | `auto` | `auto` (Ollama if running, else extractive), `ollama`, `openai`, `deterministic` |
-| `OLLAMA_MODEL` | `qwen3:8b` | chat model name |
-| `RETRIEVAL_DENSE_K`, `RETRIEVAL_SPARSE_K`, `RETRIEVAL_FUSION_TOP_N`, `RETRIEVAL_RERANK_TOP_K` | 5, 5, 8, 3 | candidate pool and final passages |
-| `MAX_RETRIEVAL_RETRIES`, `MAX_GENERATION_RETRIES` | 2, 1 | query rewrites and regenerations |
-| `RETENTION_DAYS` | 183 | age at which `make retention` prunes audit records, idle checkpoints and cached answers (the cache also skips expired entries on read) |
-| `RAG_ACCEL` | `preferred` | `required` refuses to start without the Rust accelerator |
+| `KNOWLEDGE_BASE_DIR` | `knowledge_base/` | the folder holding `everyone/` and `admins/` |
+| `OLLAMA_MODEL`, `OLLAMA_MODEL_DIGEST` | `qwen3:8b`, pinned | another model is refused unless its digest is given; its results are unmeasured |
+| `OLLAMA_NUM_CTX` | 8192 | context size sent with every request |
+| `RETENTION_DAYS` | 90 | age at which audit records and idle conversations are deleted |
+| `SCAN_INTERVAL_SEC` | 300 | how often the running app indexes changed documents; 0 turns it off |
 
-Relevance and grading thresholds are calibrated per model profile (`make calibrate-models`): do not reuse them across models.
-
-## Evaluation, and what it does not show
-
-`make eval` runs the real LangGraph pipeline over a synthetic corpus (six workspaces, EN/DE/FR/EL) with a deterministic extractive answerer; CI gates it. Scores on the held-out test split are 1.00 on most metrics (`eval/README.md` lists them all), which means **the suite is saturated: it can catch regressions but cannot rank improvements**. The corpus and the questions have the same author, there is no public data in the gated suites, and the real-model run (`make eval-llm`) is weekly and non-blocking. For data the author did not write, `make eval-external` runs 895 cases from the public XQuAD benchmark (English, German, Greek; opt-in, ungated): the gold paragraph is cited in 851 of 895 and every sentence of 850 of 851 answers is entailed, but the gold answer span appears in only 732 (82%); with the right paragraph cited, the deterministic extractive answerer often quotes another sentence (fixing sentence splits inside names and dates moved it from 708). With the real model (qwen3:8b) the same-language span rate is 80.6% against 87.2%, entailment 94.4% against 100%; cross-lingual span scores are not meaningful because the model answers in the question's language. GraphRAG is experimental: on a 12-case multi-hop ablation it completed no chain and changed no answer (`make eval-graph`). Unanswerable questions are a weak spot: with the deterministic answerer, 32 of 335 (15 of 67 English to English) were answered with an unrelated quoted passage, which entailment cannot catch because a quote is always entailed (`make eval-unanswerable`); with `qwen3:8b`, one run released a false claim for 1 of the 335 and held 3 for review. Held-out counts with 95% intervals, the limits of each suite and the weaker numbers are in [eval/README.md](eval/README.md).
+The relevance cutoffs belong to the shipped models. After changing a model, measure them again and run `make sync ADMIN=<admin> FORCE=1`.
 
 ## Operating it
 
-`make help` lists every command. Once an administrator exists, commands that change users or workspaces need `ADMIN=<admin>`.
-
-### Accounts, roles and review
-
-- **Roles:** `owner` and `admin` (everything, plus administration), `reviewer` (query, review), `trusted` (query, auto_approve), `member` (query), `none`. Only an owner assigns `owner`; the last owner stays. Clearance (`public`, `internal`, `confidential`, `secret`) is separate.
-- **Resolution on a workspace:** the account's grant there, then its all-workspaces grant, then its groups' grants (any `none` wins), then its role, then the default role.
-- **Review modes:** a fresh install is open (default role `trusted`), so answers that pass every check are released unread; failed ones still wait. For a team, appoint a reviewer and run `make team-mode ADMIN=<admin>`. Nobody can approve their own query.
-- **Second factor:** `make totp-enroll ADMIN=<you>` (owners and admins) prints ten single-use recovery codes.
-
-```bash
-make add-user ACCOUNT=bob ROLE=reviewer CLEARANCE=internal ADMIN=alice
-make create-group GROUP=finance-team ADMIN=alice
-make grant-group GROUP=finance-team WS=accounting ROLE=reviewer ADMIN=alice
-make reviews                       # paused threads; then make review / approve / reject THREAD=<id> ACCOUNT=<u>
-```
-
-| Locked out | Fix |
-|---|---|
-| Lost the authenticator, has a recovery code | sign in with it, then `make totp-recovery` or `make totp-disable` |
-| Lost authenticator and codes | an owner: `make totp-disable ADMIN=<owner> ACCOUNT=<them>`; a sole owner: `make recover ACCOUNT=<them> RESET_TOTP=1` |
-| Forgot password | `make set-password ACCOUNT=<them> ADMIN=<admin>` (an owner's: another owner); a sole owner: `make recover ACCOUNT=<them> RESET_PASSWORD=1` |
-| Five failed sign-ins | ends by itself within 15 minutes |
-| Lost the access or data key | no remedy except the key kept in custody |
-
-`make recover` runs only from a terminal at the machine and is audited; `LOCAL_RECOVERY=off` disables it.
-
-### Keys, audit and backups
-
-- Keys go to the OS keychain when one is usable, else to owner-only files (`KEY_STORE=auto|file|keyring`; `make migrate-keys`, `REVERSE=1` to go back). **`make backup` excludes keys, and a keychain-only key is lost with an OS reinstall: keep a copy in custody** (`make migrate-keys REVERSE=1` writes the files).
-- On macOS the keychain item belongs to the Python binary that created it: a rebuilt `venv` can prompt or be refused (`KEY_STORE=file` avoids it).
-- `make audit-verify | audit-tail | audit-feedback | audit-harvest | audit-anchor | audit-export`. Set `AUDIT_ANCHOR_COPY_DIR` to a second disk so a rewound anchor file is detected.
-- `make retention [DAYS=183]`, `make backup`, `make backup-verify DIR=<dir>`, `make factory-reset` (also deletes `knowledge_base/` and `uploads/`).
-- PostgreSQL checkpoints: `make up` writes a random password to `.env`; uncomment `DB_URI` there. A volume from an older version needs `make db-password` once. A single container has no high availability.
+`make help` lists every command. Once an administrator exists, commands that change accounts need `ADMIN=<admin>`.
 
 ### Documents
 
-Put files in `knowledge_base/<workspace>/` or upload them to `uploads/<workspace>/` (merged; `knowledge_base/` wins). `make workspaces`, `make create-workspace WS=<ws>` and `make delete-workspace WS=<ws>` manage them. Then `make sync ADMIN=<admin> [WS=<ws>] [FORCE=1]`; unchanged files are skipped. A `clearance:` front-matter tag or a folder `.clearance` file sets the level, and an unknown one rejects the file. Limits, by design: no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order), headings only from Markdown and DOCX, no images, charts or legacy `.doc`/`.xls`/`.ppt`.
+Put files in `knowledge_base/everyone/` or `knowledge_base/admins/` on the server; there are no uploads, and files elsewhere are not indexed. The running app picks up changes within five minutes, or use "Check documents now" or `make sync`. Unreadable files are listed for the administrator. If every document disappears the old index is kept until `make sync ADMIN=<admin> FORCE=1`.
 
-## Scaling options (all off by default)
+Limits, by design: English only; no OCR or layout analysis (PDF tables flatten, multi-column pages can read out of order); headings only from Markdown and DOCX; no images, charts or legacy `.doc`/`.xls`/`.ppt`.
 
-Nothing here is needed on one laptop. `make scale-up SERVICE=<qdrant|pgvector|vllm>` starts one compose profile, `make scale-down SERVICE=...` stops it and keeps its data; `make up` starts none. Every service binds `127.0.0.1`.
+### Accounts, roles and review
 
-| Option | Turn it on |
+| Role | May |
 |---|---|
-| Qdrant vector store | `pip install 'qdrant-client>=1.9'`, `VECTOR_STORE=qdrant`, `QDRANT_URL`, `QDRANT_API_KEY` (empty = none), `QDRANT_PREFIX` |
-| pgvector store (exact scan, no ANN index) | `VECTOR_STORE=pgvector`, `PGVECTOR_URI` (default derived from `POSTGRES_*`), `PGVECTOR_SCHEMA` |
-| OpenAI-compatible chat server (vLLM, LM Studio, llama.cpp) | `LLM_PROVIDER=openai`, `LOCAL_LLM_URL`, `LOCAL_LLM_MODEL`, `LOCAL_LLM_API_KEY`, `LOCAL_LLM_TEMPLATE_KWARGS` |
-| Shared semantic cache | `CACHE_BACKEND=postgres`, `CACHE_DB_URI` |
+| employee | ask questions; read `everyone/` |
+| admin | the same, plus read `admins/`, review other people's held answers and manage accounts and indexing |
 
-- Switching the vector store does not migrate: run `make sync ADMIN=<admin> FORCE=1`.
-- **Qdrant and pgvector hold chunk text and clearance tags in the clear** (so does embedded Chroma). Access control is enforced by this application, not the store: keep it private, set a key or password, encrypt its disk and backups.
-- `LOCAL_LLM_TEMPLATE_KWARGS` defaults to turning Qwen3's thinking off; set it empty for a server that rejects unknown fields. Ollama's `/v1` endpoint ignores it, so use `LLM_PROVIDER=ollama` there.
-- The vLLM profile needs an NVIDIA GPU; its configuration was validated but it has **never run**, and its model is not hash-pinned.
-- `pgvector/pgvector:pg16` and `vllm/vllm-openai:latest` are moving tags: pin a digest for a deployment you keep.
-- With a shared cache, every process needs the same data key, access key and index manifests; across hosts use `KEY_STORE=file` with one distributed key file.
-- **What does not scale** (local files): the keyword index (`bm25_indices/`), source documents, the audit log (`data/audit.db`) and anchors, the access policy (`access_policy.json`) and the keys. SQLite over a network file system is not safe. `make backup` does not cover Qdrant, pgvector or a shared cache.
-- At 20,000 random 384-dimensional vectors, median query time was 31.9 ms (Chroma), 9.6 ms (Qdrant) and 12.0 ms (pgvector), one run; a whole query takes about 240 ms. Choose a server to share an index, not for speed.
+`make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. An admin's own held answer is shown at once, marked unverified and audited, since nobody may approve their own.
+
+| Locked out | Fix |
+|---|---|
+| Lost authenticator, has a recovery code | sign in with the code |
+| Lost authenticator and codes | another admin: `make totp-disable ADMIN=<admin> ACCOUNT=<name>` |
+| Forgot the password | any admin: `make set-password ACCOUNT=<name> ADMIN=<admin>` |
+| A sole admin | at the machine: `make recover ACCOUNT=<name> RESET_TOTP=1` or `RESET_PASSWORD=1` (audited; `LOCAL_RECOVERY=off` disables it) |
+| Lost the access or data key | no remedy except the key kept in custody |
+
+### Keys, audit and backups
+
+- Keys go to the OS keychain when one is usable, else to owner-only files (`KEY_STORE=auto|file|keyring`; `make migrate-keys`, `REVERSE=1` to go back). On macOS the keychain item belongs to the Python binary that created it, so a rebuilt `venv` can be asked again.
+- `make audit-verify | audit-tail | audit-feedback | audit-harvest | audit-anchor | audit-export`. Set `AUDIT_ANCHOR_COPY_DIR` to a second disk so a rewound anchor file is detected.
+- `make retention [DAYS=90]` (the running app also applies it daily).
+- `make backup` writes documents, accounts, audit log and conversations to `backups/`, encrypted where they hold content; `make backup-verify DIR=<dir>`, `make backup-restore DIR=<dir> OUT=<empty folder>`. **Backups exclude the keys, and without the data key a backup cannot be read: keep a copy of it elsewhere.**
+- `make factory-reset` also deletes `knowledge_base/`.
 
 ## LAN HTTPS (optional)
 
-`make ui` serves plain HTTP on `127.0.0.1`. For colleagues: set `RAG_LAN_HOST` and `RAG_HTTPS_PORT` (default `localhost`, `8443`) in `.env`, run `make ui`, then `make lan-tls` (stop: `make lan-tls-down`), and install the root from `make lan-tls-ca` (`data/caddy-root.crt`) on each device.
-
-On Docker Desktop the proxy reaches a loopback-bound Streamlit. On Linux (untested) either use `make ui LAN=1` and firewall port 8501, or run Caddy with host networking and `RAG_UPSTREAM=127.0.0.1:8501`. Anyone who can read the `caddy_data` volume can issue certificates your devices trust; the proxy authenticates nobody; `caddy:2-alpine` is a moving tag. This is not a setup for internet exposure.
+`make ui` serves plain HTTP on `127.0.0.1`. For colleagues: `brew install caddy`, run `make ui`, then `make lan-tls RAG_LAN_HOST=<name of this machine>` (port 8443, `RAG_HTTPS_PORT` changes it; stop with `make lan-tls-down`), and install the certificate from `make lan-tls-ca` (`data/caddy-root.crt`) on each device. Anyone who can read `data/caddy/` can issue certificates those devices trust. The proxy authenticates nobody. This is not a setup for internet exposure.
 
 ## Threat model
 
 | Threat | Defence |
 |---|---|
-| Direct prompt injection | normalised input matched against `injection_patterns.tsv`; stops before retrieval |
-| Indirect injection in documents | chunks screened before the final cut and again before generation; drops are audited |
-| Reading above clearance | signed token checked in-node; store-side filter plus fail-closed `guard_hits()` |
-| Self-approval | requester cannot approve; reviewer needs `review` and enough clearance |
-| PII at rest | redacted before checkpoints and audit; checkpoints sealed with AES-256-GCM |
+| Injected instructions in documents | matching passages are not indexed; the model can only return line numbers, so it cannot be made to write anything of its own |
+| Injected instructions in questions | same limit: the answer is document lines the account may read, or nothing |
+| Reading above one's role | signed token checked in the pipeline; access filter in both searches plus a fail-closed check on every hit |
+| Self-approval | the requester cannot approve; a reviewer must be an admin with two-factor sign-in |
+| Personal data | questions are masked in logs and prompts; quotes are shown unmasked to those who may read the file; conversations are sealed with AES-256-GCM |
 | Audit tampering | append-only triggers, HMAC hash chain, signed anchors |
-| Model tampering | SHA-256 pin on every ONNX model; offline at runtime |
-| Cache poisoning | sealed rows keyed by workspace, clearance and index; only released answers |
+| Swapped models | SHA-256 pin on embedder and reranker; digest pin on the chat model |
+| Data leaving the machine | no runtime downloads; the model server must be a loopback address |
 
-Not covered: injection detection is pattern matching and can be paraphrased around, PII masking misses names and addresses, and chunk text in the vector and keyword indexes is not encrypted (use disk encryption).
+Not covered: injection detection is pattern matching; a quoted line can be true to its file and still not answer the question, or lack a condition stated elsewhere; document text in the index is not encrypted (use FileVault or another disk encryption); Ollama itself has no authentication on the loopback port.
 
-## Design decisions
-
-| Decision | Basis |
-|---|---|
-| fp32 NLI weights, never int8 (the int8 reranker stays: at most 0.56 logits drift) | measured |
-| No Ollama embedding path | measured, one confound (see finding 4) |
-| Reranker-gated relevance in the multilingual profiles, because similarity cannot separate in-scope from out-of-scope | measured on the author's calibration split |
-| Trigram FTS5 tokenizer (keyword recall@3 86 against 80 for porter and unicode61, 98 questions) | measured, small |
-| Two retry budgets: 2 query rewrites, 1 regeneration | reasoned, never swept |
-| No OCR | reasoned, no measurement |
+**What does not scale:** the index (`data/index.db`), source documents, audit log (`data/audit.db`), access policy (`access_policy.json`) and keys are local files for one machine. SQLite over a network file system is not safe.
 
 ## Development
 
@@ -186,17 +142,18 @@ make test           # full suite
 make test-offline   # the same with sockets blocked
 make lint           # ruff
 make typecheck      # mypy
+make eval           # retrieval, abstention and access gates
+make eval-business  # the measured set above, with the real model
 make graph          # re-export docs/architecture.mmd after changing graph edges
 ```
 
-CI runs lint, mypy and the suite twice (online and offline) against PostgreSQL, Qdrant and pgvector. Separate workflows score the real model (weekly, never gating), run security scans and build the accelerator wheels.
+CI runs lint, mypy and the suite online and offline; a separate workflow scans for secrets and vulnerable dependencies.
 
 ```text
 rag_lab/         pipeline, retrieval, ingestion, security, storage, lang, ops, ui
-crates/          Rust accelerator for the injection scan
-eval/            golden set, corpora, baselines, measurements
+eval/            golden set, business set, public slice, measurements
 tests/           test suite
-knowledge_base/  the shipped workspace
+knowledge_base/  the shipped documents
 deploy/          Caddyfile for LAN HTTPS
 ```
 

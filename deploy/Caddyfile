@@ -1,10 +1,14 @@
-# LAN TLS for the Streamlit UI (compose profile "caddy"; see README.md, LAN HTTPS). Off by default.
+# LAN TLS for the Streamlit UI, with Caddy installed natively (`make lan-tls`; README.md, LAN HTTPS). Off by default.
 {
-	# No public ACME and no internet: certificates come from Caddy's own local CA.
+	# No public ACME and no internet: certificates come from Caddy's own local CA, kept under data/.
 	local_certs
+	# Only the HTTPS port is opened: no redirect listener on port 80.
+	auto_https disable_redirects
+	skip_install_trust
+	storage file_system data/caddy
 }
 
-{$RAG_LAN_HOST:localhost} {
+{$RAG_LAN_HOST:localhost}:{$RAG_HTTPS_PORT:8443} {
 	tls internal
 	encode zstd gzip
 	header {
@@ -13,6 +17,6 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
 	}
-	# Streamlit needs WebSockets; reverse_proxy upgrades them without further configuration.
-	reverse_proxy {$RAG_UPSTREAM:host.docker.internal:8501}
+	# Streamlit stays on loopback. It needs WebSockets; reverse_proxy upgrades them without further configuration.
+	reverse_proxy 127.0.0.1:8501
 }

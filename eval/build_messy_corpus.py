@@ -8,7 +8,7 @@ is blank (page numbers must not shift), and a PDF table that flattens to one lin
 """
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent / "corpus" / "messy"
+OUT = Path(__file__).resolve().parent / "corpus" / "messy" / "everyone"
 
 
 def docx_travel() -> None:

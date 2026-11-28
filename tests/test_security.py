@@ -26,29 +26,9 @@ from rag_lab.security.access import (
 from rag_lab.pipeline.graph import workflow
 from conftest import TEST_PASSWORD, token_for
 from rag_lab.ingestion.parsers import ParseError, extract_text_from_file
-from rag_lab.storage.workspace_manager import safe_upload_name, staged_path
-from rag_lab.config import settings
 
 
 # --- G1: upload names -------------------------------------------------------
-
-@pytest.mark.parametrize("raw", ["../../etc/passwd.md", "..\\..\\evil.md", "/abs/path/notes.txt"])
-def test_upload_names_are_reduced_to_their_base_name(raw):
-    assert safe_upload_name(raw) in {"passwd.md", "evil.md", "notes.txt"}
-
-
-@pytest.mark.parametrize("raw", ["../../etc/passwd", ".env.md", "notes\x00.md", "run.exe", "", ".."])
-def test_unsafe_or_unsupported_upload_names_are_refused(raw):
-    with pytest.raises(ValueError):
-        safe_upload_name(raw)
-
-
-def test_staged_upload_stays_inside_the_workspace_folder(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "uploads_dir", str(tmp_path / "uploads"))
-    target = staged_path("ops", "../../report.md")
-    assert target.parent == (tmp_path / "uploads" / "ops").resolve()
-    assert target.name == "report.md"
-
 
 # --- G3: signed identity ----------------------------------------------------
 
@@ -97,7 +77,7 @@ def test_policy_edited_outside_access_py_fails_closed(tmp_path):
     add_user("erin", TEST_PASSWORD, path=path)
     with open(path, encoding="utf-8") as handle:
         policy = json.load(handle)
-    policy["users"]["erin"]["grants"]["finance"] = ["query", "review"]
+    policy["users"]["erin"]["role"] = "admin"
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(policy, handle)
 
@@ -196,7 +176,7 @@ def test_old_hashes_are_upgraded_on_the_next_successful_sign_in(isolated_sign_in
     old_digest = hashlib.scrypt(TEST_PASSWORD.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32,
                                 maxmem=256 * 1024 * 1024)
     old_hash = f"scrypt$16384$8$1${salt.hex()}${old_digest.hex()}"
-    save_policy({"version": 1, "users": {"erin": {"password_hash": old_hash, "admin": False, "grants": {}}}}, policy)
+    save_policy({"users": {"erin": {"password_hash": old_hash, "role": "employee", "uid": "e1", "token_version": 0}}}, policy)
     assert needs_rehash(old_hash)
 
     assert sign_in("erin", TEST_PASSWORD, policy, audit).ok

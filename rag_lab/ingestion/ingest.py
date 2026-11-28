@@ -1,30 +1,28 @@
 #!/usr/bin/env python3
 """Parse a folder of source documents into one workspace index.
 
-Dense vectors go to ChromaDB and keywords go to a SQLite FTS5 index. Embeddings are computed
+Vectors and keywords go into one SQLite index. Embeddings are computed
 before either store is replaced, so a failed embedding call leaves the previous index in place.
 
-Clearance comes from, in order: a `clearance:` tag in a file's front matter or first line, and a
-`.clearance` file in the file's folder (or any parent up to the source root). When both exist the
-higher level wins. Untagged files are public. A malformed or unrecognized tag rejects the file.
+Who may read a file is decided by its top folder: `everyone/` (all accounts) or `admins/` (administrators).
+Anything elsewhere is not indexed, and an old clearance mark refuses the file.
 """
 import argparse
 import getpass
 import hashlib
-import json
 import logging
-import os
 import re
 import sys
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
-import yaml
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 import rag_lab.storage.workspace_manager as workspace_manager
-from rag_lab.security.access import CLEARANCE_LEVELS, DEFAULT_CLEARANCE, is_admin, prompt_second_factor, sign_in
+from rag_lab.ingestion.conflicts import find_conflicts
+from rag_lab.pipeline.text import split_prose
+from rag_lab.security.access import DEFAULT_CLEARANCE, FOLDER_CLEARANCE, prompt_second_factor, require_admin, sign_in
 from rag_lab.security.audit import record as audit_record
 from rag_lab.config import settings
 from rag_lab.security.context_sanitizer import scan_chunk
@@ -35,8 +33,6 @@ from rag_lab.retrieval.embedding_provider import (
     stored_fingerprint,
 )
 from rag_lab.ingestion.parsers import PDF_PAGE_BREAK, SUPPORTED_EXTENSIONS, extract_text_from_file, unsupported_reason
-from rag_lab.retrieval.citation import source_label
-from rag_lab.retrieval.sparse_search import delete_sparse_index, has_sparse_index, index_sparse_chunks
 from rag_lab.storage.vector_store import get_vector_store
 from rag_lab.storage.workspace_manager import ensure_base_dirs, sanitize_workspace_id
 
@@ -69,23 +65,61 @@ class IngestResult:
 # Bump when chunk text changes for the same input, so unchanged files are still re-indexed.
 # Bump when parser or chunker output changes: every workspace then re-indexes its unchanged files on the next sync.
 # v2: DOCX in document order with headings, table rows labelled by column. v3: PDFs chunked per page.
-CHUNKER_VERSION = "headings-v3"
+CHUNKER_VERSION = "sections-v7"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
-def chunk_document(text: str, splitter) -> list[str]:
-    """Split by markdown headings, then by size; every chunk starts with the headings it sits under.
+# A section longer than this is split, between units only. About 375 tokens: every candidate model reads 512.
+CHUNK_CHARS = 1500
+_LIST_ITEM = re.compile(r"^\s*(?:[-*+\u2022]|\d{1,3}[.)])\s+")
+_TABLE_ROW = re.compile(r"\S \| \S")
 
-    A chunk cut from the middle of a long section otherwise loses what it is about ("Leave requests
-    longer than two weeks..." without "# Leave Policy"), which hurts both retrieval and the answer.
+
+def _units(lines: list[str]) -> list[str]:
+    """The pieces a section may be split between: list items (with their continuation lines), table rows, paragraphs."""
+    units: list[list[str]] = []
+    open_unit = False
+    for line in lines:
+        if not line.strip():
+            open_unit = False
+            continue
+        row = bool(_TABLE_ROW.search(line))
+        if row or _LIST_ITEM.match(line) or not open_unit:
+            units.append([line.rstrip()])
+        else:
+            units[-1].append(line.rstrip())
+        open_unit = not row
+    return ["\n".join(unit) for unit in units]
+
+
+def _fitting(unit: str, budget: int) -> list[str]:
+    """A unit that is itself too long is cut between sentences, and a sentence too long between words."""
+    if len(unit) <= budget:
+        return [unit]
+    pieces: list[str] = []
+    for sentence in split_prose(" ".join(unit.split())):
+        words = sentence.split(" ")
+        while len(" ".join(words)) > budget and len(words) > 1:
+            cut = max(1, len(words) // 2)
+            pieces.extend(_fitting(" ".join(words[:cut]), budget))
+            words = words[cut:]
+        pieces.append(" ".join(words))
+    return pieces
+
+
+def chunk_document(text: str, source: str = "", max_chars: int = CHUNK_CHARS) -> list[str]:
+    """One chunk per section where it fits; a longer section is split between units, never inside one, without overlap.
+
+    Every chunk starts with the file it came from and the headings it sits under: a piece read on its own
+    ("Service: Brake bleed | Price EUR: 35") must still say what it belongs to.
     """
-    sections: list[tuple[str, list[str]]] = []
+    sections: list[tuple[list[str], list[str]]] = []
     path: list[tuple[int, str]] = []
     body: list[str] = []
 
     def flush() -> None:
         if any(line.strip() for line in body):
-            sections.append(("\n".join(f"{'#' * level} {title}" for level, title in path), list(body)))
+            sections.append(([f"{'#' * level} {title}" for level, title in path], list(body)))
         body.clear()
 
     for line in text.splitlines():
@@ -98,10 +132,19 @@ def chunk_document(text: str, splitter) -> list[str]:
             body.append(line)
     flush()
 
+    name = " ".join(re.split(r"[_\-\s]+", Path(source).stem)).strip()
     chunks: list[str] = []
-    for heading, lines in sections:
-        for piece in splitter.split_text("\n".join(lines).strip()):
-            chunks.append(f"{heading}\n{piece}" if heading else piece)
+    for headings, lines in sections:
+        header = "\n".join(([f"# File: {name}"] if name else []) + headings)
+        budget = max(max_chars - len(header) - 1, max_chars // 2)
+        piece: list[str] = []
+        for unit in (part for unit in _units(lines) for part in _fitting(unit, budget)):
+            if piece and len("\n".join([*piece, unit])) > budget:
+                chunks.append("\n".join([header, *piece]) if header else "\n".join(piece))
+                piece = []
+            piece.append(unit)
+        if piece:
+            chunks.append("\n".join([header, *piece]) if header else "\n".join(piece))
     return chunks
 
 
@@ -132,119 +175,55 @@ def _reusable_vectors(ws_id: str, fingerprint: str, manifest: dict | None, force
         return {}
 
 
-def _get_manifest_path(ws_id: str) -> Path:
-    return Path(settings.bm25_dir) / f"{ws_id}_manifest.json"
-
-
 def _load_manifest(ws_id: str) -> dict | None:
-    path = _get_manifest_path(ws_id)
-    if path.exists():
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                loaded: dict = json.load(f)
-                return loaded
-        except Exception:
-            return None
-    return None
-
-
-def _save_manifest(ws_id: str, manifest_data: dict) -> None:
-    """Write the manifest atomically. A failure is raised: without a manifest the cache cannot tell index versions apart."""
-    path = _get_manifest_path(ws_id)
-    temporary = path.with_suffix(".json.tmp")
-    with open(temporary, "w", encoding="utf-8") as f:
-        json.dump(manifest_data, f, indent=2)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(temporary, path)
+    """What the live index recorded about its sources and settings, or None."""
+    try:
+        return get_vector_store().manifest(ws_id)
+    except Exception:
+        logger.warning("Could not read the manifest of %s; indexing as new", ws_id, exc_info=True)
+        return None
 
 
 def _clear_index(ws_id: str) -> None:
-    """Remove every index artifact of a workspace: vectors, keywords, manifest, graph, and cached answers."""
+    """Remove everything the index holds about a workspace."""
     get_vector_store().delete(ws_id)
-    delete_sparse_index(ws_id, base_dir=settings.bm25_dir)
-    manifest = _get_manifest_path(ws_id)
-    if manifest.exists():
-        manifest.unlink()
-    try:
-        from rag_lab.retrieval.graph_store import delete_workspace_graph
-        delete_workspace_graph(ws_id)
-    except Exception:
-        # Never fail silently: a purge that leaves a graph behind must at least be visible in the log.
-        logger.warning("Knowledge graph for workspace %s could not be deleted; it may be stale",
-                       ws_id, exc_info=True)
-    from rag_lab.retrieval.semantic_cache import clear_workspace_cache
-
-    clear_workspace_cache(ws_id)
 
 
 def _is_indexed(ws_id: str) -> bool:
-    return _get_manifest_path(ws_id).exists() or has_sparse_index(ws_id, base_dir=settings.bm25_dir)
+    return get_vector_store().exists(ws_id)
 
 
-def _folder_default(file_path: Path, root: Path, cache: dict[Path, str | None]) -> str | None:
-    """Clearance from the nearest `.clearance` file between a document and the source root."""
-    folder = file_path.parent
-    while True:
-        if folder not in cache:
-            marker = folder / ".clearance"
-            # The cache entry is written only after the marker validates: poisoning it with None on the
-            # raise would let sibling files silently fall back to the parent's clearance (fail-open).
-            level = None
-            if marker.is_file() and not marker.is_symlink():
-                lines = [ln.strip() for ln in marker.read_text(encoding="utf-8").splitlines()
-                         if ln.strip() and not ln.strip().startswith("#")]
-                level = lines[0].lower() if lines else ""
-                if level not in CLEARANCE_LEVELS:
-                    raise ValueError(
-                        f"{marker} names clearance '{level}' (allowed: {', '.join(CLEARANCE_LEVELS)})"
-                    )
-            cache[folder] = level
-        if cache[folder] is not None:
-            return cache[folder]
-        if folder == root or folder.parent == folder:
-            return None
-        folder = folder.parent
+def _folder_clearance(relative: Path) -> str:
+    """Who may read a file is decided by its top folder and by nothing else."""
+    top = relative.parts[0] if len(relative.parts) > 1 else ""
+    if top not in FOLDER_CLEARANCE:
+        raise ValueError(f"not indexed: put it under {' or '.join(f'{name}/' for name in FOLDER_CLEARANCE)}")
+    return FOLDER_CLEARANCE[top]
 
 
-def _higher(first: str, second: str | None) -> str:
-    if second is None:
-        return first
-    return max(first, second, key=CLEARANCE_LEVELS.index)
+def _refuse_old_tags(file_path: Path, root: Path, text: str) -> None:
+    """Earlier versions marked access inside files and with `.clearance` markers. Such a mark is refused, not
+    ignored: a file once marked restricted must not become readable by everyone."""
+    front = _FRONT_MATTER.match(text)
+    tagged = _HEADER_TAG.match(text) or (front and re.search(r"(?im)^\s*[\"']?clearance[\"']?\s*:", front.group(1)))
+    marked = any((folder / ".clearance").exists() for folder in file_path.parents if folder.is_relative_to(root))
+    if tagged or marked:
+        raise ValueError("carries an old clearance mark: move it to admins/ if restricted, then remove the mark")
 
 
-def _check_level(candidate: str) -> str:
-    level = candidate.strip().lower()
-    if level not in CLEARANCE_LEVELS:
-        raise ValueError(f"invalid clearance '{level}' (allowed: {', '.join(CLEARANCE_LEVELS)})")
-    return level
+# Extracted text by file identity, so that a long-running process parses only the files that changed.
+_PARSED: dict[tuple[str, int, int, int, int], str] = {}
 
 
-def _extract_doc_clearance(raw_text: str) -> tuple[str, str]:
-    """Extract clearance tag from YAML front matter or document header, returning (clearance, body).
-
-    Fail-closed: an unrecognized level raises ValueError, and so does front matter that is not valid
-    YAML but visibly declares a clearance (it must not silently become public). Keys are matched
-    case-insensitively.
-    """
-    front = _FRONT_MATTER.match(raw_text)
-    if front:
-        block = front.group(1)
-        try:
-            parsed = yaml.safe_load(block)
-        except yaml.YAMLError:
-            if re.search(r"(?im)^\s*clearance\s*:", block):
-                raise ValueError("front matter declares a clearance but is not valid YAML; fix it") from None
-            parsed = None
-        if isinstance(parsed, dict):
-            lowered = {str(key).strip().lower(): value for key, value in parsed.items()}
-            if "clearance" in lowered:
-                return _check_level(str(lowered["clearance"])), raw_text[front.end():]
-        return DEFAULT_CLEARANCE, raw_text
-    header = _HEADER_TAG.match(raw_text)
-    if header:
-        return _check_level(header.group(1)), raw_text[header.end():]
-    return DEFAULT_CLEARANCE, raw_text
+def _extract(file_path: Path) -> str:
+    info = file_path.stat()
+    key = (str(file_path), info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    if key not in _PARSED:
+        text = extract_text_from_file(file_path)  # a failure is not remembered: it is tried again next time
+        for stale in [k for k in _PARSED if k[0] == key[0]]:
+            del _PARSED[stale]
+        _PARSED[key] = text
+    return _PARSED[key]
 
 
 def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
@@ -255,7 +234,6 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
         for path in source_path.rglob("*")
         if path.is_file() and not path.is_symlink() and not path.name.startswith(".")
     )
-    folder_cache: dict[Path, str | None] = {}
     for file_path in files:
         relative = str(file_path.relative_to(source_path))
         ext = file_path.suffix.lower()
@@ -266,55 +244,77 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
             skipped.append(f"{relative}: larger than {settings.max_source_bytes} bytes")
             continue
         try:
-            raw_content = extract_text_from_file(file_path)
+            clearance = _folder_clearance(file_path.relative_to(source_path))
+            raw_content = _extract(file_path)
             if not raw_content.replace(PDF_PAGE_BREAK, "").strip():
                 skipped.append(f"{relative}: no extractable text (a scanned PDF has no text layer)")
                 continue
-            clearance, content = _extract_doc_clearance(raw_content)
-            clearance = _higher(clearance, _folder_default(file_path, source_path, folder_cache))
+            _refuse_old_tags(file_path, source_path, raw_content)
         except Exception as exc:
             skipped.append(f"{relative}: {exc}")
             continue
         raw_docs.append({
-            "content": content,
+            "content": raw_content,
             "clearance": clearance,
             "source": relative,
-            # Hash the text as written plus the effective clearance, so changing only a tag (or a folder's
-            # .clearance file) re-indexes the file.
+            "modified": datetime.fromtimestamp(file_path.stat().st_mtime, UTC).date().isoformat(),
+            # Hashed with the clearance, so moving a file between the folders re-indexes it.
             "doc_hash": hashlib.sha256(f"{clearance}\0{raw_content}".encode("utf-8")).hexdigest(),
         })
     return raw_docs, skipped
 
 
-def _chunks_with_pages(source: str, content: str, splitter) -> tuple[list[tuple[str, int | None]], list[int]]:
+_SENTENCE_END = (".", "!", "?", ":")
+
+
+def _stitch_pages(pages: list[str]) -> set[int]:
+    """Move the rest of a sentence that runs over a page break back to the page it began on.
+
+    Only when it plainly runs over: the page ends without closing punctuation and the next one starts in lower case.
+    Changes `pages` in place and returns the numbers of the pages that now hold text from the following page.
+    """
+    crossed: set[int] = set()
+    for i in range(len(pages) - 1):
+        before, after = pages[i].rstrip(), pages[i + 1].lstrip()
+        if not before or before.endswith(_SENTENCE_END) or not after[:1].islower():
+            continue
+        end = re.search(r"[.!?](?=\s|$)", after)
+        cut = end.end() if end else len(after)
+        pages[i], pages[i + 1] = f"{before} {after[:cut]}", after[cut:].lstrip()
+        crossed.add(i + 1)
+    return crossed
+
+
+def _chunks_with_pages(source: str, content: str, max_chars: int = CHUNK_CHARS) -> tuple[list[tuple[str, int | str | None]], list[int]]:
     """Chunks with the page each came from (PDFs only), plus the pages that had no text.
 
-    A PDF is chunked page by page so a citation names an exact page; a sentence that runs across a page
-    break is therefore split there. Other formats have no pages.
+    A PDF is chunked page by page so a citation names an exact page. A sentence that runs across a page break is
+    kept whole in the first page's last chunk, which is cited with both pages. Other formats have no pages.
     """
     if not source.lower().endswith(".pdf"):
-        return [(chunk, None) for chunk in chunk_document(content, splitter)], []
-    pieces: list[tuple[str, int | None]] = []
-    blank: list[int] = []
-    for number, page in enumerate(content.split(PDF_PAGE_BREAK), 1):
-        if not page.strip():
-            blank.append(number)
-            continue
-        pieces.extend((chunk, number) for chunk in chunk_document(page, splitter))
+        return [(chunk, None) for chunk in chunk_document(content, source, max_chars)], []
+    pages = content.split(PDF_PAGE_BREAK)
+    blank = [number for number, page in enumerate(pages, 1) if not page.strip()]
+    crossed = _stitch_pages(pages)
+    pieces: list[tuple[str, int | str | None]] = []
+    for number, page in enumerate(pages, 1):
+        chunks = chunk_document(page, source, max_chars) if page.strip() else []
+        for position, chunk in enumerate(chunks, 1):
+            both = number in crossed and position == len(chunks)
+            pieces.append((chunk, f"{number}-{number + 1}" if both else number))
     return pieces, blank
 
 
 def ingest_workspace(
     workspace_id: str,
     source_dir: str,
-    chunk_size: int = 600,
-    chunk_overlap: int = 100,
+    chunk_size: int = CHUNK_CHARS,
     force: bool = False,
     actor: str = "system",
 ) -> IngestResult:
     """Index every supported file under source_dir into one workspace.
 
-    Re-running replaces that workspace's Chroma collection and BM25 file.
+    Re-running replaces that workspace's part of the index in one transaction.
     Other workspaces are left untouched.
     """
     ws_id = sanitize_workspace_id(workspace_id)
@@ -338,40 +338,6 @@ def ingest_workspace(
 
     raw_docs, skipped = _collect_documents(source_path)
 
-    # Also merge documents from the complementary workspace directory (knowledge_base <-> uploads)
-    # when source_dir is one of the managed workspace roots, so UI uploads and CLI sync never overwrite
-    # each other. When both hold the same relative path, the knowledge_base copy always wins, whichever
-    # entry point started the sync, and the shadowed copy is reported.
-    resolved_src = source_path.resolve()
-    kb_root = Path(settings.knowledge_base_dir).resolve()
-    up_root = Path(settings.uploads_dir).resolve()
-    complementary_dirs: list[Path] = []
-    source_is_uploads = resolved_src.parent == up_root
-    if source_is_uploads:
-        for disc_id, kb_dir in workspace_manager.discover_knowledge_base_workspaces():
-            if disc_id == ws_id:
-                complementary_dirs.append(Path(kb_dir))
-    elif resolved_src.parent == kb_root:
-        up_ws = Path(settings.uploads_dir) / ws_id
-        if up_ws.is_dir():
-            complementary_dirs.append(up_ws)
-
-    groups: list[tuple[str, list[dict]]] = [("uploads" if source_is_uploads else "knowledge_base", raw_docs)]
-    for comp_dir in complementary_dirs:
-        if comp_dir.is_dir() and comp_dir.resolve() != resolved_src:
-            comp_docs, comp_skipped = _collect_documents(comp_dir)
-            skipped.extend(comp_skipped)
-            groups.append(("knowledge_base" if source_is_uploads else "uploads", comp_docs))
-    groups.sort(key=lambda group: 0 if group[0] == "knowledge_base" else 1)
-
-    merged: dict[str, dict] = {}
-    for origin, docs in groups:
-        for doc in docs:
-            if doc["source"] in merged:
-                skipped.append(f"{doc['source']}: shadowed by the knowledge_base copy; the {origin} copy was not indexed")
-            else:
-                merged[doc["source"]] = doc
-    raw_docs = sorted(merged.values(), key=lambda d: d["source"])
     result.skipped = skipped
     if not raw_docs:
         if _is_indexed(ws_id):
@@ -401,15 +367,12 @@ def ingest_workspace(
         if (
             manifest.get("files") == file_hashes
             and manifest.get("chunk_size") == chunk_size
-            and manifest.get("chunk_overlap") == chunk_overlap
             and manifest.get("embedding") == fingerprint
             and manifest.get("passage_prefix") == settings.embedding_passage_prefix
-            and manifest.get("sparse_tokenizer", "porter") == settings.sparse_tokenizer
             and manifest.get("chunker") == CHUNKER_VERSION
         ):
             try:
-                fts_exists = os.path.exists(os.path.join(settings.bm25_dir, f"{ws_id}.db"))
-                if get_vector_store().exists(ws_id) and fts_exists:
+                if get_vector_store().exists(ws_id):
                     result.documents = len(raw_docs)
                     result.chunks = manifest.get("total_chunks", 0)
                     result.indexed_files = list(file_hashes.keys())
@@ -419,14 +382,13 @@ def ingest_workspace(
             except Exception:
                 logger.debug("Could not confirm the existing index for %s; re-indexing", ws_id, exc_info=True)
 
-    splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=chunk_overlap)
     chunks: list[str] = []
     metadatas: list[dict] = []
     chunk_ids: list[str] = []
     for doc_idx, doc in enumerate(raw_docs):
         doc_hash_short = doc["doc_hash"][:12]
         doc_clearance = doc.get("clearance", DEFAULT_CLEARANCE)
-        pieces, blank_pages = _chunks_with_pages(doc["source"], doc["content"], splitter)
+        pieces, blank_pages = _chunks_with_pages(doc["source"], doc["content"], chunk_size)
         if blank_pages:
             result.warnings.append(
                 f"{doc['source']}: page(s) {', '.join(map(str, blank_pages))} have no text layer (scanned?) "
@@ -439,11 +401,13 @@ def ingest_workspace(
             if not safe:
                 result.warnings.append(
                     f"{doc['source']}: chunk {chunk_idx} contains an injected-instruction pattern ({reason}); "
-                    "it will be withheld from answers"
+                    "it was not indexed"
                 )
+                continue  # never searchable, so it can never be quoted
             chunks.append(chunk_text)
             metadatas.append({
                 "source": doc["source"],
+                "modified": doc["modified"],
                 **({"page": page} if page else {}),
                 "workspace": ws_id,
                 "clearance": doc_clearance,
@@ -452,6 +416,14 @@ def ingest_workspace(
                 "doc_hash": doc_hash_short,
             })
             chunk_ids.append(cid)
+
+    conflicting: set[tuple[str, str]] = set()
+    for position, sentence, other in find_conflicts(chunks, metadatas):
+        metadatas[position].setdefault("conflicts", {})[sentence] = other
+        conflicting.add(tuple(sorted((metadatas[position]["source"], other))))  # type: ignore[arg-type]
+    for first, second in sorted(conflicting):
+        result.warnings.append(f"{first} and {second} state different figures for the same rule: keep one current "
+                               "copy; until then, answers quoting them wait for review")
 
     if not chunks:
         result.error = "Documents were read but produced no chunks."
@@ -479,61 +451,23 @@ def ingest_workspace(
     result.reused = sum(1 for text in chunks if text in stored)
     result.embedded = len(to_embed)
 
-    bm25_dir = settings.bm25_dir
+    manifest_data = {
+        "workspace_id": ws_id,
+        "files": file_hashes,
+        "chunk_size": chunk_size,
+        "embedding": fingerprint,
+        "passage_prefix": settings.embedding_passage_prefix,
+        "chunker": CHUNKER_VERSION,
+        "total_chunks": len(chunks),
+        "total_docs": len(raw_docs),
+    }
+    # Text, vectors, keywords, clearance and manifest are one transaction: a failure leaves the old index serving.
     try:
-        get_vector_store().publish(ws_id, chunk_ids, chunks, metadatas, vectors, fingerprint)
+        get_vector_store().publish(ws_id, chunk_ids, chunks, metadatas, vectors, fingerprint, manifest_data)
     except Exception as exc:
-        logger.exception("Chroma write failed for workspace %s", ws_id)
-        result.error = f"Vector index write failed: {exc}"
+        logger.exception("Index write failed for workspace %s", ws_id)
+        result.error = f"Index write failed: {exc}. The existing index was not changed."
         return result
-
-    # 2. Write SQLite FTS5 safe keyword index
-    try:
-        sources = [source_label(m.get("source", "document"), m.get("page")) for m in metadatas]
-        clearances = [m.get("clearance", DEFAULT_CLEARANCE) for m in metadatas]
-        index_sparse_chunks(ws_id, chunk_ids, sources, chunks, clearances=clearances, base_dir=bm25_dir)
-    except Exception as exc:
-        logger.exception("FTS5 keyword write failed for workspace %s", ws_id)
-        result.error = f"Keyword index write failed: {exc}"
-        return result
-
-    # 2b. Build and save Knowledge Graph for multi-hop relationship retrieval
-    try:
-        from rag_lab.ingestion.graph_builder import build_workspace_graph
-        from rag_lab.retrieval.graph_store import get_graph_path
-
-        kg = build_workspace_graph(
-            ws_id, [{"id": cid, "text": c} for cid, c in zip(chunk_ids, chunks)]
-        )
-        kg.save(get_graph_path(ws_id))
-    except Exception as exc:
-        logger.warning("Knowledge graph build failed for workspace %s: %s", ws_id, exc)
-
-    # 3. Save ingestion manifest for idempotent verification
-    try:
-        _save_manifest(ws_id, {
-            "workspace_id": ws_id,
-            "files": file_hashes,
-            "chunk_size": chunk_size,
-            "chunk_overlap": chunk_overlap,
-            "embedding": fingerprint,
-            "passage_prefix": settings.embedding_passage_prefix,
-            "sparse_tokenizer": settings.sparse_tokenizer,
-            "chunker": CHUNKER_VERSION,
-            "total_chunks": len(chunks),
-            "total_docs": len(raw_docs),
-        })
-    except OSError as exc:
-        logger.exception("Manifest write failed for workspace %s", ws_id)
-        result.error = f"Index manifest write failed: {exc}"
-        return result
-
-    # 4. Prune stale cache entries from previous index versions for this workspace
-    try:
-        from rag_lab.retrieval.semantic_cache import prune_stale_cache
-        prune_stale_cache(ws_id)
-    except Exception as exc:
-        logger.debug("Could not prune stale cache for %s: %s", ws_id, exc)
 
     result.documents = len(raw_docs)
     result.chunks = len(chunks)
@@ -554,8 +488,10 @@ def authenticate_admin(account: str) -> str:
     result = sign_in(account, password, code_prompt=prompt_second_factor)
     if not result.ok:
         raise SystemExit(f"{result.describe()} Indexing refused.")
-    if not is_admin(result.username):
-        raise SystemExit(f"'{result.username}' is not an administrator. Indexing refused.")
+    try:
+        require_admin(result.username)
+    except PermissionError as exc:
+        raise SystemExit(f"{exc} Indexing refused.") from exc
     return result.username
 
 
@@ -585,46 +521,14 @@ def _print_result(result: IngestResult) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    parser = argparse.ArgumentParser(description="Multi-tenant knowledge ingestion")
-    parser.add_argument("--workspace", required=False, help="Workspace name, for example accounting")
-    parser.add_argument("--dir", required=False, help="Directory of source documents")
-    parser.add_argument("--all", action="store_true", help="Auto-discover and sync all workspaces in knowledge_base/")
+    parser = argparse.ArgumentParser(description="Index the knowledge base (everyone/ and admins/)")
     parser.add_argument("--force", action="store_true", help="Force re-indexing even if files are unchanged")
     parser.add_argument("--as", dest="admin", required=True, metavar="ACCOUNT",
                         help="Administrator account performing the indexing (prompts for its password)")
     args = parser.parse_args(argv)
     actor = authenticate_admin(args.admin)
 
-    if args.dir and not args.workspace:
-        parser.error("--dir needs --workspace: without one it would silently sync every workspace")
-    if args.all or not args.workspace:
-        from rag_lab.storage.workspace_manager import sync_all_workspaces
-        print("Discovering and syncing all workspaces in knowledge_base/...")
-        outcomes = sync_all_workspaces(force=args.force, actor=actor)
-        if not outcomes:
-            print("No workspace directories found under knowledge_base/.")
-            sys.exit(0)
-        for ws, outcome in outcomes.items():
-            _print_result(outcome)
-        sys.exit(0 if all(o.ok for o in outcomes.values()) else 1)
-
-    if not args.dir:
-        ws_id = sanitize_workspace_id(args.workspace)
-        kb_candidate = Path(settings.knowledge_base_dir) / ws_id
-        up_candidate = Path(settings.uploads_dir) / ws_id
-        for disc_id, disc_path in workspace_manager.discover_knowledge_base_workspaces():
-            if disc_id == ws_id:
-                kb_candidate = Path(disc_path)
-                break
-        if kb_candidate.is_dir():
-            args.dir = str(kb_candidate)
-        elif up_candidate.is_dir():
-            args.dir = str(up_candidate)
-        else:
-            print(f"Error: No directory found for workspace '{args.workspace}'. Specify DIR=<path> or place files in knowledge_base/{ws_id}/.")
-            sys.exit(1)
-
-    outcome = ingest_workspace(args.workspace, args.dir, force=args.force, actor=actor)
+    outcome = workspace_manager.sync_knowledge_base(force=args.force, actor=actor)
     _print_result(outcome)
     if not outcome.ok:
         sys.exit(1)

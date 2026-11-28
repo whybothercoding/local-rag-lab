@@ -5,6 +5,8 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import os
+
 import pytest
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
@@ -174,7 +176,7 @@ def test_clean_log_and_anchors_verify(audit_path, anchor_path):
 # --- G14: retention ---------------------------------------------------------
 
 def test_default_retention_is_six_months():
-    assert settings.retention_days == 183
+    assert settings.retention_days == 90
 
 
 def test_prune_deletes_old_records_and_the_chain_still_verifies(audit_path, anchor_path):
@@ -225,35 +227,6 @@ def test_a_forged_retention_base_cannot_cover_up_truncation(audit_path, anchor_p
     assert any("retention_prune" in problem for problem in problems), problems
 
 
-def test_idle_checkpoint_threads_are_pruned_but_threads_awaiting_review_are_kept(tmp_path, rollback_index):
-    from rag_lab.pipeline.graph import workflow
-    from conftest import token_for as token
-
-    uri = f"sqlite:///{tmp_path / 'checkpoints.db'}"
-    idle = {"configurable": {"thread_id": "idle-denied"}}
-    waiting = {"configurable": {"thread_id": "awaiting-review"}}
-    with get_checkpointer(uri=uri) as saver:
-        engine = workflow.compile(checkpointer=saver)
-        engine.invoke({"workspace_id": "default", "principal_token": token("dave"),
-                       "question": "anything", "telemetry": {}}, config=idle)
-        engine.invoke({
-            "workspace_id": "default", "session_id": "awaiting-review",
-            "principal_token": token("carol"), "question": "What is the rollback SLA?",
-            "sanitized_question": "", "documents": [], "citations": [], "generation": "",
-            "intent": "", "cache_hit": False, "is_safe": True, "grade_status": "",
-            "hallucination_status": "", "relevance_status": "", "retry_count": 0,
-            "history": [], "telemetry": {}, "degraded": [],
-        }, config=waiting)
-        assert engine.get_state(waiting).next == ("human_approval",)
-
-    # A negative period makes every thread "older than the cutoff", so only the review gate can keep one.
-    removed = prune_checkpoints(-1, uri=uri)
-    assert removed == 1
-    with get_checkpointer(uri=uri) as saver:
-        assert saver.get_tuple(waiting) is not None
-        assert saver.get_tuple(idle) is None
-
-
 # --- G14: backups -----------------------------------------------------------
 
 def test_backup_verifies_excludes_keys_and_detects_tampering(tmp_path):
@@ -266,6 +239,34 @@ def test_backup_verifies_excludes_keys_and_detects_tampering(tmp_path):
     (destination / "audit.db").write_bytes((destination / "audit.db").read_bytes() + b"x")
     problems = backup.verify(destination)
     assert any("audit.db does not match" in p for p in problems)
+
+
+def test_documents_and_policy_are_backed_up_sealed_and_come_back(tmp_path, monkeypatch):
+    kb = tmp_path / "knowledge_base"
+    (kb / "everyone" / "sales").mkdir(parents=True)
+    (kb / "admins").mkdir()
+    (kb / "everyone" / "sales" / "returns.md").write_text("Returns are accepted within 30 days.")
+    (kb / "admins" / "salaries.md").write_text("The workshop lead earns 3100 euros.")
+    os.utime(kb / "admins" / "salaries.md", (1_700_000_000, 1_700_000_000))
+    (kb / "everyone" / "link.md").symlink_to(kb / "admins" / "salaries.md")
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(kb))
+
+    destination = backup.create(tmp_path / "bk")
+    assert destination.stat().st_mode & 0o777 == 0o700
+    for path in destination.iterdir():
+        assert b"3100 euros" not in path.read_bytes() and b"password_hash" not in path.read_bytes(), path.name
+
+    restored = backup.restore(destination, tmp_path / "out")
+    assert sorted(f for f in restored if f.startswith("knowledge_base/")) == [
+        "knowledge_base/admins/salaries.md", "knowledge_base/everyone/sales/returns.md"]
+    salaries = tmp_path / "out" / "knowledge_base" / "admins" / "salaries.md"
+    assert salaries.read_text() == "The workshop lead earns 3100 euros." and salaries.stat().st_mtime == 1_700_000_000
+    assert salaries.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(ValueError, match="not empty"):
+        backup.restore(destination, tmp_path / "out")
+
+    (destination / backup.DOCUMENTS).write_bytes(b"ENC1" + b"0" * 40)
+    assert any(backup.DOCUMENTS in p for p in backup.verify(destination))
 
 
 def test_backup_list_and_audit_export_cli(tmp_path, monkeypatch, capsys):
@@ -341,40 +342,6 @@ def test_verify_anchors_detects_malformed_lines_broken_chain_and_missing_fields(
     assert any("missing or invalid seq/hash fields" in p for p in problems)
 
 
-def test_audit_cli_subcommands(capsys):
-    import rag_lab.security.audit as audit
-    # 1. anchor on empty log or populated log, head, tail, verify, feedback
-    record(
-        "hitl_decision",
-        workspace_id="default",
-        session_id="s-rej",
-        data={
-            "released": False,
-            "approver": "bob",
-            "reason": "Citation mismatch",
-            "groundedness_ratio": "0.50",
-            "degraded": [],
-            "citations": ["doc.md (chunk 0)"],
-        },
-    )
-    assert audit.main(["anchor"]) == 0
-    assert "Anchored seq" in capsys.readouterr().out
-
-    assert audit.main(["head"]) == 0
-    assert len(capsys.readouterr().out.strip()) == 64
-
-    assert audit.main(["verify"]) == 0
-    assert "Chain OK" in capsys.readouterr().out
-
-    assert audit.main(["tail", "-n", "5", "--workspace", "default"]) == 0
-    assert "hitl_decision" in capsys.readouterr().out
-
-    assert audit.main(["feedback", "-n", "5", "--workspace", "default"]) == 0
-    fb_out = capsys.readouterr().out
-    assert "Citation mismatch" in fb_out
-    assert "approver=bob" in fb_out
-
-
 def test_backup_verify_edge_cases_and_cli(tmp_path, monkeypatch, capsys):
     bk_root = tmp_path / "backups"
     monkeypatch.setattr(settings, "backup_dir", str(bk_root))
@@ -429,7 +396,6 @@ def test_retention_cli(capsys):
     out = capsys.readouterr().out
     assert "Audit log: removed" in out
     assert "Checkpoints: removed" in out
-    assert "Cache: removed" in out
 
 
 def test_ui_sign_out_session_expiry_and_review_flows(rollback_index):
@@ -495,3 +461,65 @@ def test_ui_sign_out_session_expiry_and_review_flows(rollback_index):
         assert st_after.next == ()
         assert st_after.values.get("generation")
 
+
+def test_idle_checkpoint_threads_are_pruned_but_threads_awaiting_review_are_kept(tmp_path, rollback_index):
+    from rag_lab.pipeline.graph import workflow
+    from conftest import token_for as token
+
+    uri = f"sqlite:///{tmp_path / 'checkpoints.db'}"
+    idle = {"configurable": {"thread_id": "idle-denied"}}
+    waiting = {"configurable": {"thread_id": "awaiting-review"}}
+    with get_checkpointer(uri=uri) as saver:
+        engine = workflow.compile(checkpointer=saver)
+        engine.invoke({"workspace_id": "default", "principal_token": token("dave"),
+                       "question": "anything", "telemetry": {}}, config=idle)
+        engine.invoke({
+            "workspace_id": "default", "session_id": "awaiting-review",
+            "principal_token": token("carol"), "question": "What is the rollback SLA?",
+            "sanitized_question": "", "documents": [], "citations": [], "generation": "",
+            "intent": "", "is_safe": True, "grade_status": "",
+            "hallucination_status": "", "relevance_status": "", "retry_count": 0,
+            "history": [], "telemetry": {}, "degraded": [],
+        }, config=waiting)
+        assert engine.get_state(waiting).next == ("human_approval",)
+
+    # A negative period makes every thread "older than the cutoff", so only the review gate can keep one.
+    removed = prune_checkpoints(-1, uri=uri)
+    assert removed == 1
+    with get_checkpointer(uri=uri) as saver:
+        assert saver.get_tuple(waiting) is not None
+        assert saver.get_tuple(idle) is None
+
+
+def test_audit_cli_subcommands(capsys):
+    import rag_lab.security.audit as audit
+    # 1. anchor on empty log or populated log, head, tail, verify, feedback
+    record(
+        "hitl_decision",
+        workspace_id="default",
+        session_id="s-rej",
+        data={
+            "released": False,
+            "approver": "bob",
+            "reason": "Citation mismatch",
+            "groundedness_ratio": "0.50",
+            "degraded": [],
+            "citations": ["doc.md (chunk 0)"],
+        },
+    )
+    assert audit.main(["anchor"]) == 0
+    assert "Anchored seq" in capsys.readouterr().out
+
+    assert audit.main(["head"]) == 0
+    assert len(capsys.readouterr().out.strip()) == 64
+
+    assert audit.main(["verify"]) == 0
+    assert "Chain OK" in capsys.readouterr().out
+
+    assert audit.main(["tail", "-n", "5", "--workspace", "default"]) == 0
+    assert "hitl_decision" in capsys.readouterr().out
+
+    assert audit.main(["feedback", "-n", "5", "--workspace", "default"]) == 0
+    fb_out = capsys.readouterr().out
+    assert "Citation mismatch" in fb_out
+    assert "approver=bob" in fb_out

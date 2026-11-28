@@ -187,7 +187,7 @@ def _extract_pptx(file_path: Path) -> str:
             if getattr(shape, "has_table", False):
                 bits.extend(_table_lines([[cell.text or "" for cell in row.cells] for row in shape.table.rows]))
         if bits:
-            slides.append(f"Slide {index}\n" + "\n".join(bits))
+            slides.append(f"## Slide {index}\n" + "\n".join(bits))
     return "\n\n".join(slides)
 
 
@@ -201,7 +201,7 @@ def _extract_xlsx(file_path: Path) -> str:
             rows = _table_lines([["" if cell is None else str(cell) for cell in row]
                                  for row in worksheet.iter_rows(values_only=True)])
             if rows:
-                sheets.append(f"Sheet {worksheet.title}\n" + "\n".join(rows))
+                sheets.append(f"## Sheet {worksheet.title}\n" + "\n".join(rows))
         return "\n\n".join(sheets)
     finally:
         workbook.close()

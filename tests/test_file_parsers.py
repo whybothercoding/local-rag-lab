@@ -237,16 +237,14 @@ def test_table_rows_name_their_columns_even_when_cells_are_empty_or_merged(tmp_p
 
 
 def test_a_chunk_cut_from_a_table_row_carries_column_names_and_section(tmp_path: Path):
-    from langchain_text_splitters import RecursiveCharacterTextSplitter
-
     from rag_lab.ingestion.ingest import chunk_document
 
     path = tmp_path / "policy.docx"
     _messy_docx(path)
-    chunks = chunk_document(extract_text_from_file(path), RecursiveCharacterTextSplitter(chunk_size=60, chunk_overlap=10))
+    chunks = chunk_document(extract_text_from_file(path), "policy.docx", max_chars=60)
     hit = next(c for c in chunks if "240" in c)
     assert "Hotel cap EUR: 240" in hit  # the number is never separated from what it measures
-    assert hit.startswith("# Travel Policy\n## Hotel limits")  # nor from its section
+    assert hit.startswith("# File: policy\n# Travel Policy\n## Hotel limits")  # nor from its section
 
 
 def test_xlsx_sparse_rows_keep_columns_aligned(tmp_path: Path):

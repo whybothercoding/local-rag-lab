@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Apply the retention policy to the audit log and idle checkpoint threads.
 
-Default period is RETENTION_DAYS (183 days, about six months). Each run is recorded in the audit chain.
+Default period is RETENTION_DAYS (90 days). Each run is recorded in the audit chain.
 Run it on a schedule, for example from cron: make retention
 """
 import argparse
@@ -10,7 +10,6 @@ import sys
 from rag_lab.security.audit import prune
 from rag_lab.storage.checkpointer import prune_checkpoints
 from rag_lab.config import settings
-from rag_lab.retrieval.semantic_cache import prune_cache
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,8 +32,6 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:
         checkpoint_failed = True
         print(f"Checkpoints: prune skipped ({exc}).", file=sys.stderr)
-    cached = prune_cache(args.days)
-    print(f"Cache: removed {cached} expired entry(s).")
     return 1 if checkpoint_failed else 0
 
 
