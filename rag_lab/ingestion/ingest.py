@@ -65,7 +65,7 @@ class IngestResult:
 # Bump when chunk text changes for the same input, so unchanged files are still re-indexed.
 # Bump when parser or chunker output changes: every workspace then re-indexes its unchanged files on the next sync.
 # v2: DOCX in document order with headings, table rows labelled by column. v3: PDFs chunked per page.
-CHUNKER_VERSION = "sections-v7"
+CHUNKER_VERSION = "sections-v8"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 

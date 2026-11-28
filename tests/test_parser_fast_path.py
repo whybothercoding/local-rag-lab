@@ -12,7 +12,7 @@ CONTENTS = {
     "invalid-utf8": b"caf\xe9 and \xff\xfe broken bytes\n",
     "nul": b"before\x00after\n",
     "unicode-separators": "para sep more\x0bvt\x1cfs\x85nel\n".encode(),
-    "greek-german": "Η άδεια γάμου είναι 5 εργάσιμες ημέρες. Größe & Maße.\n".encode(),
+    "non-ascii": "The café’s fee is £5 – see §2.\n".encode(),
     "long-line": (b"word " * 40_000) + b"\n",
     "whitespace-only": b"  \n\t \n",
     "empty": b"",

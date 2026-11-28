@@ -264,7 +264,6 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
             else:
                 st.session_state.messages.append({
                     "role": "assistant",
-                    # The requester reads the notice in their own question's language.
                     "content": REJECTION_NOTICE,
                     "citations": [],
                 })

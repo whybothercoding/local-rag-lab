@@ -1,7 +1,6 @@
 """English word lists and text folding shared by retrieval and routing.
 
-Every comparison runs on folded text: case-folded and stripped of diacritics, so "Café" matches "cafe" and a
-document in another script still splits into words.
+Every comparison runs on folded text: case-folded and stripped of accents, so "Café" matches "cafe".
 """
 from __future__ import annotations
 
@@ -15,13 +14,13 @@ _WORD = re.compile(r"[^\W_]+")
 
 
 def fold(text: str) -> str:
-    """Case-fold and strip diacritics (NFKD, drop combining marks). ß -> ss, final ς -> σ."""
+    """Case-fold and strip accents (NFKD, drop combining marks)."""
     decomposed = unicodedata.normalize("NFKD", (text or "").casefold())
     return unicodedata.normalize("NFC", "".join(c for c in decomposed if not unicodedata.combining(c)))
 
 
 def words(text: str) -> list[str]:
-    """Folded words: letters and digits in any script, never underscores."""
+    """Folded words: letters and digits, never underscores."""
     return _WORD.findall(fold(text))
 
 
@@ -40,53 +39,13 @@ ARTICLE_NUMBERS: frozenset[str] = _folded_set("article_numbers")
 NO_INFO_MARKERS: tuple[str, ...] = tuple(sorted({fold(m) for m in _DATA["no_info_markers"]}))
 # What a refusal talks about ("the documents", "the context"), as opposed to a claim about the subject itself.
 SOURCE_WORDS: tuple[str, ...] = tuple(sorted(_folded_set("source_words")))
-_ATTRIBUTION = re.compile("^(?:" + "|".join(re.escape(fold(x)) for x in _DATA["attribution_prefixes"]) + r")\s*,?\s*")
 # Longest first, so "ing" is tried before "s".
 STEM_SUFFIXES: tuple[str, ...] = tuple(sorted(_folded_set("stem_suffixes"), key=len, reverse=True))
-
-
-def same_word(a: str, b: str) -> bool:
-    """Inflection-tolerant match of folded words: "γαμο" ~ "γαμου", "reporter" ~ "reportes", "flight" ~ "flights"."""
-    if a == b:
-        return True
-    shorter, longer = sorted((a, b), key=len)
-    if len(shorter) >= 4 and longer.startswith(shorter):
-        return True
-    common = 0
-    for x, y in zip(a, b):
-        if x != y:
-            break
-        common += 1
-    return common >= 5
 
 
 def names_the_sources(sentence: str) -> bool:
     folded = fold(sentence)
     return any(word in folded for word in SOURCE_WORDS)
-
-
-def strip_attribution(sentence: str) -> str:
-    """Drop a leading "According to the documents," so only the claim is judged."""
-    folded = fold(sentence)
-    match = _ATTRIBUTION.match(folded)
-    if not match:
-        return sentence
-    consumed = len(match.group(0))
-    if len(folded) == len(sentence):
-        rest = sentence[consumed:]
-    else:
-        # fold() expands some characters (ß -> ss), so folded offsets are not original offsets: walk
-        # the original text until its folded length covers the matched prefix.
-        used = 0
-        cut = len(sentence)
-        for index, char in enumerate(sentence):
-            used += len(fold(char))
-            if used >= consumed:
-                cut = index + 1
-                break
-        rest = sentence[cut:]
-    rest = rest.strip()
-    return rest[:1].upper() + rest[1:] if rest else sentence
 
 
 def is_no_info_sentence(sentence: str) -> bool:
