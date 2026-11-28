@@ -1,7 +1,6 @@
 import atexit
 import streamlit as st
 import json
-import time
 import uuid
 from typing import Any
 from langchain_core.runnables import RunnableConfig
@@ -17,8 +16,8 @@ from rag_lab.security.access import (
     disable_totp,
     get_user_clearance,
     is_admin,
-    is_idle_expired,
     needs_totp_enrolment,
+    refresh_token,
     load_policy,
     owns_conversation,
     recovery_codes_left,
@@ -139,7 +138,7 @@ def _sign_out(notice: str = "", revoke: bool = False) -> None:
     # in on this browser would otherwise see the previous admin's TOTP secret, recovery codes and
     # pre-filled password.
     for key in (
-        "user", "token", "last_seen", "messages", "thread_id", "current_ws", "queue_pick",
+        "user", "token", "messages", "thread_id", "current_ws", "queue_pick",
         "totp_enrolment", "recovery_codes", "new_user_pass",
         "login_code", "totp_current_code", "totp_confirm_code",
     ):
@@ -150,20 +149,19 @@ def _sign_out(notice: str = "", revoke: bool = False) -> None:
 
 
 def login_gate() -> None:
-    """Stops the script until a user holds a valid, unexpired session."""
-    token = st.session_state.get("token") or st.query_params.get("session", "")
-    if token:
-        username = verify_token(token)
-        if not username:
-            _sign_out("Your session has expired. Please sign in again.")
-        elif "last_seen" in st.session_state and is_idle_expired(st.session_state.last_seen, time.time()):
-            _sign_out("You were signed out after 30 minutes of inactivity.")
-        else:
-            st.session_state.user = username
+    """Stops the script until a user holds a valid, unexpired session.
+
+    The token is in the address, so a reload keeps the session. It is renewed on every screen update, so a link
+    left unused for 30 minutes stops working."""
+    held = st.session_state.get("token") or st.query_params.get("session", "")
+    if held:
+        token = refresh_token(held)
+        if token:
+            st.session_state.user = verify_token(token)
             st.session_state.token = token
-            st.session_state.last_seen = time.time()
             st.query_params["session"] = token
             return
+        _sign_out("Your session has ended: 30 minutes without activity, 8 hours since sign-in, or it was signed out.")
 
     st.title("Local Knowledge Hub")
     if notice := st.session_state.pop("notice", ""):
@@ -187,7 +185,6 @@ def login_gate() -> None:
         if result.ok:
             st.session_state.user = result.username
             st.session_state.token = result.token
-            st.session_state.last_seen = time.time()
             st.query_params["session"] = result.token
             st.rerun()
         message = result.describe()

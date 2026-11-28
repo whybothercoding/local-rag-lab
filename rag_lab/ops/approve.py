@@ -237,6 +237,9 @@ def main():
             return
 
         choice = input("Enter decision ('a' for approve / 'r' for reject / 'q' to abort): ").strip().lower()
+        if choice != "q" and not verify_token(approver_token):
+            # Resuming with a dead token would reject the answer, which nobody decided.
+            sys.exit("Your sign-in expired while waiting. No decision recorded; the query is still waiting for review.")
         if choice in ["a", "approve", "approved"]:
             process_decision(app, target_thread, "approved", approver_token, args.reason)
         elif choice in ["r", "reject", "rejected"]:

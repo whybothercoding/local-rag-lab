@@ -419,10 +419,12 @@ def test_ui_sign_out_session_expiry_and_review_flows(rollback_index):
     assert app.session_state["user"] == "carol"
 
     # Simulate idle timeout expiry (>30m ago)
-    app.session_state["last_seen"] = time.time() - 3600
+    from rag_lab.security.access import issue_token
+
+    app.session_state["token"] = issue_token("carol", now=time.time() - 3600)
     app.run()
     assert "user" not in app.session_state
-    assert any("30 minutes of inactivity" in i.value for i in app.info)
+    assert any("30 minutes without activity" in i.value for i in app.info)
 
     # 3. Sign in as carol, submit a query that pauses at human_approval, verify Separation of Duties,
     #    then sign out and sign in as bob (reviewer) to approve from the review queue
