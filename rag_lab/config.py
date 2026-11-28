@@ -103,9 +103,7 @@ class Settings:
     enable_reranker: bool
     models_dir: str
 
-    # Relevance gate: retrieval abstains unless the best chunk clears one of these. Calibrated on the
-    # eval calibration split (see eval/README.md): answerable questions scored similarity 0.72-0.91 and
-    # coverage 0.50-1.00; out-of-scope ones 0.42-0.54 and 0.00-0.25. The thresholds sit in those gaps.
+    # Used by the "similarity" gate, which applies when the reranker is off.
     relevance_min_similarity: float
     # Relevance gate: "reranker" (the best passage's cross-encoder logit, used when the reranker runs) or
     # "similarity" (vector similarity or word coverage).

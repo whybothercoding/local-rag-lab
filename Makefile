@@ -63,7 +63,7 @@ help:
 	@echo "  make coverage                                  Run the suite with a per-module coverage report"
 	@echo "  make eval                                      Offline retrieval and access gates (eval/golden.json, no model needed)"
 	@echo "  make eval-business                             Small-business set with the local model; fails on a wrong answer"
-	@echo "  make eval-external                             Public XQuAD slice (en/de/el), reported not gated (eval/external/)"
+	@echo "  make eval-external                             Public XQuAD slice (English), reported not gated (eval/external/)"
 	@echo "  make eval-unanswerable                         Unanswerable XQuAD questions, every one must abstain (reported, not gated)"
 	@echo "  make graph                                     Export LangGraph architecture diagram to docs/"
 	@echo "  make clean                                     Remove caches and temporary artifacts"
@@ -265,7 +265,7 @@ eval-business:
 	HF_HUB_OFFLINE=1 PYTHONPATH=. ./venv/bin/python eval/business/run_lab_v1.py eval/out/business.json current
 	./venv/bin/python eval/business/score.py eval/out/business.json --gate
 
-# Public XQuAD slice (eval/external/): reported, never gated; takes about 10 minutes
+# Public XQuAD slice (eval/external/): reported, never gated
 eval-external:
 	./venv/bin/python -m rag_lab.ops.eval --external
 

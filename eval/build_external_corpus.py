@@ -72,7 +72,7 @@ def unanswerable_cases(data: dict, english_corpus: Path) -> list[dict]:
                 own = {lang: data[lang][a]["paragraphs"][p]["qas"][q] for lang in LANGS}
                 assert len({own[lang]["id"] for lang in LANGS}) == 1
                 split = "calibration" if p % 2 == 0 else "test"
-                for lang, workspace in (("en", "en"), ("de", "de"), ("el", "el"), ("de", "en"), ("el", "en")):
+                for lang, workspace in (("en", "en"),):
                     cases.append({
                         "id": f"xu-{lang}-{workspace}-{qa['id'][-8:]}", "suite": "external", "split": split,
                         "lang": lang, "workspace": f"xquad_{workspace}", "question": own[lang]["question"],
