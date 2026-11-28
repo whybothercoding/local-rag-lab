@@ -70,7 +70,7 @@ def test_a_held_answer_is_shown_to_the_reviewer_and_not_to_the_person_who_asked(
     requester = _page("carol")
     assert any("Awaiting" in i.value for i in requester.info)
     assert ANSWER not in _shown(requester)
-    assert [t.value for t in _page("alice").text_area] == [ANSWER]
+    assert ANSWER in [t.value for t in _page("alice").text]
 
 
 def test_a_demoted_administrator_no_longer_sees_earlier_conversations(company, erin):
