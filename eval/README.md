@@ -58,7 +58,7 @@ The embedder is a quantized ONNX build. Its scores were measured on Apple silico
 A slice of XQuAD (`external/`, CC BY-SA 4.0): 179 questions over 90 Wikipedia paragraphs, plus 67 questions from articles left out of that corpus. Nobody here wrote either, and no setting was tuned on them.
 
 - **Answerable (`make eval-external`):** the gold answer text was in the passages given to the model for 179 of 179 (95% Wilson interval 0.98 to 1.00). This used the word-matching stand-in, so it measures search and reranking, not the chat model. 90 paragraphs is a small corpus.
-- **Unanswerable (`make eval-unanswerable`, real chat model, run when the models were switched):** 67 of 67 declined (0.95 to 1.00), none answered, none held.
+- **Unanswerable (`python -m rag_lab.ops.eval --unanswerable --llm`, final code, 2026-11-28):** 67 of 67 declined (0.95 to 1.00), none answered, none held.
 
 ## Not measured
 
