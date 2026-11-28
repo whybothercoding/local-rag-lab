@@ -169,9 +169,8 @@ def select_quotes(question: str, passages: list[str], transport: Any = None) -> 
     reply = _chat(SELECT_PROMPT, f"{context}\n\nQuestion: {question}", transport)
     # Anything that is not the number of a line shown is ignored: the reply can select, never add.
     chosen = _complete_lists({n for n in reply["lines"] if type(n) is int and 0 < n <= len(index)}, passages, index)
-    picked: dict[str, tuple[int, str]] = {}
-    for n in chosen:
-        position, line, section = index[n - 1]
-        picked.setdefault(line, (position, section))
-    return Selection(list(picked), list(dict.fromkeys(position for position, _ in picked.values())), list(picked.values()),
-                     skipped, reply["prompt_tokens"] >= settings.ollama_num_ctx - 8)
+    # By line number, never by text: a step that repeats is still a step, and two files may say the same thing.
+    picked = [index[n - 1] for n in chosen]
+    return Selection([line for _, line, _ in picked], list(dict.fromkeys(position for position, _, _ in picked)),
+                     [(position, section) for position, _, section in picked], skipped,
+                     reply["prompt_tokens"] >= settings.ollama_num_ctx - 8)

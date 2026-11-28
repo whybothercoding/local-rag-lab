@@ -269,3 +269,17 @@ def test_setup_shows_the_lines_that_pin_another_model(monkeypatch, capsys):
     assert ollama.main() == 1, "nothing is pinned until the reader sets it"
     out = capsys.readouterr().out
     assert "OLLAMA_MODEL=bigger:32b\nOLLAMA_MODEL_DIGEST=abc123\n" in out
+
+
+def test_a_repeated_step_is_quoted_each_time(monkeypatch):
+    _model(monkeypatch, [1, 2])
+    procedure = "# File: reset\n## Reset\n1. Switch off the power.\n2. Replace the fuse.\n3. Switch off the power."
+    assert quotes.select_quotes("q", [procedure]).quotes == [
+        "Switch off the power.", "Replace the fuse.", "Switch off the power."]
+
+
+def test_the_same_sentence_in_two_files_keeps_both_sources(monkeypatch):
+    _model(monkeypatch, [1, 2])
+    selection = quotes.select_quotes("q", ["# File: uk\n## Leave\nYou get 25 days.", "# File: de\n## Leave\nYou get 25 days."])
+    assert selection.quotes == ["You get 25 days.", "You get 25 days."]
+    assert selection.passages == [0, 1] and [position for position, _ in selection.origins] == [0, 1]
