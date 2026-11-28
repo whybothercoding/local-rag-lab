@@ -169,6 +169,32 @@ def _is_waiting_for_review(saver: BaseCheckpointSaver, thread_id: str) -> bool:
     )
 
 
+def _delete_thread(conn: sqlite3.Connection, thread_id: str) -> None:
+    conn.execute("DELETE FROM writes WHERE thread_id = ?", (thread_id,))
+    conn.execute("DELETE FROM checkpoints WHERE thread_id = ?", (thread_id,))
+
+
+def delete_threads_of(usernames: set[str], uri: str | None = None) -> int:
+    """Delete every thread these accounts started, waiting ones included. Returns the number removed."""
+    target = uri if uri is not None else settings.db_uri
+    threads = fetch_checkpoint_threads(uri=target)
+    if not threads:
+        return 0
+    removed = 0
+    with get_checkpointer(uri=target) as saver:
+        for thread_id in threads:
+            try:
+                snapshot = saver.get_tuple(cast(RunnableConfig, {"configurable": {"thread_id": thread_id}}))
+            except Exception:
+                logger.warning("Could not read thread %s; it stays until retention removes it", thread_id, exc_info=True)
+                continue
+            if snapshot and snapshot.checkpoint["channel_values"].get("principal") in usernames:
+                _delete_thread(saver.conn, thread_id)  # type: ignore[attr-defined]
+                removed += 1
+        saver.conn.commit()  # type: ignore[attr-defined]
+    return removed
+
+
 def prune_checkpoints(retention_days: int, uri: str | None = None, now: float | None = None) -> int:
     """Delete whole threads whose newest checkpoint is older than the retention period.
 
@@ -188,8 +214,7 @@ def prune_checkpoints(retention_days: int, uri: str | None = None, now: float | 
         for thread_id, newest_id in latest:
             if checkpoint_time(newest_id) >= cutoff or _is_waiting_for_review(saver, thread_id):
                 continue
-            conn.execute("DELETE FROM writes WHERE thread_id = ?", (thread_id,))
-            conn.execute("DELETE FROM checkpoints WHERE thread_id = ?", (thread_id,))
+            _delete_thread(conn, thread_id)
             removed += 1
         conn.commit()
     return removed

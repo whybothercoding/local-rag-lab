@@ -123,6 +123,8 @@ Limits, by design: English only; no OCR or layout analysis (PDF tables flatten, 
 
 `make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. An admin's own held answer is shown at once, marked unverified and audited, since nobody may approve their own. Anyone else sees their held answer only once it is approved.
 
+A conversation is shown only to the account that had it, and only while its role still reads what the conversation read: a demoted admin loses the earlier ones. Deleting an account deletes its conversations; the audit log keeps its records.
+
 | Locked out | Fix |
 |---|---|
 | Lost authenticator, has a recovery code | sign in with the code |

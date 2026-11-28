@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 import time
 
+from rag_lab.security.access import account_id
 from rag_lab.security.access import authorize
 from rag_lab.security.access import get_user_clearance
 from rag_lab.security.access import verify_token
@@ -91,6 +92,7 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
         "is_safe": True,
         "question": sanitized,
         "principal": principal,
+        "principal_uid": account_id(principal),
         "principal_clearance": get_user_clearance(principal),
         "asked_question": sanitized,
         "original_question": sanitized,
