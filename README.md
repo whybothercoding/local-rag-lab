@@ -153,6 +153,31 @@ A conversation is shown only to the account that had it, and only while its role
 - `make backup` writes documents, accounts, audit log and conversations to `backups/`, encrypted where they hold content; `make backup-verify DIR=<dir>`, `make backup-restore DIR=<dir> OUT=<empty folder>`. **Backups exclude the keys, and without the data key a backup cannot be read: keep a copy of it elsewhere.**
 - `make factory-reset` also deletes `knowledge_base/`.
 
+### Running it as a service (macOS)
+
+`make service-install` adds two LaunchAgents: the UI on `127.0.0.1:8501`, restarted if it stops, and a backup at 02:00 (or when the Mac next wakes) that is verified, followed by an audit anchor. The newest 14 backups are kept, and older ones are deleted only after a new one verifies. `make status` shows the age of the last verified backup and fails when a scheduled one is over two days old. Logs are in `data/logs/`; `make service-uninstall` removes both jobs. While the service runs, `make ui` cannot use the same port.
+
+- Set `BACKUP_DIR` in `.env` to another disk first: a backup on the same disk does not survive that disk.
+- The agents start at **login**, not at power-on. With FileVault on, someone must log in after a restart (`sudo fdesetup authrestart` covers a planned one).
+- Ollama must start at login too: turn that on in the Ollama app, or `brew services start ollama`.
+- With keys in the keychain, macOS may ask to allow access the first time the service reads them: be at the machine for the first run and the first 02:00 backup.
+
+### Restoring a backup
+
+A backup holds no keys. Fetch `access.key` and `data.key` from custody first (`make migrate-keys REVERSE=1` produces the files to keep). Then, on a stopped app, in a fresh checkout that has had `make setup` and `make models`:
+
+```bash
+mkdir -p data && cp <custody>/access.key <custody>/data.key data/
+make backup-verify DIR=<backup>
+make backup-restore DIR=<backup> OUT=<empty folder>          # decrypts documents and accounts
+cp -Rp <empty folder>/knowledge_base/. knowledge_base/        # -p keeps the file dates shown with quotes
+cp -p <empty folder>/access_policy.json .
+cp -p <backup>/audit.db <backup>/checkpoints.db data/
+cp -p <backup>/audit_anchors.jsonl data/                      # if the backup has one
+make sync ADMIN=<admin>
+make audit-verify
+```
+
 ## LAN HTTPS (optional)
 
 `make ui` serves plain HTTP on `127.0.0.1` only (`.streamlit/config.toml`). For colleagues: `brew install caddy`, run `make ui`, then `make lan-tls RAG_LAN_HOST=<name of this machine>` (port 8443, `RAG_HTTPS_PORT` changes it; stop with `make lan-tls-down`), and install the certificate from `make lan-tls-ca` (`data/caddy-root.crt`) on each device. Anyone who can read `data/caddy/` can issue certificates those devices trust. The proxy authenticates nobody. This is not a setup for internet exposure.
