@@ -43,3 +43,21 @@ def test_ordinary_figures_survive_redaction(text):
     from rag_lab.security.redaction import redact_pii
 
     assert redact_pii(text) == text
+
+
+@pytest.mark.parametrize("question", [
+    "What can you do if your laptop is stolen?",
+    "Who are you required to notify about a data breach?",
+    "How are you supposed to report an injury?",
+    "Do we send a thank you note to leavers?",
+    "Hi, can I use the gym?",
+])
+def test_a_question_with_a_greeting_phrase_in_it_still_searches_the_documents(question):
+    assert router_node({"sanitized_question": question})["intent"] == "rag"
+
+
+@pytest.mark.parametrize("greeting", [
+    "hi", "Hello there!", "thanks so much", "Thank you so much for the help!", "Who are you?", "What can you do for me?",
+])
+def test_small_talk_with_polite_filler_stays_small_talk(greeting):
+    assert router_node({"sanitized_question": greeting})["intent"] == "chitchat"

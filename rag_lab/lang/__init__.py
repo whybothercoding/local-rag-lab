@@ -31,4 +31,6 @@ def _folded_set(key: str) -> frozenset[str]:
 STOPWORDS: frozenset[str] = _folded_set("stopwords")
 CHITCHAT_WORDS: frozenset[str] = _folded_set("chitchat_words")
 CHITCHAT_PHRASES: tuple[str, ...] = tuple(sorted(" ".join(words(p)) for p in _DATA["chitchat_phrases"]))
+# Words that may surround a greeting without making it a question. On their own they are not a greeting.
+SMALLTALK_WORDS: frozenset[str] = _folded_set("smalltalk_words")
 CHITCHAT_REPLY: str = str(_DATA["chitchat_reply"])
