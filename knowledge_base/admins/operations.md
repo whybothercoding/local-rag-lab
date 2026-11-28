@@ -5,7 +5,7 @@
 `make add-user ACCOUNT=<name> ADMIN=1` creates the first administrator. Later accounts use `ADMIN=<your account>` and are employees unless `MAKE_ADMIN=1` is added.
 `make totp-enroll ADMIN=<your account>` sets up the authenticator code. Until it is set up, an administrator cannot manage or review.
 `make set-role`, `make set-password` and `make delete-user` change accounts. A change signs the account out.
-`make recover ACCOUNT=<name>` helps a locked-out sole administrator at the server's own terminal.
+`make recover ACCOUNT=<name> RESET_PASSWORD=1` or `RESET_TOTP=1` helps a locked-out sole administrator at the server's own terminal.
 
 ## Documents
 
