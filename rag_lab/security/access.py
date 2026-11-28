@@ -746,7 +746,7 @@ def owns_conversation(username: str, values: dict[str, Any], path: str | None = 
 def allowed_clearances(user_clearance: str) -> list[str]:
     """Return list of clearance levels a user with user_clearance is authorized to view.
 
-    Clearances are hierarchical: secret >= confidential >= internal >= public.
+    There are two levels, and secret includes public.
     """
     clean = user_clearance.strip().lower() if user_clearance else DEFAULT_CLEARANCE
     if clean not in CLEARANCE_LEVELS:
