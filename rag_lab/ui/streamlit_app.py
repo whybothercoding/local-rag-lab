@@ -246,10 +246,12 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
         return True
 
     # Below this line only a reviewer: a held answer is not released to anyone else, the person who asked included.
-    st.text_area("Candidate Output", value=state.values.get("generation", ""), height=130,
-                 disabled=True, key=f"candidate-{thread_id}")
+    # Each line with the file and date it comes from: a reviewer choosing between two versions needs both.
+    st.caption("Candidate answer:")
+    with st.container(border=True):
+        render_answer(state.values.get("generation", ""), state.values.get("quotes"))
     render_citations(state.values.get("citations", []))
-    render_degraded(state.values.get("degraded", []))
+    render_degraded([note for note in state.values.get("degraded", []) if note not in review_reasons])
 
     reason = st.text_input("Reason (optional, recorded in the audit log)", key=f"reason-{thread_id}").strip()
     st.caption(f"Your decision will be recorded under **{user}**.")
@@ -260,8 +262,7 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
     if approve_clicked or reject_clicked:
         decision = "approved" if approve_clicked else "rejected"
         resume = {"decision": decision, "approver_token": st.session_state.token, "reason": reason}
-        for _ in engine.stream(Command(resume=resume), config=config):
-            pass
+        turns.decide(engine, Command(resume=resume), config)
         if thread_id == st.session_state.thread_id:
             final_state = engine.get_state(config)
             if decision == "approved":
@@ -282,6 +283,14 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
     return True
 
 
+def queue_title(engine, thread_id: str) -> str:
+    """Who asked what. It ends in the id's last letters: the browser names a pick by its title, so none may repeat."""
+    values = engine.get_state({"configurable": {"thread_id": thread_id}}).values
+    question = values.get("asked_question") or values.get("sanitized_question", "")
+    short = f"{question[:35]}..." if len(question) > 35 else question
+    return f"{values.get('principal', '?')}: {short} · {thread_id[-4:]}"
+
+
 def review_queue(engine, ws_id: str, user: str, own_thread: str) -> None:
     """Reviewers see other users' paused queries for the active workspace within their clearance."""
     if not authorize(user, ws_id, "review"):
@@ -294,7 +303,8 @@ def review_queue(engine, ws_id: str, user: str, own_thread: str) -> None:
     if not pending:
         return
     with st.expander(f"Review queue: {len(pending)} awaiting decision", expanded=True):
-        choice = st.selectbox("Select a query to review", pending, key="queue_pick")
+        titles = {tid: queue_title(engine, tid) for tid in pending}
+        choice = st.selectbox("Select a query to review", pending, format_func=titles.__getitem__, key="queue_pick")
         pending_review_panel(engine, choice, ws_id, user)
 
 
@@ -573,6 +583,10 @@ if admin:
 
     # 1b. Add New User Account
     with st.sidebar.expander("Add User Account (Admin)"):
+        # Emptied once the account exists, before the fields are drawn: an initial password must not stay readable.
+        if st.session_state.pop("clear_new_user", False):
+            st.session_state.new_user_name = ""
+            st.session_state.new_user_pass = ""
         new_u_name = st.text_input("New Username", key="new_user_name").strip()
         new_u_pass = st.text_input("Initial Password (min 12 chars)", type="password", key="new_user_pass")
         new_u_role = st.selectbox("Role", ["employee", "admin"], key="new_user_role")
@@ -580,6 +594,7 @@ if admin:
             try:
                 add_user(new_u_name, new_u_pass, admin=new_u_role == "admin", actor=user)
                 st.session_state.account_notice = f"Created {new_u_role} '{new_u_name.lower()}'."
+                st.session_state.clear_new_user = True
                 st.rerun()
             except (ValueError, PermissionError) as exc:
                 st.error(str(exc))

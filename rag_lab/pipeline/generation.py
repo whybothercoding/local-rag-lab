@@ -40,7 +40,9 @@ def _sourced_quotes(selection: Selection, citations: list[str], ws_id: str) -> t
         found.append({"text": text, "source": source, "section": section, "modified": str(meta.get("modified", ""))})
         other = meta.get("conflicts", {}).get(text)
         if other:
-            notes.append(f"conflicting_versions: {meta.get('source', source)} and {other} state different figures")
+            # Named in a fixed order, so two lines that conflict with each other give one note, not two.
+            first, second = sorted((str(meta.get("source", source)), str(other)))
+            notes.append(f"conflicting_versions: {first} and {second} state different figures")
     return found, list(dict.fromkeys(notes))
 
 

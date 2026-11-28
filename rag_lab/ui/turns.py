@@ -31,6 +31,15 @@ def ask(engine: Any, inputs: dict[str, Any], config: Any) -> None:
             pass
 
 
+def decide(engine: Any, command: Any, config: Any) -> None:
+    """Resume a held answer with a reviewer's decision, unless it has been decided meanwhile."""
+    with _lock(config):
+        state = engine.get_state(config)
+        if state.next == ("human_approval",) and not unfinished(state):
+            for _ in engine.stream(command, config=config):
+                pass
+
+
 def finish(engine: Any, config: Any, turn_id: str) -> None:
     """Complete this question's run if it was stopped. Waits for a run still in progress, then looks again."""
     lock = _lock(config)
