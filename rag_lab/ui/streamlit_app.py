@@ -20,6 +20,7 @@ from rag_lab.security.access import (
     is_idle_expired,
     needs_totp_enrolment,
     load_policy,
+    owns_conversation,
     recovery_codes_left,
     regenerate_recovery_codes,
     revoke_sessions,
@@ -318,7 +319,7 @@ def load_user_threads(engine, username: str, ws_id: str) -> list[dict]:
             continue
         try:
             state = engine.get_state({"configurable": {"thread_id": tid}})
-            if state.values and state.values.get("principal") == username:
+            if state.values and owns_conversation(username, state.values):
                 q = (
                     state.values.get("asked_question")
                     or state.values.get("original_question")

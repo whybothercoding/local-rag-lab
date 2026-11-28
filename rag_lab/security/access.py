@@ -720,6 +720,19 @@ def get_user_clearance(username: str, path: str | None = None) -> str:
     return ROLE_CLEARANCE.get(role_of(user) or "", DEFAULT_CLEARANCE)
 
 
+def account_id(username: str, path: str | None = None) -> str:
+    """The permanent id of one account, or "" for none. A recreated account of the same name gets another."""
+    return str((load_policy(path)["users"].get(username) or {}).get("uid", ""))
+
+
+def owns_conversation(username: str, values: dict[str, Any], path: str | None = None) -> bool:
+    """True when a saved conversation is this account's own and its role still reads what the conversation read.
+    A conversation that records no account id is shown to nobody."""
+    uid = account_id(username, path)
+    return bool(uid) and values.get("principal") == username and values.get("principal_uid") == uid and clearance_covers(
+        get_user_clearance(username, path), str(values.get("principal_clearance", "")))
+
+
 def allowed_clearances(user_clearance: str) -> list[str]:
     """Return list of clearance levels a user with user_clearance is authorized to view.
 
@@ -845,8 +858,10 @@ def set_role(username: str, role: str, path: str | None = None, actor: str | Non
     _audit("role_changed", who, {"username": name, "from": previous, "to": clean})
 
 
-def delete_user(username: str, path: str | None = None, actor: str | None = None) -> None:
-    """Permanently delete a user account. The last administrator stays."""
+def delete_user(username: str, path: str | None = None, actor: str | None = None) -> int | None:
+    """Permanently delete a user account and its conversations. The last administrator stays.
+
+    Returns how many conversations were removed, or None when they could not be."""
     name = _normalize_username(username)
     who = _authorize_change(actor, path)
 
@@ -856,20 +871,39 @@ def delete_user(username: str, path: str | None = None, actor: str | None = None
         del policy["users"][name]
 
     _update(path, mutate)
-    _audit("user_deleted", who, {"username": name})
+    removed = _delete_conversations({name})
+    _audit("user_deleted", who, {"username": name, "conversations_removed": removed})
+    return removed
 
 
-def reset_users(path: str | None = None, actor: str | None = None) -> None:
-    """Permanently delete all user accounts."""
+def reset_users(path: str | None = None, actor: str | None = None) -> int | None:
+    """Permanently delete all user accounts and their conversations. Returns as delete_user does."""
     who = _authorize_change(actor, path)
 
-    def mutate(policy: dict[str, Any]) -> int:
-        count = len(policy["users"])
+    def mutate(policy: dict[str, Any]) -> set[str]:
+        names = set(policy["users"])
         policy["users"] = {}
-        return count
+        return names
 
-    removed = _update(path, mutate)
-    _audit("users_reset", who, {"removed": removed})
+    names = _update(path, mutate)
+    removed = _delete_conversations(names)
+    _audit("users_reset", who, {"removed": len(names), "conversations_removed": removed})
+    return removed
+
+
+def _delete_conversations(names: set[str]) -> int | None:
+    """A deleted account's questions and answers are not kept. The audit log keeps its records.
+
+    The account is already gone when this runs, so a failure is reported, not raised: owns_conversation() hides
+    what stays, and retention removes it."""
+    from rag_lab.storage.checkpointer import delete_threads_of
+
+    try:
+        return delete_threads_of(names)
+    except Exception as exc:
+        print(f"Warning: conversations could not be removed ({exc}). They are hidden, and retention removes them.",
+              file=sys.stderr)
+        return None
 
 
 def list_users(path: str | None = None) -> list[dict[str, Any]]:
@@ -1003,13 +1037,13 @@ def main(argv: list[str] | None = None) -> int:
             revoke_sessions(args.username, actor=actor)
             print(f"All sessions for '{args.username.lower()}' were revoked.")
         elif args.command == "delete-user":
-            if not args.yes and not _confirm(f"Are you sure you want to delete user '{args.username}'? [y/N]: "):
+            if not args.yes and not _confirm(f"Delete user '{args.username}' and their conversations? [y/N]: "):
                 print("Deletion cancelled.")
                 return 0
             delete_user(args.username, actor=actor)
             print(f"Deleted user '{args.username.lower()}'.")
         elif args.command == "reset-users":
-            if not args.yes and not _confirm("Are you sure you want to delete ALL user accounts? [y/N]: "):
+            if not args.yes and not _confirm("Delete ALL user accounts and their conversations? [y/N]: "):
                 print("Reset cancelled.")
                 return 0
             reset_users(actor=actor)

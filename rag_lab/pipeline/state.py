@@ -13,6 +13,8 @@ class GraphState(TypedDict, total=False):
     session_id: str
     principal_token: str
     principal: str
+    # The account's permanent id: a name can be used again by another account.
+    principal_uid: str
     question: str
     # The user's literal (redacted) question, for the reviewer, the audit trail, and the UI.
     asked_question: str
