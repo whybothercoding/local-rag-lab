@@ -5,6 +5,7 @@ produced some other way.
 """
 from __future__ import annotations
 
+import subprocess
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -103,11 +104,16 @@ def ollama_models(base_url: str | None = None, timeout_sec: float = 0.5) -> set[
 
 
 def main() -> int:
-    """Say whether the installed chat model is the pinned one (used by `make ollama-setup`)."""
+    """Fetch the chat model only when it is not installed, then say whether it is the pinned one.
+
+    Never pull over an installed model: the registry tag may have moved, and the measured weights would be replaced.
+    """
     try:
         with httpx.Client(timeout=5) as client:
+            if not model_digest(settings.ollama_base_url, settings.chat_model, client):
+                subprocess.run(["ollama", "pull", settings.chat_model], check=True)
             verify_chat_model(client)
-    except (ModelUnavailableError, httpx.HTTPError, ValueError) as exc:
+    except (ModelUnavailableError, httpx.HTTPError, ValueError, OSError, subprocess.CalledProcessError) as exc:
         print(f"Chat model check failed: {exc}")
         return 1
     print(f"{settings.chat_model} matches its pinned digest.")

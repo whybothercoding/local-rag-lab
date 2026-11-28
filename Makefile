@@ -9,8 +9,8 @@ help:
 	@echo "  make setup                                     Create venv and install Python dependencies"
 	@echo "  make models                          Download and verify the pinned models"
 	@echo "  make verify-models               Verify cached ONNX model SHA-256 hashes offline"
-	@echo "  make ollama-pull                               Pull the chat model"
-	@echo "  make ollama-setup                              Install Ollama if missing, pull the chat model, check its digest"
+	@echo "  make ollama-pull                               Pull the chat model if absent and check its digest"
+	@echo "  make ollama-setup                              Install Ollama if missing, then ollama-pull"
 	@echo "  make lan-tls                                   Optional HTTPS for the UI on the LAN (native Caddy, README.md)"
 	@echo "  make lan-tls-down                              Stop the LAN TLS proxy"
 	@echo "  make lan-tls-ca                                Export Caddy's local root certificate for client devices"
@@ -108,16 +108,16 @@ lan-tls-ca:
 
 # 5. Optional: pull the Ollama chat model (name resolved by config.py, so .env applies). Embeddings are in-process ONNX.
 ollama-pull:
-	ollama pull "$$(./venv/bin/python -c 'from rag_lab import config; print(config.settings.chat_model)')"
+	./venv/bin/python -m rag_lab.pipeline.ollama
 
-# Install Ollama when missing (Homebrew), fetch the chat model and check it is the pinned one. NO_OLLAMA=1 skips.
+# Install Ollama when missing (Homebrew), fetch the chat model if absent and check it is the pinned one. NO_OLLAMA=1 skips.
 ollama-setup:
 	@if [ -n "$(NO_OLLAMA)" ]; then echo "Skipping Ollama."; exit 0; fi; \
 	if ! command -v ollama >/dev/null; then \
 		command -v brew >/dev/null || { echo "Install Ollama from https://ollama.com/download, then run 'make ollama-setup'."; exit 1; }; \
 		brew install ollama && brew services start ollama && sleep 5; \
 	fi; \
-	$(MAKE) --no-print-directory ollama-pull && ./venv/bin/python -m rag_lab.pipeline.ollama
+	./venv/bin/python -m rag_lab.pipeline.ollama
 
 # 6. Run the test suite
 test:
