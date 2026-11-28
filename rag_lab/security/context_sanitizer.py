@@ -5,6 +5,7 @@ indexed, so it can never be quoted to anyone.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
 from pathlib import Path
@@ -30,6 +31,10 @@ def _load_patterns(path: Path = PATTERNS_PATH) -> tuple[list[tuple[re.Pattern[st
 
 
 _INJECTION_PATTERNS, _DOCUMENT_ONLY_REASONS = _load_patterns()
+# Of the list as loaded: an index built with another one screened its passages differently.
+PATTERNS_FINGERPRINT = hashlib.sha256(
+    "\n".join(f"{reason}\t{pattern.pattern}" for pattern, reason in _INJECTION_PATTERNS).encode("utf-8")
+).hexdigest()
 
 
 _INVISIBLE = dict.fromkeys(
