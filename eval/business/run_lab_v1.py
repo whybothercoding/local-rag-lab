@@ -26,13 +26,16 @@ def provenance(label: str) -> dict:
         return subprocess.run(cmd, capture_output=True, text=True, check=True, cwd=HERE).stdout.strip()
 
     import rag_lab
+    from rag_lab.config import settings
 
     root = Path(rag_lab.__file__).resolve().parents[1]
     if label == "lab-v1" and subprocess.run(["git", "-C", str(root), "diff", "--quiet", "lab-v1", "--", "rag_lab"]).returncode:
         raise SystemExit(f"rag_lab under {root} differs from lab-v1: this would not be the baseline")
-    model = next(line.split()[1] for line in out("ollama", "list").splitlines() if line.startswith("qwen3:8b"))
+    name = settings.chat_model
+    model = next(line.split()[1] for line in out("ollama", "list").splitlines()
+                 if line.split()[:1] in ([name], [f"{name}:latest"]))
     return {"lab_v1": out("git", "rev-parse", "lab-v1^{commit}"), "head": out("git", "rev-parse", "HEAD"), "ollama": out("ollama", "--version"),
-            "model": f"qwen3:8b {model}"}
+            "model": f"{name} {model}"}
 
 
 def main() -> None:
