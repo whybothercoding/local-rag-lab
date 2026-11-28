@@ -234,7 +234,7 @@ def _verify_artifacts(artifacts):
     from rag_lab.security.vault import EncryptedSerde, bind_thread, open_text
 
     policy, audit, anchors, sealed_text, checkpoint = artifacts
-    assert load_policy(policy)["users"]["alice"]["role"] == "owner", "the policy still verifies"
+    assert load_policy(policy)["users"]["alice"]["role"] == "admin", "the policy still verifies"
     result = sign_in("alice", TEST_PASSWORD, policy, audit)
     assert result.ok and verify_token(result.token, path=policy) == "alice", "tokens still verify"
     assert authorize("alice", "ops", "query", policy)

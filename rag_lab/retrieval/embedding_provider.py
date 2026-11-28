@@ -1,15 +1,10 @@
 """The embedding adapter for dense vector retrieval: an in-process ONNX runtime (`fastembed`).
 
-It needs no daemon and no network, and its weights are pinned by SHA-256 (model_integrity.py). An
-Ollama embedding path existed until it was measured and dropped. The reasons, strongest first: with it
-the pipeline's multilingual gates fail (retrieval recall 0.75, abstention accuracy 0.27, both required
->= 0.9) because every threshold is calibrated for the ONNX model; its model cannot be hash-pinned; and
-it took about 2.5 times as long per query. Retrieval quality was close (recall@1 0.90 against 0.93, a
-three-case difference of 91, recall@3 1.00 for both) and is not a reason: as integrated it never added
-the task prefixes nomic-embed-text expects, so that gap says nothing about the model itself.
+It needs no daemon and no network, and its weights are pinned by SHA-256 (model_integrity.py). An Ollama embedding path was measured and dropped: its model cannot be hash-pinned and it was slower
+(eval/README.md).
 
 Models never switch automatically: they produce vectors of different sizes. Changing the model
-(MODEL_PROFILE, FASTEMBED_MODEL) is a deliberate setting followed by `make calibrate-models` and a
+FASTEMBED_MODEL is a deliberate setting followed by measuring the cutoffs again and a
 re-index (`make sync FORCE=1`). The fingerprint of the model that built an index is stored with it,
 and retrieval refuses to query across a mismatch.
 """
@@ -97,12 +92,12 @@ class LocalFastEmbeddings(Embeddings):
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        # Models such as e5 expect a "passage: " / "query: " prefix (settings, from the model profile).
+        # Models such as e5 expect a "passage: " / "query: " prefix (settings).
         vectors = self.model.embed([settings.embedding_passage_prefix + text for text in texts])
         return [vec.tolist() for vec in vectors]
 
     def embed_query(self, text: str) -> list[float]:
-        # One question is embedded several times per turn (cache lookup, router, retrieval, cache store). The model
+        # One question is embedded several times per turn (retrieval, relevance gate). The model
         # is deterministic, so the vector is remembered, keyed by what determines it: model, prefix and text.
         key = (self.model_name, settings.embedding_query_prefix, text)
         with _QUERY_VECTORS_LOCK:

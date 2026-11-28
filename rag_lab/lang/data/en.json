@@ -117,21 +117,10 @@
   "chitchat_phrases": [
     "who are you",
     "what can you do",
-    "thank you"
+    "thank you",
+    "how are you"
   ],
-  "chitchat_examples": [
-    "hello",
-    "hi there",
-    "good morning",
-    "how are you?",
-    "thanks a lot",
-    "who are you?",
-    "what can you do?",
-    "nice to meet you",
-    "goodbye",
-    "have a nice day"
-  ],
-  "chitchat_reply": "Hello! I am your local knowledge assistant. Ask me anything about the documents in this workspace.",
+  "chitchat_reply": "Hello! I am your local knowledge assistant. Ask me anything about the company documents.",
   "no_info_markers": [
     "could not find",
     "do not contain",
@@ -155,19 +144,6 @@
     "not state",
     "provide no",
     "provides no"
-  ],
-  "detect_words": [
-    "a",
-    "is",
-    "the",
-    "are",
-    "of",
-    "to",
-    "and",
-    "can",
-    "it",
-    "my",
-    "be"
   ],
   "source_words": [
     "document",

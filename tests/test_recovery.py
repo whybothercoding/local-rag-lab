@@ -1,10 +1,9 @@
-"""Lockout recovery: every way an owner or administrator can lose access has an administrator-run fix.
+"""Lockout recovery: every way an account can lose access has a fix.
 
   lost authenticator, has a recovery code ... the user (test_totp)
-  lost authenticator and codes, an admin ... an owner            (test_totp, and here for owner -> owner)
-  lost authenticator, a sole owner ......... the machine operator (make recover)
-  forgot the password, a member/admin ...... any admin / an owner (an owner's: an owner only)
-  forgot the password, a sole owner ........ the machine operator (make recover)
+  lost authenticator and codes ............. another admin (here and in test_totp)
+  lost authenticator, a sole admin ......... the machine operator (make recover)
+  forgot the password ...................... any admin; a sole admin: the machine operator (make recover)
 """
 import json
 import shutil
@@ -38,7 +37,7 @@ def policy(tmp_path, monkeypatch):
     path = str(tmp_path / "access_policy.json")
     monkeypatch.setattr(settings, "access_policy_path", path)
     add_user("root", TEST_PASSWORD, admin=True, path=path)
-    add_user("ann", TEST_PASSWORD, role="member", path=path)
+    add_user("ann", TEST_PASSWORD, path=path)
     return path
 
 
@@ -65,7 +64,7 @@ def test_a_sole_owner_who_lost_the_authenticator_and_the_codes_is_recovered(poli
     assert not totp_enabled("root", policy)
     assert sign_in("root", TEST_PASSWORD, policy).ok, "the password still works"
     assert verify_token(session, path=policy) == "", "old sessions end"
-    assert load_policy(policy)["users"]["root"]["role"] == "owner" and "ann" in load_policy(policy)["users"]
+    assert load_policy(policy)["users"]["root"]["role"] == "admin" and "ann" in load_policy(policy)["users"]
 
 
 def test_a_sole_owner_who_forgot_the_password_is_recovered_and_keeps_the_second_factor(policy):
@@ -178,43 +177,16 @@ def test_a_weak_new_password_is_refused_before_anything_changes(policy, terminal
 
 # --- everyone else: an administrator fixes it -----------------------------------------------------------
 
-def test_an_owner_resets_another_owners_second_factor(policy):
-    add_user("bea", TEST_PASSWORD, role="owner", path=policy, actor="root")
+def test_an_admin_resets_another_accounts_second_factor_and_password(policy):
+    add_user("bea", TEST_PASSWORD, admin=True, path=policy, actor="root")
     enrol(policy, "bea")
+    with pytest.raises(PermissionError):
+        disable_totp("bea", None, path=policy, actor="ann")
+    with pytest.raises(PermissionError):
+        set_password("bea", NEW_PASSWORD, path=policy, actor="ann")
     disable_totp("bea", None, path=policy, actor="root")
-    assert not totp_enabled("bea", policy) and sign_in("bea", TEST_PASSWORD, policy).ok
-
-
-def test_an_admin_who_lost_the_authenticator_is_reset_by_an_owner_and_not_by_a_peer(policy):
-    add_user("bea", TEST_PASSWORD, admin=True, path=policy, actor="root")
-    add_user("cy", TEST_PASSWORD, admin=True, path=policy, actor="root")
-    enrol(policy, "bea")
-    with pytest.raises(PermissionError, match="Only an owner"):
-        disable_totp("bea", None, path=policy, actor="cy")
-    disable_totp("bea", None, path=policy, actor="root")
-    assert not totp_enabled("bea", policy)
-
-
-def test_an_admin_cannot_reset_an_owners_password_but_an_owner_can(policy):
-    """Otherwise any administrator could take over the account the owner rule protects (and sidestep a missing 2FA)."""
-    add_user("bea", TEST_PASSWORD, admin=True, path=policy, actor="root")
-    add_user("bob", TEST_PASSWORD, role="owner", path=policy, actor="root")
-    with pytest.raises(PermissionError, match="Only an owner can reset an owner's password"):
-        set_password("root", NEW_PASSWORD, path=policy, actor="bea")
-    assert sign_in("root", TEST_PASSWORD, policy).ok, "untouched"
-
-    set_password("bob", NEW_PASSWORD, path=policy, actor="root")  # an owner resets another owner
-    set_password("bea", NEW_PASSWORD, path=policy, actor="root")  # an owner resets an admin
-    set_password("root", "yet-another-passphrase-9931", path=policy, actor="root")  # and their own
-    assert sign_in("bob", NEW_PASSWORD, policy).ok and sign_in("bea", NEW_PASSWORD, policy).ok
-
-
-def test_any_admin_still_resets_a_members_or_a_peer_admins_password(policy):
-    add_user("bea", TEST_PASSWORD, admin=True, path=policy, actor="root")
-    add_user("cy", TEST_PASSWORD, admin=True, path=policy, actor="root")
-    set_password("ann", NEW_PASSWORD, path=policy, actor="bea")
-    set_password("cy", NEW_PASSWORD, path=policy, actor="bea")
-    assert sign_in("ann", NEW_PASSWORD, policy).ok and sign_in("cy", NEW_PASSWORD, policy).ok
+    set_password("bea", NEW_PASSWORD, path=policy, actor="root")
+    assert sign_in("bea", NEW_PASSWORD, policy).ok
 
 
 def test_a_backup_of_the_policy_is_not_a_recovery_plan(policy, tmp_path):

@@ -1,6 +1,6 @@
 """Language heuristics shared by retrieval and grading: content words, coverage, and stated numbers.
 
-Everything compares folded words (rag_lab.lang): any script, case- and accent-insensitive.
+Everything compares folded words (rag_lab.lang), case- and accent-insensitive.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import re
 
 from rag_lab.lang import (
     ARTICLE_NUMBERS, NUMBER_WORDS, STEM_SUFFIXES, STOPWORDS, fold, is_no_info_sentence, names_the_sources,
-    replace_compound_numbers, words,
+    words,
 )
 
 # Folded words in any script (see rag_lab.lang): kept under this name for the graders and the router.
@@ -26,7 +26,7 @@ _LIST_MARKER = re.compile(r"(?m)^\s*\d+[.)]\s")
 
 def _numbers(text: str, *, include_one: bool = True) -> set[str]:
     """Numbers in a text, with spelled-out ones folded to digits ("five" == "5", "1,000" == "1000")."""
-    lowered = replace_compound_numbers(re.sub(r"(?<=\d),(?=\d{3}\b)", "", fold(text)))
+    lowered = re.sub(r"(?<=\d),(?=\d{3}\b)", "", fold(text))
     found = {m.rstrip(".,:") for m in _NUMBER.findall(lowered)}
     found |= {
         NUMBER_WORDS[w]

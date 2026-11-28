@@ -1,11 +1,6 @@
-"""Checkpointer factory supporting embedded SQLite (zero-ops default) and PostgreSQL.
+"""The checkpoint store: embedded SQLite, with Write-Ahead Logging and a busy timeout for concurrent sessions.
 
-When DB_URI is empty or starts with 'sqlite://', an embedded SQLite database is used
-with Write-Ahead Logging (WAL) and busy timeout enabled for concurrency.
-When DB_URI starts with 'postgresql://' or 'postgres://', PostgreSQL connection pooling
-via psycopg-pool is used.
-
-Checkpoint state is sealed at rest with EncryptedSerde (see vault.py) for both backends.
+Checkpoint state is sealed at rest with EncryptedSerde (see vault.py).
 """
 from __future__ import annotations
 
@@ -28,15 +23,12 @@ logger = logging.getLogger("checkpointer")
 _UUID6_EPOCH_OFFSET = 0x01B21DD213814000  # 100 ns ticks from 1582-10-15 to 1970-01-01
 
 
-def is_postgres_uri(uri: str | None = None) -> bool:
-    """Return True if the URI specifies a PostgreSQL connection."""
-    target = uri if uri is not None else settings.db_uri
-    return target.startswith(("postgresql://", "postgres://"))
-
-
 def get_sqlite_path(uri: str | None = None) -> str:
     """Resolve and ensure parent directories for SQLite checkpoint file."""
     target = uri if uri is not None else settings.db_uri
+    if "://" in target and not target.startswith("sqlite://"):
+        # A leftover server URI must not silently become the default file.
+        raise ValueError("DB_URI must be a sqlite:/// path; other databases are not supported.")
     if target.startswith("sqlite:///"):
         raw_path = target[len("sqlite:///"):]
     elif target.startswith("sqlite://"):
@@ -94,48 +86,17 @@ def _bound_sqlite_saver(conn: sqlite3.Connection) -> BaseCheckpointSaver:
     return BoundSqliteSaver(conn, serde=EncryptedSerde())
 
 
-def _bound_postgres_saver(pool) -> BaseCheckpointSaver:
-    from langgraph.checkpoint.postgres import PostgresSaver
-
-    class BoundPostgresSaver(_ThreadBound, PostgresSaver):
-        pass
-
-    return BoundPostgresSaver(pool, serde=EncryptedSerde())  # type: ignore[arg-type]
-
-
-# The connection or pool each open checkpointer owns, closed by close_checkpointer.
+# The connection each open checkpointer owns, closed by close_checkpointer.
 _OWNED: dict[int, object] = {}
 
 
-def open_checkpointer(uri: str | None = None, max_pool_size: int | None = None) -> BaseCheckpointSaver:
+def open_checkpointer(uri: str | None = None) -> BaseCheckpointSaver:
     """Open an initialized, encrypting checkpointer that stays open until close_checkpointer.
 
-    For long-lived processes (the UI server): one SQLite connection or one PostgreSQL pool serves every
-    request instead of being opened per request. SqliteSaver serializes access to its connection with
-    its own lock, and the pool hands each request its own connection, so both are safe to share.
+    For long-lived processes (the UI server): one SQLite connection serves every request. SqliteSaver serializes
+    access to its connection with its own lock, so it is safe to share.
     """
-    max_pool_size = settings.checkpoint_pool_size if max_pool_size is None else max_pool_size
     target = uri if uri is not None else settings.db_uri
-
-    if is_postgres_uri(target):
-        from psycopg_pool import ConnectionPool
-
-        if max_pool_size < 1:
-            raise ValueError(f"CHECKPOINT_POOL_SIZE must be at least 1, got {max_pool_size}")
-        # One idle connection, growing on demand: psycopg_pool's default min_size (4) would also reject
-        # any CHECKPOINT_POOL_SIZE below 4.
-        pool = ConnectionPool(
-            conninfo=target, min_size=1, max_size=max_pool_size, open=True, kwargs={"autocommit": True}
-        )
-        try:
-            saver = _bound_postgres_saver(pool)
-            saver.setup()  # type: ignore[attr-defined]
-        except BaseException:
-            pool.close()
-            raise
-        _OWNED[id(saver)] = pool
-        return saver
-
     db_path = get_sqlite_path(target)
     conn = sqlite3.connect(db_path, check_same_thread=False)
     try:
@@ -154,76 +115,43 @@ def open_checkpointer(uri: str | None = None, max_pool_size: int | None = None) 
 
 
 def close_checkpointer(saver: BaseCheckpointSaver) -> None:
-    """Close the connection or pool an open_checkpointer saver owns. Safe to call twice."""
+    """Close the connection an open_checkpointer saver owns. Safe to call twice."""
     owned = _OWNED.pop(id(saver), None)
     if owned is not None:
         owned.close()  # type: ignore[attr-defined]
 
 
-def shared_pool(saver: BaseCheckpointSaver | None):
-    """The PostgreSQL pool behind a saver, so callers can reuse it instead of opening another; else None."""
-    owned = _OWNED.get(id(saver)) if saver is not None else None
-    return owned if owned is not None and not isinstance(owned, sqlite3.Connection) else None
-
-
 @contextmanager
-def get_checkpointer(
-    uri: str | None = None,
-    max_pool_size: int | None = None,
-) -> Generator[BaseCheckpointSaver, None, None]:
+def get_checkpointer(uri: str | None = None) -> Generator[BaseCheckpointSaver, None, None]:
     """Context manager yielding an initialized, encrypting checkpointer ready for LangGraph.
 
     For one-shot commands. Long-lived servers use open_checkpointer once instead.
     """
-    max_pool_size = settings.checkpoint_pool_size if max_pool_size is None else max_pool_size
-    saver = open_checkpointer(uri, max_pool_size)
+    saver = open_checkpointer(uri)
     try:
         yield saver
     finally:
         close_checkpointer(saver)
 
 
-def fetch_checkpoint_threads(
-    uri: str | None = None,
-    prefix: str | None = None,
-    limit: int | None = None,
-    pool=None,
-) -> list[str]:
-    """Distinct thread IDs in the checkpointer database.
+def fetch_checkpoint_threads(uri: str | None = None, prefix: str | None = None, limit: int | None = None) -> list[str]:
+    """Distinct thread IDs in the checkpoint database.
 
     With a prefix, only matching threads are returned. With a limit, the most recently active
     threads come first (checkpoint IDs are time-ordered), so callers do not decrypt every thread.
-    Without either, IDs are sorted alphabetically as before. Pass `pool` (see shared_pool) to reuse an
-    open PostgreSQL pool instead of opening one for this query.
+    Without either, IDs are sorted alphabetically.
     """
-    target = uri if uri is not None else settings.db_uri
     escaped = None
     if prefix:
         escaped = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-    where = " WHERE thread_id LIKE %s ESCAPE '\\'" if escaped else ""
+    where = " WHERE thread_id LIKE ? ESCAPE '\\'" if escaped else ""
     order = " ORDER BY MAX(checkpoint_id) DESC" if limit else " ORDER BY thread_id"
     tail = f" LIMIT {int(limit)}" if limit else ""
 
-    if is_postgres_uri(target):
-        from psycopg_pool import ConnectionPool
-
-        query = f"SELECT thread_id FROM checkpoints{where} GROUP BY thread_id{order}{tail};"
-
-        def run(active_pool) -> list[str]:
-            with active_pool.connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute(query, (escaped,) if escaped else None)
-                    return [row[0] for row in cur.fetchall()]
-
-        if pool is not None:
-            return run(pool)
-        with ConnectionPool(conninfo=target, min_size=1, max_size=1, open=True, kwargs={"autocommit": True}) as own:
-            return run(own)
-
-    db_path = get_sqlite_path(target)
+    db_path = get_sqlite_path(uri if uri is not None else settings.db_uri)
     if not Path(db_path).exists():
         return []
-    query = f"SELECT thread_id FROM checkpoints{where.replace('%s', '?')} GROUP BY thread_id{order}{tail};"
+    query = f"SELECT thread_id FROM checkpoints{where} GROUP BY thread_id{order}{tail};"
     with closing(sqlite3.connect(db_path)) as conn:
         try:
             cursor = conn.execute(query, (escaped,) if escaped else ())
@@ -245,29 +173,11 @@ def prune_checkpoints(retention_days: int, uri: str | None = None, now: float | 
     """Delete whole threads whose newest checkpoint is older than the retention period.
 
     Threads that are waiting for a human decision are never deleted, however old they are.
-    Returns the number of threads removed. Works for SQLite and PostgreSQL.
+    Returns the number of threads removed.
     """
     target = uri if uri is not None else settings.db_uri
     cutoff = (now if now is not None else time.time()) - retention_days * 86400
     removed = 0
-
-    if is_postgres_uri(target):
-
-        with get_checkpointer(uri=target) as saver:
-            pool = saver.conn  # type: ignore[attr-defined]
-            with pool.connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("SELECT thread_id, MAX(checkpoint_id) FROM checkpoints GROUP BY thread_id")
-                    latest = cur.fetchall()
-            for thread_id, newest_id in latest:
-                if checkpoint_time(newest_id) >= cutoff or _is_waiting_for_review(saver, thread_id):
-                    continue
-                with pool.connection() as conn:
-                    with conn.cursor() as cur:
-                        for table in ("checkpoint_writes", "checkpoint_blobs", "checkpoints"):
-                            cur.execute(f"DELETE FROM {table} WHERE thread_id = %s", (thread_id,))
-                removed += 1
-        return removed
 
     db_path = get_sqlite_path(target)
     if not Path(db_path).exists():
