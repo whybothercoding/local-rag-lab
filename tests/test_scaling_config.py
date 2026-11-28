@@ -19,8 +19,9 @@ def test_the_lan_tls_proxy_uses_its_own_certificate_authority_and_a_loopback_ups
 
 
 @pytest.mark.skipif(shutil.which("caddy") is None, reason="caddy is not installed")
-def test_the_caddyfile_is_valid():
-    done = subprocess.run(["caddy", "validate", "--config", str(CADDYFILE), "--adapter", "caddyfile"], cwd=ROOT,
+def test_the_caddyfile_is_valid(tmp_path):
+    # Validating creates the certificate authority the file points at (a relative path): not in the real data/.
+    done = subprocess.run(["caddy", "validate", "--config", str(CADDYFILE), "--adapter", "caddyfile"], cwd=tmp_path,
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
 
