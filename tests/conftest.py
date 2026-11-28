@@ -23,7 +23,6 @@ os.environ["ANCHOR_PATH"] = os.path.join(_scratch_dir, "audit_anchors.jsonl")
 # library itself is also pointed at its inert backend, so a stray call raises instead of reaching the
 # keychain. Tests that exercise the keychain path install an in-memory backend (see tests/test_keystore.py).
 os.environ["KEY_STORE"] = "file"
-os.environ["KEY_ENVELOPE"] = ""
 os.environ["KEY_SERVICE"] = "local-rag-lab-pytest"
 os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"
 # A .env file may set these for real use; tests get no second anchor location unless they ask for one.
@@ -46,7 +45,7 @@ for _field in ("audit_db_path", "access_policy_path", "access_key_path", "data_k
                "anchor_path", "backup_dir", "index_path"):
     if not str(getattr(settings, _field)).startswith(_scratch_dir):
         raise RuntimeError(f"settings.{_field} was built before the test redirect: {getattr(settings, _field)}")
-if settings.key_store != "file" or settings.key_envelope or settings.audit_anchor_copy_dir:
+if settings.key_store != "file" or settings.audit_anchor_copy_dir:
     raise RuntimeError("key storage or the anchor copy directory was built before the test redirect")
 if not settings.db_uri.startswith(f"sqlite:///{_scratch_dir}"):
     raise RuntimeError(f"settings.db_uri was built before the test redirect: {settings.db_uri}")

@@ -2,13 +2,11 @@
 
 Two keys protect everything on disk: the access key (signs the policy and session tokens) and the data
 key (seals audit payloads, checkpoint state and the cache, and keys the audit chain). Each has a key
-file (ACCESS_KEY_PATH, DATA_KEY_PATH) that holds one of three things:
+file (ACCESS_KEY_PATH, DATA_KEY_PATH) that holds one of two things:
 
-  * the raw 32-byte key (a "key file", what every earlier version wrote),
+  * the raw 32-byte key (a "key file", what every earlier version wrote), or
   * a pointer, `rag-keyring:v1:<service>:<account>`, to an entry in the OS keychain (macOS Keychain,
-    Windows Credential Locker, Secret Service/KWallet on Linux), or
-  * an envelope-wrapped key, `rag-wrapped:v1:<provider>:<blob>`, unwrapped by a registered provider
-    (a Vault/KMS adapter; only the interface and a stub ship, off by default).
+    Windows Credential Locker, Secret Service/KWallet on Linux).
 
 The pointer file travels with the data directory and names a random account per key, so two checkouts
 never share an entry. KEY_STORE chooses where a *new* key goes: "auto" (keychain when a system backend
@@ -30,7 +28,6 @@ import sys
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
 
 try:  # advisory file locking (POSIX)
     import fcntl
@@ -41,7 +38,6 @@ from rag_lab.config import settings
 
 KEY_BYTES = 32
 POINTER_PREFIX = b"rag-keyring:v1:"
-WRAPPED_PREFIX = b"rag-wrapped:v1:"
 STORES = ("auto", "file", "keyring")
 # The platform's own credential stores. In "auto" mode nothing else counts as a keychain: the keyrings.alt
 # file backends keep secrets in plaintext, and the inert fail/null backends store nothing.
@@ -57,57 +53,6 @@ _INERT_BACKENDS = ("keyring.backends.fail", "keyring.backends.null")
 
 class InvalidKeyError(RuntimeError):
     """A key file is the wrong size or unreadable, or its keychain entry is missing. Keyed checks refuse to run."""
-
-
-class EnvelopeUnavailableError(InvalidKeyError):
-    """An envelope-wrapped key needs a provider that is not registered, or the provider failed."""
-
-
-# --- Envelope encryption (interface and stub only) -----------------------------------------------------
-
-class EnvelopeProvider(Protocol):
-    """Wraps and unwraps a data key under a key held elsewhere (Vault transit, a cloud KMS, an HSM).
-
-    `context` names the key being wrapped ("data.key"); a real provider binds it as the encryption
-    context so a wrapped blob cannot be opened as a different key.
-    """
-
-    name: str
-
-    def wrap(self, key: bytes, context: str) -> bytes: ...
-
-    def unwrap(self, wrapped: bytes, context: str) -> bytes: ...
-
-
-class StubEnvelopeProvider:
-    """Placeholder that documents the interface. It never holds a key: every call says what is missing."""
-
-    name = "stub"
-
-    def wrap(self, key: bytes, context: str) -> bytes:
-        raise EnvelopeUnavailableError(
-            "The stub envelope provider wraps nothing. Implement EnvelopeProvider for your Vault/KMS and "
-            "register it with rag_lab.security.keystore.register_envelope_provider() at startup."
-        )
-
-    def unwrap(self, wrapped: bytes, context: str) -> bytes:
-        raise EnvelopeUnavailableError("The stub envelope provider unwraps nothing; register a real provider.")
-
-
-_PROVIDERS: dict[str, EnvelopeProvider] = {"stub": StubEnvelopeProvider()}
-
-
-def register_envelope_provider(provider: EnvelopeProvider) -> None:
-    _PROVIDERS[provider.name] = provider
-
-
-def _provider(name: str) -> EnvelopeProvider:
-    try:
-        return _PROVIDERS[name]
-    except KeyError:
-        raise EnvelopeUnavailableError(
-            f"Envelope provider '{name}' is not registered (known: {', '.join(sorted(_PROVIDERS))})."
-        ) from None
 
 
 # --- The OS keychain -----------------------------------------------------------------------------------
@@ -219,20 +164,6 @@ def _resolve_pointer(target: Path, blob: bytes) -> bytes:
     return key
 
 
-def _resolve_wrapped(target: Path, blob: bytes) -> bytes:
-    try:
-        provider_name, payload = blob[len(WRAPPED_PREFIX):].decode("ascii").strip().split(":", 1)
-        wrapped = base64.urlsafe_b64decode(payload)
-    except (UnicodeDecodeError, ValueError):
-        raise InvalidKeyError(f"Key file {target} holds a malformed wrapped key.") from None
-    try:
-        return _provider(provider_name).unwrap(wrapped, target.name)
-    except EnvelopeUnavailableError:
-        raise
-    except Exception as exc:
-        raise EnvelopeUnavailableError(f"Envelope provider '{provider_name}' could not unwrap {target}: {exc}") from exc
-
-
 def _read(target: Path) -> bytes | None:
     try:
         stat = target.stat()
@@ -248,8 +179,6 @@ def _read(target: Path) -> bytes | None:
         raise InvalidKeyError(f"Key file {target} could not be read: {exc}") from exc
     if blob.startswith(POINTER_PREFIX):
         key = _resolve_pointer(target, blob)
-    elif blob.startswith(WRAPPED_PREFIX):
-        key = _resolve_wrapped(target, blob)
     else:
         if len(blob) != KEY_BYTES:
             raise InvalidKeyError(
@@ -336,17 +265,6 @@ def _store_in_keyring(target: Path, key: bytes) -> bytes:
     return pointer
 
 
-def _wrap_for_file(target: Path, key: bytes) -> bytes:
-    provider = _provider(settings.key_envelope)
-    try:
-        wrapped = provider.wrap(key, target.name)
-    except EnvelopeUnavailableError:
-        raise
-    except Exception as exc:
-        raise EnvelopeUnavailableError(f"Envelope provider '{provider.name}' could not wrap {target}: {exc}") from exc
-    return WRAPPED_PREFIX + provider.name.encode("ascii") + b":" + base64.urlsafe_b64encode(wrapped)
-
-
 def _create(target: Path) -> bytes:
     """Make a new key in the configured store. The key is stored before any file says it exists."""
     with _creation_lock(target):
@@ -358,9 +276,7 @@ def _create(target: Path) -> bytes:
         key = secrets.token_bytes(KEY_BYTES)
         content = key
         pointer_account: tuple[str, str] | None = None
-        if settings.key_envelope:
-            content = _wrap_for_file(target, key)
-        elif settings.key_store != "file":
+        if settings.key_store != "file":
             status = keyring_status()
             try:
                 if not status.usable:
@@ -411,8 +327,6 @@ class MigrationResult:
 def _kind(blob: bytes) -> str:
     if blob.startswith(POINTER_PREFIX):
         return "keychain"
-    if blob.startswith(WRAPPED_PREFIX):
-        return "wrapped"
     if len(blob) == KEY_BYTES:
         return "file"
     raise InvalidKeyError(f"holds {len(blob)} bytes; expected {KEY_BYTES}")
@@ -430,7 +344,7 @@ def _migrate_one(target: Path, to: str) -> MigrationResult:
         if (to, kind) in (("keyring", "keychain"), ("file", "file")):
             return MigrationResult(target, "already", f"already in the {'OS keychain' if to == 'keyring' else 'key file'}")
         _CACHE.pop(str(target), None)
-        key = _read(target)  # resolves a pointer or a wrapped key; raises if it cannot be read
+        key = _read(target)  # resolves a pointer; raises if it cannot be read
         assert key is not None
         if to == "keyring":
             status = keyring_status()
@@ -493,9 +407,7 @@ def key_storage_report(paths: dict[str, Path]) -> list[tuple[str, str]]:
     for name, target in paths.items():
         blob = _bytes_or_none(target)
         if blob is None:
-            if settings.key_envelope:
-                where = "its key file (envelope-wrapped: KEY_ENVELOPE is set)"
-            elif settings.key_store != "file" and status.usable:
+            if settings.key_store != "file" and status.usable:
                 where = "the OS keychain"
             else:
                 where = "its key file"
@@ -504,12 +416,6 @@ def key_storage_report(paths: dict[str, Path]) -> list[tuple[str, str]]:
             try:
                 _read(target)
                 lines.append(("OK", f"{name} key: OS keychain ({status.backend or 'backend unavailable'})"))
-            except InvalidKeyError as exc:
-                lines.append(("!!", f"{name} key: {exc}"))
-        elif blob.startswith(WRAPPED_PREFIX):
-            try:
-                _read(target)
-                lines.append(("OK", f"{name} key: envelope-wrapped"))
             except InvalidKeyError as exc:
                 lines.append(("!!", f"{name} key: {exc}"))
         else:

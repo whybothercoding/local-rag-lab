@@ -52,62 +52,6 @@
     "details",
     "overview"
   ],
-  "negations": [
-    "not",
-    "no",
-    "never",
-    "without",
-    "except",
-    "cannot",
-    "isnt",
-    "dont",
-    "doesnt",
-    "wont",
-    "none",
-    "neither",
-    "nor"
-  ],
-  "number_words": {
-    "zero": "0",
-    "one": "1",
-    "two": "2",
-    "three": "3",
-    "four": "4",
-    "five": "5",
-    "six": "6",
-    "seven": "7",
-    "eight": "8",
-    "nine": "9",
-    "ten": "10",
-    "eleven": "11",
-    "twelve": "12",
-    "thirteen": "13",
-    "fourteen": "14",
-    "fifteen": "15",
-    "sixteen": "16",
-    "seventeen": "17",
-    "eighteen": "18",
-    "nineteen": "19",
-    "twenty": "20",
-    "thirty": "30",
-    "forty": "40",
-    "fifty": "50",
-    "sixty": "60",
-    "ninety": "90",
-    "hundred": "100",
-    "thousand": "1000",
-    "seventy": "70",
-    "eighty": "80"
-  },
-  "article_numbers": [
-    "one"
-  ],
-  "stem_suffixes": [
-    "ing",
-    "ed",
-    "es",
-    "s"
-  ],
   "chitchat_words": [
     "hello",
     "hi",
@@ -120,35 +64,5 @@
     "thank you",
     "how are you"
   ],
-  "chitchat_reply": "Hello! I am your local knowledge assistant. Ask me anything about the company documents.",
-  "no_info_markers": [
-    "could not find",
-    "do not contain",
-    "do not provide",
-    "do not say",
-    "does not contain",
-    "does not provide",
-    "does not say",
-    "doesn't contain",
-    "don't contain",
-    "no details",
-    "no information",
-    "not address",
-    "not covered",
-    "not give",
-    "not include information",
-    "not mention",
-    "not mentioned",
-    "not provide",
-    "not specified",
-    "not state",
-    "provide no",
-    "provides no"
-  ],
-  "source_words": [
-    "document",
-    "context",
-    "source",
-    "text"
-  ]
+  "chitchat_reply": "Hello! I am your local knowledge assistant. Ask me anything about the company documents."
 }

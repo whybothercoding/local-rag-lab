@@ -47,14 +47,6 @@ def get_reranker(
         return cached
 
 
-def _reset_reranker_cache() -> None:
-    with _RERANKER_LOCK:
-        _RERANKERS.clear()
-
-
-get_reranker.cache_clear = _reset_reranker_cache  # type: ignore[attr-defined]
-
-
 def rerank_with_status(
     query: str,
     candidates: Sequence[dict[str, Any]],
@@ -62,7 +54,7 @@ def rerank_with_status(
     model_name: str | None = None,
     cache_dir: str | None = None,
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """Like rerank_documents, but also reports why the cross-encoder was skipped after a failure.
+    """The top_n candidates by cross-encoder score, and why the cross-encoder was skipped if it failed.
 
     The status is None when reranking ran, or was switched off on purpose. It is a short message
     when the cross-encoder failed and the initial ranking was used instead.
@@ -93,22 +85,6 @@ def rerank_with_status(
     except Exception as exc:
         logger.warning("Cross-encoder reranking failed, falling back to initial ranking: %s", exc)
         return list(candidates[:top_n]), f"rerank_unavailable: {type(exc).__name__}; results use the initial ranking"
-
-
-def rerank_documents(
-    query: str,
-    candidates: Sequence[dict[str, Any]],
-    top_n: int = 3,
-    model_name: str | None = None,
-    cache_dir: str | None = None,
-) -> list[dict[str, Any]]:
-    """Score and re-order candidate documents using cross-encoder attention over (query, document).
-
-    If reranking is disabled or fails, cleanly returns candidates[:top_n] as fallback.
-    """
-    model_name = settings.reranker_model if model_name is None else model_name
-    cache_dir = settings.models_dir if cache_dir is None else cache_dir
-    return rerank_with_status(query, candidates, top_n, model_name, cache_dir)[0]
 
 
 def score_pairs(

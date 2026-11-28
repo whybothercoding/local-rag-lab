@@ -17,14 +17,11 @@ from rag_lab.config import settings
 from rag_lab.security import keystore
 from rag_lab.security.keystore import (
     POINTER_PREFIX,
-    WRAPPED_PREFIX,
-    EnvelopeUnavailableError,
     InvalidKeyError,
     forget_keys,
     key_storage_report,
     load_or_create_key,
     migrate_keys,
-    register_envelope_provider,
 )
 from conftest import TEST_PASSWORD
 
@@ -358,55 +355,6 @@ def test_forget_removes_the_entries_that_pointers_name(tmp_path, memory_keyring)
     assert memory_keyring.items == {}
 
 
-# --- Envelope encryption: the interface and its stub ----------------------------------------------------
-
-class XorProvider:
-    """A test double for a KMS: it records the context it was given."""
-
-    name = "testkms"
-
-    def __init__(self):
-        self.contexts: list[str] = []
-
-    def wrap(self, key, context):
-        self.contexts.append(context)
-        return bytes(b ^ 0x5A for b in key)
-
-    def unwrap(self, wrapped, context):
-        self.contexts.append(context)
-        return bytes(b ^ 0x5A for b in wrapped)
-
-
-def test_a_registered_provider_wraps_new_keys(tmp_path, monkeypatch):
-    provider = XorProvider()
-    register_envelope_provider(provider)
-    monkeypatch.setattr(settings, "key_envelope", "testkms")
-    target = tmp_path / "data.key"
-    key = load_or_create_key(str(target))
-    assert target.read_bytes().startswith(WRAPPED_PREFIX + b"testkms:") and key not in target.read_bytes()
-    keystore._CACHE.clear()
-    monkeypatch.setattr(settings, "key_envelope", "")  # reading follows the file, not the setting
-    assert load_or_create_key(str(target)) == key
-    assert set(provider.contexts) == {"data.key"}, "the key's name is the encryption context"
-
-
-def test_the_stub_provider_never_stores_a_key(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "key_envelope", "stub")
-    with pytest.raises(EnvelopeUnavailableError, match="Implement EnvelopeProvider"):
-        load_or_create_key(str(tmp_path / "data.key"))
-    assert not (tmp_path / "data.key").exists()
-    monkeypatch.setattr(settings, "key_envelope", "nonesuch")
-    with pytest.raises(EnvelopeUnavailableError, match="not registered"):
-        load_or_create_key(str(tmp_path / "data.key"))
-
-
-def test_a_wrapped_key_without_its_provider_is_an_error_not_a_new_key(tmp_path):
-    target = tmp_path / "data.key"
-    target.write_bytes(WRAPPED_PREFIX + b"gone:AAAA")
-    with pytest.raises(EnvelopeUnavailableError, match="not registered"):
-        load_or_create_key(str(target))
-
-
 # --- Status ------------------------------------------------------------------------------------------------
 
 def test_status_marks_a_headless_fallback_as_advisory_and_a_broken_pointer_as_a_fault(tmp_path, monkeypatch):
@@ -432,15 +380,6 @@ def test_status_with_a_working_keychain(tmp_path, memory_keyring):
     plain.write_bytes(b"k" * 32)
     (marker, text), = key_storage_report({"data": plain})
     assert marker == "--" and "make migrate-keys" in text
-
-
-def test_status_reports_where_a_new_key_will_actually_be_created(tmp_path, memory_keyring, monkeypatch):
-    """With KEY_ENVELOPE set a new key is created envelope-wrapped in its key file, even with a working
-    keychain: the report must not promise the OS keychain."""
-    monkeypatch.setattr(settings, "key_envelope", True)
-    fresh = tmp_path / "fresh.key"
-    (marker, text), = key_storage_report({"data": fresh})
-    assert marker == "OK" and "envelope-wrapped" in text and "keychain" not in text
 
 
 def test_the_cli_migrates_and_reports(tmp_path, key_paths, memory_keyring, monkeypatch, capsys):

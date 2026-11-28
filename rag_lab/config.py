@@ -11,7 +11,7 @@ Defaults match the models a fresh `make setup` machine downloads.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
@@ -79,8 +79,6 @@ class Settings:
     # Sent with every model request: the context size and the seed (temperature is always 0).
     ollama_num_ctx: int
     ollama_seed: int
-    # Name of a registered envelope-encryption provider (Vault/KMS) that wraps newly created keys. Empty: none.
-    key_envelope: str
     backup_dir: str
     # Audit records and idle checkpoint threads older than this are deleted.
     retention_days: int
@@ -133,7 +131,6 @@ class Settings:
             audit_anchor_copy_dir=_env("AUDIT_ANCHOR_COPY_DIR", ""),
             key_store=_env("KEY_STORE", "auto").strip().lower(),
             key_service=_env("KEY_SERVICE", "local-rag-lab"),
-            key_envelope=_env("KEY_ENVELOPE", "").strip(),
             local_recovery=_flag("LOCAL_RECOVERY", "on"),
             admin_totp_required=_flag("ADMIN_TOTP_REQUIRED", "on"),
             ollama_num_ctx=int(_env("OLLAMA_NUM_CTX", "8192")),
@@ -167,6 +164,3 @@ class Settings:
 
 
 settings = Settings.from_env()
-
-# Former module constant name -> settings field, for tooling and the migration test.
-LEGACY_NAMES = {f.name.upper(): f.name for f in fields(Settings)} | {"OLLAMA_MODEL": "chat_model", "CHAT_MODEL": "chat_model"}

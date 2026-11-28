@@ -103,11 +103,6 @@ class VectorStore:
         with closing(connect()) as conn:
             return {row[0] for row in conn.execute("SELECT workspace FROM workspaces")}
 
-    def ensure(self, workspace: str) -> None:
-        """Record an empty workspace if there is none."""
-        with closing(connect()) as conn, conn:
-            conn.execute("INSERT OR IGNORE INTO workspaces VALUES (?, 0, NULL, NULL)", (workspace,))
-
     def _row(self, conn: sqlite3.Connection, workspace: str) -> tuple[int, str | None, str | None]:
         row = conn.execute("SELECT version, fingerprint, manifest FROM workspaces WHERE workspace = ?",
                            (workspace,)).fetchone()
