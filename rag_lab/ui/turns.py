@@ -1,0 +1,45 @@
+"""Running one question through the pipeline from a screen that can be redrawn at any moment.
+
+Pressing a button starts a new run of the script while the old one may still be working, or after it was stopped
+between two stages. So one lock per conversation: a question is run by one caller at a time, and a run found
+unfinished is finished only once nobody else is working on it.
+"""
+from __future__ import annotations
+
+import threading
+from typing import Any
+
+from rag_lab.config import settings
+
+_LOCKS: dict[str, threading.Lock] = {}
+_GUARD = threading.Lock()
+
+
+def _lock(config: Any) -> threading.Lock:
+    with _GUARD:
+        return _LOCKS.setdefault(config["configurable"]["thread_id"], threading.Lock())
+
+
+def unfinished(state: Any) -> bool:
+    """Stopped between stages. A run waiting for a reviewer is not: it holds an interrupt."""
+    return bool(state.next) and not any(task.interrupts for task in state.tasks)
+
+
+def ask(engine: Any, inputs: dict[str, Any], config: Any) -> None:
+    with _lock(config):
+        for _ in engine.stream(inputs, config=config):
+            pass
+
+
+def finish(engine: Any, config: Any, turn_id: str) -> None:
+    """Complete this question's run if it was stopped. Waits for a run still in progress, then looks again."""
+    lock = _lock(config)
+    if not lock.acquire(timeout=settings.ollama_timeout_sec + 60):
+        return
+    try:
+        state = engine.get_state(config)
+        if unfinished(state) and state.values.get("turn_id", "") == turn_id:
+            for _ in engine.stream(None, config=config):
+                pass
+    finally:
+        lock.release()

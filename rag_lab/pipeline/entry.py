@@ -32,6 +32,8 @@ def prepare_pipeline_input(
     payload: dict[str, Any] = {
         "workspace_id": workspace_id,
         "session_id": session_id,
+        # Set on every question: one left from an earlier question must not name this one.
+        "turn_id": "",
         "principal_token": principal_token,
         "question": redacted,
         "original_question": redacted,

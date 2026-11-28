@@ -56,6 +56,7 @@ Use `make` targets.
 * **Retrieval**: dense + BM25, reciprocal rank fusion, cross-encoder rerank, relevance gate. The cutoffs belong to these models: changing a model means measuring new ones (`eval/README.md`, Choosing the models). Models are pinned by SHA-256 ([`model_integrity.py`](rag_lab/security/model_integrity.py)).
 * **Split lists** ([`whole_lists.py`](rag_lab/retrieval/whole_lists.py)): the other pieces are added as their own passages; one that cannot be completed holds the answer.
 * **Upkeep** ([`maintenance.py`](rag_lab/ops/maintenance.py)): the running app indexes changed files and applies the 90-day retention. [`insights.py`](rag_lab/ops/insights.py): reports and admin counts. The audit log records passage references and a trace, never document text.
+* **Chat screen**: questions run through [`ui/turns.py`](rag_lab/ui/turns.py) (one lock per conversation; a run stopped by another click is finished); an answer attaches only to the question with its `turn_id`; the box closes while answering. Check changes to it in a real browser: `AppTest` shows neither concurrent runs nor what the browser remembers.
 * **Degradation** is labelled, never silent.
 
 ## 4. Rules

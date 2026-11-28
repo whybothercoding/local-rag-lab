@@ -3,6 +3,7 @@ import streamlit as st
 import json
 import re
 import uuid
+from collections import Counter
 from typing import Any
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
@@ -41,6 +42,7 @@ from rag_lab.storage.checkpointer import close_checkpointer, fetch_checkpoint_th
 from rag_lab.config import settings
 from rag_lab.storage.workspace_manager import KNOWLEDGE_BASE, get_stats
 from rag_lab.ops.insights import flag_answer, summary
+from rag_lab.ui import turns
 from rag_lab.ops.maintenance import check_documents, last_sync
 from rag_lab.ops.maintenance import start as start_maintenance
 
@@ -308,7 +310,7 @@ def thread_messages(thread: dict) -> list[dict]:
                      "degraded": flags})
     last_asked = turns[-1].get("asked") if turns else None
     if thread["paused"] or thread["question"] != last_asked:
-        msgs.append({"role": "user", "content": thread["question"]})
+        msgs.append({"role": "user", "content": thread["question"], "turn_id": thread["turn_id"]})
         if not thread["paused"] and thread["generation"] and not turns:
             msgs.append({"role": "assistant", "content": thread["generation"],
                          "citations": thread["citations"], "degraded": thread["degraded"]})
@@ -345,7 +347,7 @@ def load_user_threads(engine, username: str, ws_id: str) -> list[dict]:
                 ).strip()
                 if not q:
                     continue
-                is_paused = state.next == ("human_approval",)
+                is_paused = state.next == ("human_approval",) and not turns.unfinished(state)
                 status_label = "⏳ Awaiting Review" if is_paused else "✅ Answered"
                 short_q = (q[:32] + "...") if len(q) > 32 else q
                 threads.append({
@@ -356,6 +358,7 @@ def load_user_threads(engine, username: str, ws_id: str) -> list[dict]:
                     "citations": state.values.get("citations", []),
                     "degraded": state.values.get("degraded", []),
                     "history": list(state.values.get("history", [])),
+                    "turn_id": state.values.get("turn_id", ""),
                     "paused": is_paused,
                 })
         except Exception:
@@ -521,7 +524,11 @@ with st.sidebar.expander(f"Conversations ({len(user_threads)})", expanded=True):
         st.rerun()
 
     if user_threads:
-        opts = {t["thread_id"]: t["label"] for t in user_threads}
+        # Titles must differ: the browser names a pick by its title, so with two alike it can open the other one and
+        # drop the question just typed.
+        titles = Counter(t["label"] for t in user_threads)
+        opts = {t["thread_id"]: t["label"] if titles[t["label"]] == 1 else f"{t['label']} · {t['thread_id'][-4:]}"
+                for t in user_threads}
         curr_tid = st.session_state.get("thread_id", "")
         if curr_tid and curr_tid not in opts:
             opts[curr_tid] = "➕ New Chat (in progress)"
@@ -533,7 +540,9 @@ with st.sidebar.expander(f"Conversations ({len(user_threads)})", expanded=True):
             options=opt_keys,
             format_func=lambda tid: opts[tid],
             index=curr_idx,
-            key="thread_selector",
+            # A new widget whenever the current chat or the list changes. The browser remembers a widget's last pick
+            # and would send it back: after New Chat that switched to the old conversation and dropped the question.
+            key=f"thread_selector-{hash((curr_tid, *opts.items()))}",
         )
         if selected_tid != curr_tid:
             st.session_state.thread_id = selected_tid
@@ -600,13 +609,23 @@ for index, msg in enumerate(st.session_state.messages):
 
 config: RunnableConfig = {"configurable": {"thread_id": st.session_state.thread_id}}
 
+# A button pressed while a question is being answered stops the pipeline between two stages. Finish it now: nothing
+# else would, and a run stopped just before the review stage would look like an answer waiting for a reviewer.
+# The saved state is read only under the conversation's lock: while a run is going it can lag behind what is executing.
+if st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
+    with st.spinner("Searching the documents..."):
+        turns.finish(engine, config, st.session_state.messages[-1].get("turn_id", ""))
+
 review_queue(engine, active_ws, user, own_thread=st.session_state.thread_id)
 paused = pending_review_panel(engine, st.session_state.thread_id, active_ws, user)
 
 # Sync completed answer back into chat if approved/rejected externally (e.g. via CLI or another reviewer tab)
 if not paused and st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
     completed_state = engine.get_state(config)
-    if completed_state.values and not completed_state.next and completed_state.values.get("generation"):
+    # Only this question's own answer: the thread may still hold the previous one, when a run was interrupted.
+    asked = st.session_state.messages[-1].get("turn_id", "")
+    if (completed_state.values and not completed_state.next and completed_state.values.get("generation")
+            and completed_state.values.get("turn_id", "") == asked):
         gen_text = completed_state.values.get("generation", "")
         # review.py stores the rejection notice.
         rejected = gen_text == REJECTION_NOTICE
@@ -625,13 +644,16 @@ can_query = authorize(user, active_ws, "query")
 user_query = st.chat_input(
     "Ask about the company documents..." if can_query else "Your account may not ask questions.",
     disabled=paused or not can_query,
+    # Closed while a question is being answered: a second one would interrupt the first.
+    submit_mode="disable",
 )
 
 if user_query:
     # A conversation keeps its thread, so follow-up questions are read with the earlier turns ("New Chat"
     # starts a fresh one). The input box is disabled while the thread waits for a review decision.
 
-    st.session_state.messages.append({"role": "user", "content": user_query})
+    turn_id = uuid.uuid4().hex
+    st.session_state.messages.append({"role": "user", "content": user_query, "turn_id": turn_id})
     with st.chat_message("user"):
         st.text(user_query)
 
@@ -640,11 +662,11 @@ if user_query:
         session_id=st.session_state.thread_id,
         principal_token=st.session_state.token,
         question=user_query,
+        turn_id=turn_id,
     )
 
     with st.spinner("Searching the documents..."):
-        for _ in engine.stream(inputs, config=config):
-            pass
+        turns.ask(engine, inputs, config)
 
     state = engine.get_state(config)
 
