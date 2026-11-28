@@ -143,7 +143,7 @@ Limits, by design: English only; no OCR or layout analysis (PDF tables flatten, 
 | Swapped models | SHA-256 pin on embedder and reranker; digest pin on the chat model |
 | Data leaving the machine | no runtime downloads; the model server must be a loopback address |
 
-Not covered: injection detection is pattern matching; a quoted line can be true to its file and still not answer the question, or lack a condition stated elsewhere; document text in the index is not encrypted (use FileVault or another disk encryption); Ollama itself has no authentication on the loopback port.
+Not covered: injection detection is English pattern matching; a procedure written as prose or bullets, or a numbered one from which the model picks a single step, can be quoted in part; a quoted line can be true to its file and still not answer the question, or lack a condition stated elsewhere; document text in the index is not encrypted (use FileVault or another disk encryption); Ollama itself has no authentication on the loopback port.
 
 **What does not scale:** the index (`data/index.db`), source documents, audit log (`data/audit.db`), access policy (`access_policy.json`) and keys are local files for one machine. SQLite over a network file system is not safe.
 
