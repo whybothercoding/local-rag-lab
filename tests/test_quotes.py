@@ -259,3 +259,13 @@ def test_picking_two_steps_of_a_numbered_list_quotes_the_whole_list(picked, monk
 def test_anything_less_is_quoted_as_picked(picked, quoted, monkeypatch):
     _model(monkeypatch, picked)
     assert quotes.select_quotes("What?", [FIRST, SECOND, OTHER]).quotes == quoted
+
+
+def test_setup_shows_the_lines_that_pin_another_model(monkeypatch, capsys):
+    monkeypatch.setattr(settings, "chat_model", "bigger:32b")
+    monkeypatch.setattr(settings, "chat_model_digest", "")
+    monkeypatch.setattr(ollama, "model_digest", lambda *args: "abc123")
+    monkeypatch.setattr(ollama.subprocess, "run", lambda *a, **k: pytest.fail("an installed model is not pulled again"))
+    assert ollama.main() == 1, "nothing is pinned until the reader sets it"
+    out = capsys.readouterr().out
+    assert "OLLAMA_MODEL=bigger:32b\nOLLAMA_MODEL_DIGEST=abc123\n" in out
