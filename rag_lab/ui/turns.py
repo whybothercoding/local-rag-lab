@@ -11,6 +11,9 @@ from typing import Any
 
 from rag_lab.config import settings
 
+# Shown in place of an answer when a stage raised. The run is not repeated until the question is asked again.
+FAILED_NOTICE = "This question could not be answered because of an error. Ask it again."
+
 _LOCKS: dict[str, threading.Lock] = {}
 _GUARD = threading.Lock()
 

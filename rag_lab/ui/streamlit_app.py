@@ -1,9 +1,11 @@
 import atexit
 import streamlit as st
 import json
+import logging
 import re
 import uuid
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
@@ -321,7 +323,8 @@ def thread_messages(thread: dict) -> list[dict]:
     last_asked = turns[-1].get("asked") if turns else None
     if thread["paused"] or thread["question"] != last_asked:
         msgs.append({"role": "user", "content": thread["question"], "turn_id": thread["turn_id"]})
-        if not thread["paused"] and thread["generation"] and not turns:
+        # Only a finished run has released its answer: one that stopped part way may hold a candidate nobody passed.
+        if thread["finished"] and thread["generation"] and not turns:
             msgs.append({"role": "assistant", "content": thread["generation"],
                          "citations": thread["citations"], "degraded": thread["degraded"]})
     if msgs and msgs[-1]["role"] == "assistant" and not thread["paused"]:
@@ -332,6 +335,16 @@ def thread_messages(thread: dict) -> list[dict]:
 def thread_prefix(username: str, ws_id: str) -> str:
     """Thread ids carry the account's id, so one account's list is never crowded out by newer threads of others."""
     return f"ui-{ws_id}-{account_id(username)}-"
+
+
+def run_or_report(run: Callable[[], None]) -> None:
+    """Run the pipeline. A stage that raises is reported in the chat, once: a redraw must not run it again."""
+    try:
+        run()
+    except Exception:
+        logging.getLogger(__name__).exception("A pipeline stage failed")
+        st.session_state.messages.append({"role": "assistant", "content": turns.FAILED_NOTICE})
+        st.rerun()
 
 
 def new_thread_id(username: str, ws_id: str) -> str:
@@ -358,7 +371,7 @@ def load_user_threads(engine, username: str, ws_id: str) -> list[dict]:
                 if not q:
                     continue
                 is_paused = state.next == ("human_approval",) and not turns.unfinished(state)
-                status_label = "⏳ Awaiting Review" if is_paused else "✅ Answered"
+                status_label = "⏳ Awaiting Review" if is_paused else "⚠️ Not answered" if state.next else "✅ Answered"
                 short_q = (q[:32] + "...") if len(q) > 32 else q
                 threads.append({
                     "thread_id": tid,
@@ -370,6 +383,7 @@ def load_user_threads(engine, username: str, ws_id: str) -> list[dict]:
                     "history": list(state.values.get("history", [])),
                     "turn_id": state.values.get("turn_id", ""),
                     "paused": is_paused,
+                    "finished": not state.next,
                 })
         except Exception:
             continue
@@ -619,7 +633,7 @@ for index, msg in enumerate(st.session_state.messages):
         render_degraded(msg.get("degraded"))
         if msg.get("citations"):
             render_citations(msg["citations"])
-        if msg["role"] == "assistant" and msg["content"] != REJECTION_NOTICE:
+        if msg["role"] == "assistant" and msg["content"] not in (REJECTION_NOTICE, turns.FAILED_NOTICE):
             report_button(index, user, KNOWLEDGE_BASE)
 
 config: RunnableConfig = {"configurable": {"thread_id": st.session_state.thread_id}}
@@ -629,10 +643,12 @@ config: RunnableConfig = {"configurable": {"thread_id": st.session_state.thread_
 # The saved state is read only under the conversation's lock: while a run is going it can lag behind what is executing.
 if st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
     with st.spinner("Searching the documents..."):
-        turns.finish(engine, config, st.session_state.messages[-1].get("turn_id", ""))
+        run_or_report(lambda: turns.finish(engine, config, st.session_state.messages[-1].get("turn_id", "")))
 
 review_queue(engine, active_ws, user, own_thread=st.session_state.thread_id)
-paused = pending_review_panel(engine, st.session_state.thread_id, active_ws, user)
+# A failed run waits for nobody, even when it stopped in the review stage.
+failed = bool(st.session_state.messages) and st.session_state.messages[-1]["content"] == turns.FAILED_NOTICE
+paused = not failed and pending_review_panel(engine, st.session_state.thread_id, active_ws, user)
 
 # Sync completed answer back into chat if approved/rejected externally (e.g. via CLI or another reviewer tab)
 if not paused and st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
@@ -681,7 +697,7 @@ if user_query:
     )
 
     with st.spinner("Searching the documents..."):
-        turns.ask(engine, inputs, config)
+        run_or_report(lambda: turns.ask(engine, inputs, config))
 
     state = engine.get_state(config)
 

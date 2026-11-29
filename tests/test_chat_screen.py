@@ -203,3 +203,49 @@ def test_conversations_that_open_with_the_same_question_have_different_titles(co
     app.button(key="new_chat_btn").click().run()
     titles = app.sidebar.selectbox[0].options
     assert len(titles) == 4 and len(set(titles)) == 4, titles
+
+
+def _break(monkeypatch, stage: str) -> list[str]:
+    """The audit write of one stage fails, as with a full disk; returns what was attempted."""
+    import importlib
+
+    attempts: list[str] = []
+
+    def refuse(event: str, **_kwargs):
+        attempts.append(event)
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(importlib.import_module(f"rag_lab.pipeline.{stage}"), "audit_record", refuse)
+    return attempts
+
+
+# "retrieval" fails in the middle of the run; "review" fails in the review stage, with an answer already generated.
+@pytest.mark.parametrize("stage", ["retrieval", "review"])
+def test_a_failing_stage_is_reported_once_and_the_chat_stays_usable(company, monkeypatch, stage):
+    from rag_lab.ui.turns import FAILED_NOTICE
+
+    app = _page("dave")
+    with monkeypatch.context() as broken:
+        attempts = _break(broken, stage)
+        _ask(app, QUESTION)
+        app.run()
+        app.run()
+        assert not app.exception, app.exception
+        assert len(attempts) == 1, "a stage that raised was run again by itself"
+        assert _chat(app) == [("user", QUESTION), ("assistant", FAILED_NOTICE)]
+        assert not app.chat_input[0].proto.disabled
+        assert not [w for w in app.warning if "Candidate answer paused" in w.value]
+    _ask(app, QUESTION)
+    assert _chat(app)[-1] == ("assistant", ANSWER)
+
+
+@pytest.mark.parametrize("stage", ["retrieval", "review"])
+def test_reloading_a_failed_conversation_shows_no_answer_that_was_never_released(company, monkeypatch, stage):
+    from rag_lab.ui.turns import FAILED_NOTICE
+
+    with monkeypatch.context() as broken:
+        _break(broken, stage)
+        _ask(_page("dave"), QUESTION)
+        reloaded = _page("dave")
+        assert _chat(reloaded) == [("user", QUESTION), ("assistant", FAILED_NOTICE)]
+        assert not [label for label in reloaded.sidebar.selectbox[0].options if "Answered" in label]
