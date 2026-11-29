@@ -66,6 +66,22 @@ def test_an_old_restriction_mark_behind_a_byte_order_mark_still_refuses_the_file
     assert any("old clearance mark" in note for note in result.skipped), result.skipped
 
 
+@pytest.mark.parametrize("underline", ["---", "==="])
+def test_an_old_restriction_line_that_markdown_would_turn_into_a_heading_still_refuses_the_file(tmp_path, underline):
+    (tmp_path / "everyone").mkdir()
+    (tmp_path / "everyone" / "pay.md").write_text(f"[clearance]: secret\n{underline}\nPay bands.\n", encoding="utf-8")
+    result = ingest_workspace("marks", str(tmp_path))
+    assert any("old clearance mark" in note for note in result.skipped), result.skipped
+
+
+@pytest.mark.parametrize("before", [b"\n", b"\n\n", b" \n\t\n", b"\xef\xbb\xbf\n"])
+def test_an_old_restriction_mark_below_blank_lines_still_refuses_a_markdown_file(tmp_path, before):
+    (tmp_path / "everyone").mkdir()
+    (tmp_path / "everyone" / "pay.md").write_bytes(before + b"---\nclearance: secret\n---\nPay bands.\n")
+    result = ingest_workspace("marks", str(tmp_path))
+    assert any("old clearance mark" in note for note in result.skipped), result.skipped
+
+
 # --- Markdown ---------------------------------------------------------------------------------
 
 def test_markdown_tables_headings_rules_and_code(tmp_path):
@@ -321,3 +337,72 @@ def test_a_figure_near_a_page_number_is_not_taken_for_one():
     assert _drop_running_lines(pages)[2] == "Rule 3.\nFee\n31"
     numbered = [f"Rule {n}.\nMore {n}.\n{n + 6}" for n in range(1, 5)]
     assert _drop_running_lines(numbered)[2] == "Rule 3.\nMore 3.", "bare page numbers that step with the page still go"
+
+
+# --- tables inside tables, tables left open, cells over several lines ----------------------------
+
+def _page_text(tmp_path: Path, html: str) -> str:
+    path = tmp_path / "a.html"
+    path.write_text(html, encoding="utf-8")
+    return extract_text_from_file(path)
+
+
+def test_web_page_text_around_a_nested_table_comes_through_in_order(tmp_path):
+    """A table holding a table is page layout: its cells stand apart and the inner table keeps its rows."""
+    text = _page_text(tmp_path, "<table><tr><td>AAA<table><tr><td>BBB</td></tr></table>CCC</td><td>DDD</td></tr></table>"
+                                "<p>AFTER</p>")
+    assert text == "AAA\n\nBBB\n\nCCC\n\nDDD\n\nAFTER"
+
+
+def test_a_table_inside_a_layout_table_keeps_its_labelled_rows(tmp_path):
+    inner = "<table><tr><td>Item</td><td>Price</td></tr><tr><td>Brake</td><td>35</td></tr></table>"
+    text = _page_text(tmp_path, f"<table><tr><td><h2>Fees</h2>{inner}</td></tr></table>")
+    assert text == "Fees\n\nItem | Price\nItem: Brake | Price: 35"
+
+
+@pytest.mark.parametrize("html", ["<table><tr><td>Refunds<td>14 days<p>AFTER</p>",
+                                  "<table><tr><td>Refunds</td><td>14 days</td></tr></table",
+                                  "<table><tr><td>Refunds<td><table><tr><td>14 days<p>AFTER</p>"])
+def test_a_web_page_table_left_open_loses_nothing(tmp_path, html):
+    text = _page_text(tmp_path, html)
+    _once(text, "Refunds", "14 days")
+    assert text.count("AFTER") == html.count("AFTER"), text
+
+
+def test_web_page_text_between_cells_is_kept(tmp_path):
+    _once(_page_text(tmp_path, "<table><tr><td>AAA</td>STRAY<td>BBB</td></tr></table>"), "AAA", "STRAY", "BBB")
+
+
+@pytest.mark.parametrize("ending", ["\n", "\r\n"])
+def test_a_csv_cell_over_several_lines_keeps_its_words_apart(tmp_path, ending):
+    path = tmp_path / "a.csv"
+    path.write_bytes(f'Item,Note{ending}"Opening\nhours","Bring receipt\nand ID"{ending}'.encode())
+    assert extract_text_from_file(path) == "Item | Note\nItem: Opening hours | Note: Bring receipt and ID"
+
+
+def test_odt_table_cells_are_read_once_and_nested_tables_stay_inside_them(tmp_path):
+    names = ("office", "text", "table", "draw")
+    spaces = " ".join(f'xmlns:{n}="urn:oasis:names:tc:opendocument:xmlns:{"drawing" if n == "draw" else n}:1.0"' for n in names)
+
+    def cell(inner: str) -> str:
+        return f"<table:table-cell>{inner}</table:table-cell>"
+
+    def row(*cells: str) -> str:
+        return f"<table:table-row>{''.join(map(cell, cells))}</table:table-row>"
+
+    boxed = ("<text:p>CELLTEXT<office:annotation><text:p>COMMENT</text:p></office:annotation>"
+             "<draw:frame><draw:text-box><text:p>BOXED</text:p></draw:text-box></draw:frame>"
+             "<text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>FOOTNOTE</text:p>"
+             "</text:note-body></text:note></text:p>")
+    nested = f"<table:table>{row('<text:p>INNERHEAD</text:p>')}{row('<text:p>INNERVALUE</text:p>')}</table:table>"
+    body = (f"<table:table><table:table-header-rows>{row('<text:p>Left</text:p>', '<text:p>Right</text:p>')}"
+            f"</table:table-header-rows><table:table-row-group>{row(boxed, nested)}</table:table-row-group></table:table>")
+    path = tmp_path / "a.odt"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("content.xml", f"<office:document-content {spaces}><office:body><office:text>{body}"
+                                        "</office:text></office:body></office:document-content>")
+    text = extract_text_from_file(path)
+    _once(text, "CELLTEXT", "BOXED", "FOOTNOTE", "INNERVALUE")
+    assert text.count("INNERHEAD: INNERVALUE") == 1, text
+    _never(text, "COMMENT")
+    assert len(text.splitlines()) == 2, text

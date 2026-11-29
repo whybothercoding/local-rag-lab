@@ -20,6 +20,11 @@ CONTENTS = {
 }
 
 
+def test_only_a_text_file_is_read_in_process():
+    """Anything with structure to parse needs the child's time and memory limits."""
+    assert PLAIN_SUFFIXES == {".txt"}
+
+
 @pytest.mark.parametrize("suffix", sorted(PLAIN_SUFFIXES))
 def test_every_plain_suffix_is_read_in_process(tmp_path, suffix, monkeypatch):
     path = tmp_path / f"note{suffix}"
@@ -30,7 +35,7 @@ def test_every_plain_suffix_is_read_in_process(tmp_path, suffix, monkeypatch):
 
 @pytest.mark.parametrize("name", list(CONTENTS))
 def test_the_in_process_text_is_exactly_the_childs(tmp_path, name):
-    path = tmp_path / "doc.md"
+    path = tmp_path / "doc.txt"
     path.write_bytes(CONTENTS[name])
 
     def outcome(read) -> str:
@@ -64,10 +69,11 @@ def test_everything_else_still_runs_in_the_sandboxed_child(tmp_path, monkeypatch
     calls = []
     real = parsers.subprocess.run
     monkeypatch.setattr(parsers.subprocess, "run", lambda *a, **k: calls.append(a[0]) or real(*a, **k))
-    for name, body in (("a.csv", "x,y\n1,2\n"), ("b.tsv", "x\ty\n1\t2\n"), ("c.html", "<p>hi</p>")):
+    for name, body in (("a.csv", "x,y\n1,2\n"), ("b.tsv", "x\ty\n1\t2\n"), ("c.html", "<p>hi</p>"),
+                       ("d.md", "# hi\n"), ("e.markdown", "# hi\n")):
         (tmp_path / name).write_text(body)
         assert extract_text_from_file(tmp_path / name)
-    assert len(calls) == 3 and all("parser_worker" in " ".join(c) for c in calls)
+    assert len(calls) == 5 and all("parser_worker" in " ".join(c) for c in calls)
 
 
 def test_a_plain_file_over_the_size_limit_goes_to_the_child_which_has_memory_caps(tmp_path, monkeypatch):

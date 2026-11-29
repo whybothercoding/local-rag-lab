@@ -32,7 +32,13 @@ from rag_lab.retrieval.embedding_provider import (
     get_embedding_model,
     stored_fingerprint,
 )
-from rag_lab.ingestion.parsers import PDF_PAGE_BREAK, SUPPORTED_EXTENSIONS, extract_text_from_file, unsupported_reason
+from rag_lab.ingestion.parsers import (
+    PDF_PAGE_BREAK,
+    SUPPORTED_EXTENSIONS,
+    _extract_plain,
+    extract_text_from_file,
+    unsupported_reason,
+)
 from rag_lab.storage.vector_store import get_vector_store
 from rag_lab.storage.workspace_manager import ensure_base_dirs, sanitize_workspace_id
 
@@ -68,7 +74,9 @@ class IngestResult:
 # v9: Word's own list numbering and bullets kept; a blank line between paragraphs kept.
 # v10: the same for PowerPoint, HTML and ODT; HTML and ODT headings and tables kept; text boxes stand apart.
 # v11: every format read in full (tracked insertions, text boxes, footnotes, groups, encodings, Markdown tables).
-CHUNKER_VERSION = "sections-v11"
+# v12: nested and unclosed HTML tables, CSV cells over several lines, ODT cells read once, Markdown front matter below
+# blank lines.
+CHUNKER_VERSION = "sections-v12"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
@@ -266,6 +274,9 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
                 skipped.append(f"{relative}: no extractable text (a scanned PDF has no text layer)")
                 continue
             _refuse_old_tags(file_path, source_path, raw_content)
+            if ext in (".md", ".markdown"):
+                # The conversion can rewrite the line that holds a mark, so the file is also checked as written.
+                _refuse_old_tags(file_path, source_path, _extract_plain(file_path))
         except Exception as exc:
             skipped.append(f"{relative}: {exc}")
             continue

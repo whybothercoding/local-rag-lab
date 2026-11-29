@@ -9,6 +9,7 @@ fails that file only when someone actually uploads one.
 import codecs
 import csv
 import datetime
+import io
 import json
 import os
 import re
@@ -32,7 +33,8 @@ PDF_PAGE_BREAK = "\f"
 ZIP_SUFFIXES = frozenset({".docx", ".pptx", ".xlsx", ".xlsm", ".odt"})
 # Formats whose whole "parser" is a decode: there is no structure to exploit, so no sandbox is needed. Each used
 # to cost a Python start-up (about 43 ms) in a child process, which dominated re-syncs of unchanged workspaces.
-PLAIN_SUFFIXES = frozenset({".txt", ".md", ".markdown"})
+# Markdown is parsed, so it is not one of them.
+PLAIN_SUFFIXES = frozenset({".txt"})
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 100
 # A spreadsheet or ODT table cell may claim to repeat thousands of times, mostly as empty padding.
@@ -84,6 +86,8 @@ class _HTMLText(HTMLParser):
         self._heading = 0
         self._lists: list[dict] = []
         self._tables: list[list[list[str]]] = []
+        # One per open table: whether it holds another table, which makes it page layout and not a table of values.
+        self._layout: list[bool] = []
         self._cell = False
 
     def _flush(self) -> None:
@@ -109,6 +113,22 @@ class _HTMLText(HTMLParser):
             self._text.clear()
             self._cell = False
 
+    def _emit_table(self) -> None:
+        """What the innermost table holds so far. A layout table's cells stand apart, with no column labels."""
+        rows = self._tables[-1]
+        if self._layout[-1]:
+            self.blocks += [(False, _body(cell)) for row in rows for cell in row if cell]
+        elif lines := _table_lines(rows):
+            self.blocks.append((False, "\n".join(lines)))
+        rows.clear()
+
+    def _end_table(self) -> None:
+        self._end_cell()
+        self._flush()
+        self._emit_table()
+        self._tables.pop()
+        self._layout.pop()
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
         if tag in self._UNSEEN:
@@ -118,7 +138,11 @@ class _HTMLText(HTMLParser):
         elif tag == "table":
             self._end_cell()
             self._flush()
+            if self._tables:  # what the outer table held comes first
+                self._layout[-1] = True
+                self._emit_table()
             self._tables.append([])
+            self._layout.append(False)
         elif tag == "tr" and self._tables:
             self._end_cell()
             self._tables[-1].append([])
@@ -126,7 +150,7 @@ class _HTMLText(HTMLParser):
             self._end_cell()
             if not self._tables[-1]:
                 self._tables[-1].append([])
-            self._text.clear()
+            self._flush()  # words between two cells
             self._cell = True
         elif tag == "br":
             self._text.append(" ")
@@ -161,10 +185,7 @@ class _HTMLText(HTMLParser):
         elif tag in {"td", "th"}:
             self._end_cell()
         elif tag == "table" and self._tables:
-            self._end_cell()
-            lines = _table_lines(self._tables.pop())
-            if lines:
-                self.blocks.append((False, "\n".join(lines)))
+            self._end_table()
         elif self._cell:
             self._text.append(" ")
         elif tag in {"ol", "ul"}:
@@ -189,7 +210,8 @@ class _HTMLText(HTMLParser):
 
     def close(self) -> None:
         super().close()
-        self._end_cell()
+        while self._tables:  # left open: a browser shows it all the same
+            self._end_table()
         self._flush()
 
 
@@ -246,15 +268,16 @@ def _cells(line: str) -> list[str]:
 
 def _markdown(text: str) -> str:
     """Markdown as the other formats arrive: underlined headings as `#`, pipe tables with labelled rows, code indented
-    so a `#` in it is not a heading, and no rules or fences to be quoted. Front matter is left as it is: the check for
-    old restriction marks reads it."""
+    so a `#` in it is not a heading, and no rules or fences to be quoted. Front matter is left as it is, blank lines
+    above it or not: the check for old restriction marks reads it."""
     lines = text.split("\n")
     out: list[str] = []
     i = 0
-    if lines and lines[0].rstrip() == "---":
-        end = next((n for n in range(1, len(lines)) if lines[n].rstrip() == "---"), None)
+    start = next((n for n, line in enumerate(lines) if line.strip()), 0)
+    if lines[start].strip() == "---":
+        end = next((n for n in range(start + 1, len(lines)) if lines[n].rstrip() == "---"), None)
         if end is not None:
-            out, i = lines[: end + 1], end + 1
+            out, i = lines[start : end + 1], end + 1
     fence = ""
     while i < len(lines):
         line = lines[i]
@@ -312,7 +335,7 @@ def _extract_csv(file_path: Path) -> str:
         usual = "\t" if file_path.suffix.lower() == ".tsv" else ","
         first = next((line for line in text.split("\n") if line.strip()), "")
         delimiter = max([usual, ",", ";", "\t", "|"], key=lambda d: len(next(csv.reader([first], delimiter=d), [])))
-    return "\n".join(_table_lines(list(csv.reader(text.split("\n"), delimiter=delimiter))))
+    return "\n".join(_table_lines(list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))))
 
 
 def _table_lines(rows: list[list[str]]) -> list[str]:
@@ -796,13 +819,10 @@ class _ODTText:
         return " ".join(self._inline(paragraph, apart).split()), apart
 
     def _cell(self, cell) -> str:
-        found: list[str] = []
-        for paragraph in cell.iter(f"{_ODF['text']}p"):
-            words, apart = self._words(paragraph)
-            found.append(words)
-            for extra in apart:
-                found.extend(self._words(p)[0] for p in extra.iter(f"{_ODF['text']}p"))
-        return " ".join(found)
+        outer, self.blocks = self.blocks, []
+        self.walk(cell)
+        inner, self.blocks = self.blocks, outer
+        return " ".join(text for _, text in inner)
 
     def _row(self, row) -> list[str]:
         table = _ODF["table"]
@@ -814,6 +834,15 @@ class _ODTText:
         while cells and not cells[-1]:
             cells.pop()
         return cells
+
+    def _rows(self, element):
+        """A table's own rows, those in header and group wrappers included; not the rows of a table inside a cell."""
+        table = _ODF["table"]
+        for child in element:
+            if child.tag == f"{table}table-row":
+                yield child
+            elif child.tag in (f"{table}table-header-rows", f"{table}table-rows", f"{table}table-row-group"):
+                yield from self._rows(child)
 
     def walk(self, element) -> None:
         text, table = _ODF["text"], _ODF["table"]
@@ -830,7 +859,7 @@ class _ODTText:
             elif child.tag == f"{text}list":
                 self._list(child, 0, "")
             elif child.tag == f"{table}table":
-                lines = _table_lines([self._row(row) for row in child.iter(f"{table}table-row")])
+                lines = _table_lines([self._row(row) for row in self._rows(child)])
                 if lines:
                     self.blocks.append((False, "\n".join(lines)))
             else:
@@ -981,8 +1010,7 @@ def _extract_plain_bounded(file_path: Path, limit: int) -> str:
         raise ParseError(str(exc) or type(exc).__name__) from exc
     if len(data) > limit:
         raise ParseError(f"larger than {limit} bytes")
-    text = _decode(data)
-    return _trimmed(_markdown(text) if file_path.suffix.lower() != ".txt" else text)
+    return _trimmed(_decode(data))
 
 
 def extract_text_from_file(file_path: Path) -> str:
