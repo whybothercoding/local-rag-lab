@@ -406,3 +406,27 @@ def test_an_unenrolled_admin_sees_only_the_enrolment_screen(required):
     assert not app.exception, app.exception
     assert [t.value for t in app.title] == ["Set up two-factor sign-in"]
     assert not app.sidebar.expander and not app.chat_input
+
+
+def test_new_recovery_codes_are_headed_as_such_and_the_used_code_is_not_left_on_screen(required):
+    from streamlit.testing.v1 import AppTest
+
+    from rag_lab.security.access import delete_user, issue_token
+
+    add_user("uicodes", TEST_PASSWORD, admin=True)
+    try:
+        secret = access.begin_totp_enrollment("uicodes", actor="uicodes").secret
+        codes = access.confirm_totp_enrollment("uicodes", pyotp.TOTP(secret).now(), actor="uicodes")
+        app = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "ui.py"), default_timeout=120)
+        app.query_params["session"] = issue_token("uicodes")
+        app.run()
+        app.text_input(key="totp_current_code").input(codes[0])
+        app.button(key="totp_recovery_btn").click().run()
+        assert not app.exception, app.exception
+        assert [t.value for t in app.title] == ["Save your recovery codes"]
+        assert not [i for i in app.info if "need two-factor" in i.value], "it is on already"
+        assert "totp_current_code" not in [box.key for box in app.text_input]
+        app.button(key="totp_codes_saved_btn").click().run()
+        assert app.text_input(key="totp_current_code").value == ""
+    finally:
+        delete_user("uicodes")

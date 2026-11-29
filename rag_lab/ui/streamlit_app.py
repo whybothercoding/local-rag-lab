@@ -410,17 +410,20 @@ def totp_panel(user: str) -> None:
     """Enrol, replace recovery codes, turn off, and reset other accounts' two-factor sign-in."""
     if totp_enabled(user):
         st.caption(f"On for **{user}**. Recovery codes left: {recovery_codes_left(user)}.")
-        current = st.text_input("Authentication or recovery code", key="totp_current_code")
-        off_col, new_col = st.columns(2)
-        try:
-            if off_col.button("Turn off", key="totp_off_btn"):
-                disable_totp(user, current, actor=user)
-                st.rerun()
-            if new_col.button("New recovery codes", key="totp_recovery_btn"):
-                st.session_state.recovery_codes = regenerate_recovery_codes(user, current, actor=user)
-                st.rerun()
-        except (ValueError, PermissionError) as exc:
-            st.error(str(exc))
+        # Not drawn while new codes are on screen: the code just used must not stay readable in its box.
+        if "recovery_codes" not in st.session_state:
+            current = st.text_input("Authentication or recovery code", key="totp_current_code")
+            off_col, new_col = st.columns(2)
+            try:
+                if off_col.button("Turn off", key="totp_off_btn"):
+                    disable_totp(user, current, actor=user)
+                    st.rerun()
+                if new_col.button("New recovery codes", key="totp_recovery_btn"):
+                    st.session_state.recovery_codes = regenerate_recovery_codes(user, current, actor=user)
+                    del st.session_state["totp_current_code"]
+                    st.rerun()
+            except (ValueError, PermissionError) as exc:
+                st.error(str(exc))
     elif "totp_enrolment" in st.session_state:
         enrolment = st.session_state.totp_enrolment
         st.caption("Add this secret to your authenticator app (or open the link on the device), then enter a code.")
@@ -466,8 +469,11 @@ admin = is_admin(user)
 # An administrator without two-factor sign-in sees only the enrolment: no documents, no queue, no admin panels.
 # It stays up while the new recovery codes are on screen, so they are not lost in a collapsed sidebar panel.
 if needs_totp_enrolment(user) or (settings.admin_totp_required and "recovery_codes" in st.session_state):
-    st.title("Set up two-factor sign-in")
-    st.info("Administrator accounts need two-factor sign-in before they can be used.")
+    if needs_totp_enrolment(user):
+        st.title("Set up two-factor sign-in")
+        st.info("Administrator accounts need two-factor sign-in before they can be used.")
+    else:  # on already: this screen only holds the new codes until they are saved
+        st.title("Save your recovery codes")
     totp_panel(user)
     if st.button("Sign out", key="totp_gate_sign_out"):
         _sign_out(revoke=True)
