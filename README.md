@@ -118,7 +118,7 @@ Put files in `knowledge_base/everyone/` or `knowledge_base/admins/` on the serve
 | PowerPoint `.pptx` | slide text including groups, tables and SmartArt (as bullets) | speaker notes, hidden slides, charts |
 | Excel `.xlsx` `.xlsm` | visible sheets, rows and columns; percentages and dates as shown | hidden cells, charts, comments; currency signs and fixed decimals appear as plain numbers |
 | OpenDocument text `.odt` | text, text boxes, footnotes, tables, headings and lists | headers, footers, comments, deleted text, tables of contents |
-| Web page `.html` `.htm` | all page text, collapsed sections and menus included; headings, lists and tables | scripts, templates, drawings |
+| Web page `.html` `.htm` | all page text, collapsed sections and menus included; headings, lists and tables (a table holding another table is read as page layout: its cells stand apart without column labels) | scripts, templates, drawings |
 | Markdown, text, `.csv` `.tsv` | UTF-8, UTF-16 or Windows-1252; Markdown tables and code; CSV with `, ; tab \|` | other encodings (the file is listed as unreadable) |
 | PDF | the text layer; a header, footer or page number repeated on most pages is kept once | scans (no OCR); tables flatten to lines, columns can read out of order, hyphenated line ends stay split |
 
@@ -135,7 +135,7 @@ Limits, by design: English only; no OCR or layout analysis.
 
 `make add-user ACCOUNT=<name> ADMIN=<admin> [MAKE_ADMIN=1]`, `make set-role`, `make set-password`, `make revoke-sessions`, `make delete-user`, `make users`. The last admin cannot be removed or demoted. A sign-in lasts 8 hours and ends after 30 minutes without activity; the token in the page address follows the same limits, so an old link does not sign anyone in. An admin's own held answer is shown at once, marked unverified and audited, since nobody may approve their own. Anyone else sees their held answer only once it is approved.
 
-A conversation is shown only to the account that had it, and only while its role still reads what the conversation read: a demoted admin loses the earlier ones. Deleting an account deletes its conversations; the audit log keeps its records.
+A conversation is shown only to the account that had it, and only while its role still reads what the conversation read: a demoted admin loses the earlier ones. Deleting an account deletes its conversations; the audit log keeps its records. Conversations saved by a version that did not record account ids are hidden from their owners after an upgrade. An answer from then that is still held stays in the review queue, but approving it reaches nobody: decide held answers before upgrading, or ask again afterwards.
 
 | Locked out | Fix |
 |---|---|
@@ -155,7 +155,7 @@ A conversation is shown only to the account that had it, and only while its role
 
 ### Running it as a service (macOS)
 
-`make service-install` adds two LaunchAgents: the UI on `127.0.0.1:8501`, restarted if it stops, and a backup at 02:00 (or when the Mac next wakes) that is verified, followed by an audit anchor. The newest 14 backups are kept, and older ones are deleted only after a new one verifies. `make status` shows the age of the last verified backup and fails when a scheduled one is over two days old. Logs are in `data/logs/`; `make service-uninstall` removes both jobs. While the service runs, `make ui` cannot use the same port.
+`make service-install` adds two LaunchAgents: the UI on `127.0.0.1:8501`, restarted if it stops, and a backup at 02:00 (or when the Mac next wakes) that is verified, followed by an audit anchor. The newest 14 verified backups are kept, and older ones are deleted only after a new one verifies. Folders of failed or part-written backups, and those made with `make backup`, are neither counted nor deleted: remove them by hand. `make status` shows the age of the last verified backup and fails when a scheduled one is over two days old. Logs are in `data/logs/`; `make service-uninstall` removes both jobs. While the service runs, `make ui` cannot use the same port.
 
 - Set `BACKUP_DIR` in `.env` to another disk first: a backup on the same disk does not survive that disk.
 - The agents start at **login**, not at power-on. With FileVault on, someone must log in after a restart (`sudo fdesetup authrestart` covers a planned one).
