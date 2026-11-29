@@ -74,8 +74,36 @@ def test_only_old_backups_of_ours_are_dropped_and_never_the_newest(tmp_path):
     names = [f"backup-202611{day:02d}T020000Z" for day in range(1, 8)]
     for name in [*names, "backup-by-hand", "photos"]:
         (tmp_path / name).mkdir()
+    for name in names:
+        (tmp_path / name / service.GOOD).touch()
     assert service.prune_backups(tmp_path, keep=3) == sorted(names[:4], reverse=True)
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted([*names[4:], "backup-by-hand", "photos"])
     assert service.prune_backups(tmp_path, keep=0) == sorted(names[4:6], reverse=True)
     assert (tmp_path / names[6]).exists()
     assert json.dumps(names)
+
+
+def test_backups_that_never_verified_take_no_place_among_the_good_ones(machine, monkeypatch):
+    """Nights that fail part way, or do not verify, must not push good backups out."""
+    root = Path(settings.backup_dir)
+    good = [f"backup-202611{day:02d}T020000Z" for day in range(1, 4)]
+    broken = [f"backup-202611{day:02d}T020000Z" for day in range(4, 17)]
+    for name in [*good, *broken]:
+        (root / name).mkdir(parents=True)
+    for name in good:
+        (root / name / service.GOOD).touch()
+    assert service.nightly() == 0
+    assert [name for name in [*good, *broken] if not (root / name).is_dir()] == []
+
+
+def test_a_nightly_backup_is_marked_good_only_once_it_verifies(machine, monkeypatch):
+    assert service.nightly() == 0
+    assert len(list(Path(settings.backup_dir).glob(f"*/{service.GOOD}"))) == 1
+    monkeypatch.setattr(service.backup, "create", lambda: _empty(Path(settings.backup_dir) / "backup-20991231T020000Z"))
+    assert service.nightly() == 1
+    assert not (Path(settings.backup_dir) / "backup-20991231T020000Z" / service.GOOD).exists()
+
+
+def _empty(directory: Path) -> Path:
+    directory.mkdir()
+    return directory

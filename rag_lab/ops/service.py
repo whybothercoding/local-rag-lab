@@ -29,6 +29,8 @@ BACKUP_HOUR = 2
 KEEP_BACKUPS = 14
 # Written after a backup has verified; `make status` reads its date.
 VERIFIED = "last-verified.json"
+# Put inside a backup once it has verified. Only marked backups are counted, and only they are ever dropped.
+GOOD = ".verified"
 STALE_AFTER_HOURS = 48
 _BACKUP_NAME = re.compile(r"backup-\d{8}T\d{6}Z")
 
@@ -66,8 +68,9 @@ def plist_for(job: str, label: str = LABEL, env: dict[str, str] | None = None) -
 
 
 def prune_backups(root: Path, keep: int = KEEP_BACKUPS) -> list[str]:
-    """Delete all but the newest `keep` backups this tool named. Other folders are left alone."""
-    ours = sorted((p for p in root.iterdir() if p.is_dir() and _BACKUP_NAME.fullmatch(p.name)), reverse=True)
+    """Delete all but the newest `keep` verified backups. Anything else, a part-written or failed backup included, is
+    left alone and takes no place among them."""
+    ours = sorted((p for p in root.iterdir() if _BACKUP_NAME.fullmatch(p.name) and (p / GOOD).is_file()), reverse=True)
     for old in ours[max(keep, 1):]:
         shutil.rmtree(old)
     return [p.name for p in ours[max(keep, 1):]]
@@ -81,6 +84,7 @@ def nightly() -> int:
         for problem in problems:
             print(f"Backup FAILED verification: {problem}", file=sys.stderr)
         return 1
+    (target / GOOD).touch()
     root = Path(settings.backup_dir)
     (root / VERIFIED).write_text(json.dumps({"backup": target.name, "at": datetime.now(UTC).isoformat()}), encoding="utf-8")
     dropped = prune_backups(root) if target.parent == root else []
