@@ -195,6 +195,8 @@ make audit-verify
 | Swapped models | SHA-256 pin on embedder and reranker; digest pin on the chat model |
 | Data leaving the machine | no runtime downloads; the model server must be a loopback address, reached without any proxy; Streamlit's browser usage statistics are off |
 
+If you ran `lab-v1` or any commit before `b4df383`: Streamlit's usage statistics were on, and they sent Streamlit the page address, which carries the session token. Such a token stops working 30 minutes after last use and at most 8 hours after sign-in, so updating is enough.
+
 Not covered: injection detection is English pattern matching; a procedure written as prose or bullets (a PDF or text file keeps only the markers written in it), or a numbered one from which the model picks a single step, can be quoted in part; a quoted line can be true to its file and still not answer the question, or lack a condition stated elsewhere; document text in the index is not encrypted (use FileVault or another disk encryption); Ollama itself has no authentication on the loopback port.
 
 **What does not scale:** the index (`data/index.db`), source documents, audit log (`data/audit.db`), access policy (`access_policy.json`) and keys are local files for one machine. SQLite over a network file system is not safe.
