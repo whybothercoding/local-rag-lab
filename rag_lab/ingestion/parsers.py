@@ -1016,9 +1016,10 @@ def _extract_plain_bounded(file_path: Path, limit: int) -> str:
 def extract_text_from_file(file_path: Path) -> str:
     """Extract plain text from a supported file. Unknown types return an empty string.
 
-    Everything but plain text is parsed in a child process with a time limit and resource caps, so a hostile
-    file cannot hang the server or exhaust its memory. Plain-text files (PLAIN_SUFFIXES) within the size limit
-    are decoded in this process, with identical output. Failures raise ParseError.
+    Everything but plain text is parsed in a child process with time limits, so a hostile file cannot hang the
+    server. Its memory is capped only where the OS accepts the cap; macOS does not. Plain-text files
+    (PLAIN_SUFFIXES) within the size limit are decoded in this process, with identical output. Failures raise
+    ParseError.
     """
     file_path = Path(file_path)
     if file_path.suffix.lower() not in PARSERS:
