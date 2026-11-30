@@ -39,6 +39,8 @@ MAX_ARCHIVE_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 100
 # A spreadsheet or ODT table cell may claim to repeat thousands of times, mostly as empty padding.
 MAX_REPEATED_CELLS = 50
+# A workbook is held whole in memory: 500,000 cells peaked at about 350 MB, 3,000,000 at 1.85 GB (macOS has no cap).
+MAX_SHEET_CELLS = 500_000
 
 
 def _join(blocks: list[tuple[bool, str]]) -> str:
@@ -749,12 +751,21 @@ def _extract_xlsx(file_path: Path) -> str:
     from openpyxl import load_workbook
     from openpyxl.utils import column_index_from_string
 
-    workbook = load_workbook(str(file_path), data_only=True)
     formulas = load_workbook(str(file_path), read_only=True)
     try:
         # A file written by a program rather than saved by Excel can hold formulas with no results.
-        asked = [(sheet.title, cell.coordinate) for sheet in formulas.worksheets for row in sheet.iter_rows()
-                 for cell in row if cell.data_type == "f"]
+        # Counted here, before the full load. A sheet counts as the rectangle up to its last row and widest column.
+        asked, cells = [], 0
+        for sheet in formulas.worksheets:
+            sheet.reset_dimensions()  # the file's own claim about its size is not trusted
+            height = width = 0
+            for height, row in enumerate(sheet.iter_rows(), 1):
+                width = max(width, len(row))
+                if cells + height * width > MAX_SHEET_CELLS:
+                    raise ParseError(f"spreadsheet is larger than {MAX_SHEET_CELLS:,} cells; split it into smaller files")
+                asked += [(sheet.title, cell.coordinate) for cell in row if cell.data_type == "f"]
+            cells += height * width
+        workbook = load_workbook(str(file_path), data_only=True)
         if asked and all(workbook[title][where].value is None for title, where in asked):
             raise ParseError("its formulas have no saved results; open and save it in Excel first")
     finally:

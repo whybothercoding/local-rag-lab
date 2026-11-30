@@ -116,7 +116,7 @@ Put files in `knowledge_base/everyone/` or `knowledge_base/admins/` on the serve
 |---|---|---|
 | Word `.docx` | text including tracked insertions, content controls, text boxes, tables, footnotes; headings and lists | headers, footers, comments, hidden and deleted text, tables of contents |
 | PowerPoint `.pptx` | slide text including groups, tables and SmartArt (as bullets) | speaker notes, hidden slides, charts |
-| Excel `.xlsx` `.xlsm` | visible sheets, rows and columns; percentages and dates as shown | hidden cells, charts, comments; currency signs and fixed decimals appear as plain numbers |
+| Excel `.xlsx` `.xlsm` | visible sheets, rows and columns; percentages and dates as shown | hidden cells, charts, comments; currency signs and fixed decimals appear as plain numbers; a workbook over 500,000 cells is refused |
 | OpenDocument text `.odt` | text, text boxes, footnotes, tables, headings and lists | headers, footers, comments, deleted text, tables of contents |
 | Web page `.html` `.htm` | all page text, collapsed sections and menus included; headings, lists and tables (a table holding another table is read as page layout: its cells stand apart without column labels) | scripts, templates, drawings |
 | Markdown, text, `.csv` `.tsv` | UTF-8, UTF-16 or Windows-1252; Markdown tables and code; CSV with `, ; tab \|` | other encodings (the file is listed as unreadable) |

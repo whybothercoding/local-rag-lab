@@ -263,3 +263,27 @@ def test_pdf_pages_are_separated_and_blank_pages_keep_their_number(tmp_path: Pat
     assert len(pages) == 4  # the leading blank cover page is not stripped away
     assert pages[0] == "" and pages[1] == "Findings on page two."
     assert pages[3] == "Closing on page four."
+
+
+@pytest.mark.parametrize("far", ["J50", "A500"])
+def test_a_workbook_with_too_many_cells_is_refused_before_it_is_loaded(tmp_path: Path, monkeypatch, far):
+    """Counted across sheets, hidden ones included, as the rectangle a stray far cell stretches."""
+    import openpyxl
+
+    workbook = openpyxl.Workbook()
+    workbook.active.append(["a"])
+    other = workbook.create_sheet("hidden")
+    other.sheet_state = "hidden"
+    other[far] = "stray"
+    path = tmp_path / "big.xlsx"
+    workbook.save(str(path))
+    monkeypatch.setattr(parsers, "MAX_SHEET_CELLS", 501)
+    assert "a" in parsers._extract_xlsx(path)
+    monkeypatch.setattr(parsers, "MAX_SHEET_CELLS", 499)
+    full_loads = []
+    real = openpyxl.load_workbook
+    monkeypatch.setattr(openpyxl, "load_workbook",
+                        lambda *a, **k: full_loads.append(1) if not k.get("read_only") else real(*a, **k))
+    with pytest.raises(parsers.ParseError, match="larger than 499 cells"):
+        parsers._extract_xlsx(path)
+    assert not full_loads
