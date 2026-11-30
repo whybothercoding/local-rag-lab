@@ -10,12 +10,6 @@ import os
 from pathlib import Path
 import sys
 
-# This script is the only place network access is re-enabled. It must be set before
-# huggingface_hub is imported, because the library reads the flag at import time.
-os.environ["HF_HUB_OFFLINE"] = "0"
-
-from huggingface_hub import snapshot_download
-
 from rag_lab.config import settings
 from rag_lab.security.model_integrity import PINNED_MODELS, ModelIntegrityError, verify_model
 
@@ -26,12 +20,24 @@ def fetch_model(model_name: str | None = None, cache_dir: str | None = None):
     spec = PINNED_MODELS.get(model_name)
     if spec is None:
         raise ModelIntegrityError(f"Model '{model_name}' has no pinned SHA-256 entries; refusing to download it.")
-    snapshot_download(
-        repo_id=spec["repo"],
-        revision=spec["revision"],
-        cache_dir=cache_dir,
-        allow_patterns=list(spec["files"]),
-    )
+    # Only re-enable network access when actually downloading (never on import or --verify-only).
+    previous = os.environ.get("HF_HUB_OFFLINE")
+    os.environ["HF_HUB_OFFLINE"] = "0"
+    try:
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(
+            repo_id=spec["repo"],
+            revision=spec["revision"],
+            cache_dir=cache_dir,
+            allow_patterns=list(spec["files"]),
+            local_files_only=False,
+        )
+    finally:
+        if previous is None:
+            os.environ.pop("HF_HUB_OFFLINE", None)
+        else:
+            os.environ["HF_HUB_OFFLINE"] = previous
     ref_dir = Path(cache_dir) / f"models--{spec['repo'].replace('/', '--')}" / "refs"
     ref_dir.mkdir(parents=True, exist_ok=True)
     (ref_dir / "main").write_text(spec["revision"], encoding="utf-8")

@@ -25,6 +25,16 @@ logger = logging.getLogger("HITL-Operator-CLI")
 MAX_SIGN_IN_ATTEMPTS = 3
 
 
+def is_awaiting_approval(state) -> bool:
+    """True only when the graph is halted at human_approval with an active interrupt."""
+    return bool(
+        state is not None
+        and state.next == ("human_approval",)
+        and state.tasks
+        and any(t.interrupts for t in state.tasks)
+    )
+
+
 def list_pending_threads(
     app,
     viewer_clearance: str | None = None,
@@ -45,7 +55,7 @@ def list_pending_threads(
         try:
             state = app.get_state(config)
             # Check if the thread is halted at the human_approval node with an active interrupt
-            if state.next == ("human_approval",) and state.tasks and any(t.interrupts for t in state.tasks):
+            if is_awaiting_approval(state):
                 if not_asked_by is not None and state.values.get("principal") == not_asked_by:
                     continue
                 if viewer_clearance is not None:
@@ -65,7 +75,7 @@ def inspect_thread(app, thread_id: str, viewer_clearance: str | None = None, sta
     config = {"configurable": {"thread_id": thread_id}}
     state = app.get_state(config) if state is None else state
 
-    if state.next != ("human_approval",):
+    if not is_awaiting_approval(state):
         print(f"\n[!] Thread '{thread_id}' is not awaiting approval. Current next node: {state.next}")
         return None
 
@@ -112,6 +122,10 @@ def inspect_thread(app, thread_id: str, viewer_clearance: str | None = None, sta
 def process_decision(app, thread_id: str, decision: str, approver_token: str, reason: str = ""):
     """Resumes the graph with the operator's decision. The reviewer is identified by a signed session token."""
     config = {"configurable": {"thread_id": thread_id}}
+    state = app.get_state(config)
+    if not is_awaiting_approval(state):
+        print(f"\n[!] Thread '{thread_id}' is no longer awaiting approval (current next node: {state.next}).")
+        return
     payload = {
         "decision": decision.strip().lower(),
         "approver_token": approver_token,
@@ -232,14 +246,18 @@ def main():
             print(f"Auto-selected pending thread: {target_thread}")
 
         state = app.get_state({"configurable": {"thread_id": target_thread}})
-        if state.next == ("human_approval",):
+        if is_awaiting_approval(state):
             check_may_review(state, reviewer)  # before anything of the answer is printed
         if not inspect_thread(app, target_thread, state=state):
             sys.exit(1)
 
         decision = args.action
         if not decision:
-            choice = input("Enter decision ('a' for approve / 'r' for reject / 'q' to abort): ").strip().lower()
+            try:
+                choice = input("Enter decision ('a' for approve / 'r' for reject / 'q' to abort): ").strip().lower()
+            except (KeyboardInterrupt, EOFError):
+                print("\nAborted without changes.")
+                return
             decision = {"a": "approved", "approve": "approved", "approved": "approved",
                         "r": "rejected", "reject": "rejected", "rejected": "rejected"}.get(choice)
         if not decision:

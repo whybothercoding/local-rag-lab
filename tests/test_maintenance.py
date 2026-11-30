@@ -1,4 +1,5 @@
 """The running app's own housekeeping, the "this is wrong" report and the administrator's summary."""
+import threading
 from pathlib import Path
 
 import pytest
@@ -76,3 +77,44 @@ def test_a_reader_reports_an_answer_and_the_admin_sees_the_panels(rollback_index
     assert any("reported wrong" in c.value for c in app.sidebar.caption)
     decision = next(e for e in reversed(export_events()) if e["event_type"] == "hitl_decision")
     assert "retrieval_latency_ms" in decision["data"]["trace"]
+
+
+def test_scanner_tick_retries_retention_when_apply_retention_fails(monkeypatch):
+    from rag_lab.ops.maintenance import Scanner
+    import rag_lab.storage.retention as retention
+
+    scanner = Scanner()
+    scanner.seen = ()
+    monkeypatch.setattr("rag_lab.ops.maintenance.folder_state", lambda: ())
+    monkeypatch.setattr(retention, "main", lambda _argv: 1)
+    scanner.tick(100.0)
+    assert scanner.retention_at == 0.0
+
+    monkeypatch.setattr(retention, "main", lambda _argv: 0)
+    scanner.tick(100.0)
+    assert scanner.retention_at > 100.0
+
+
+def test_the_last_report_is_readable_while_a_sync_runs(monkeypatch):
+    from rag_lab.ops import maintenance
+
+    started, release, read = threading.Event(), threading.Event(), threading.Event()
+
+    def slow(actor):
+        started.set()
+        release.wait(10)
+        raise RuntimeError("stopped")
+
+    monkeypatch.setattr(maintenance, "sync_knowledge_base", slow)
+    monkeypatch.setattr(maintenance, "last_sync", {})
+    sync = threading.Thread(target=maintenance.check_documents)
+    sync.start()
+    assert started.wait(5)
+    reader = threading.Thread(target=lambda: (maintenance.last_sync_snapshot(), read.set()))
+    reader.start()
+    try:
+        assert read.wait(2)
+    finally:
+        release.set()
+        sync.join()
+        reader.join()

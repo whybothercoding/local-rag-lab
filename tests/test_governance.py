@@ -227,6 +227,34 @@ def test_a_forged_retention_base_cannot_cover_up_truncation(audit_path, anchor_p
     assert any("retention_prune" in problem for problem in problems), problems
 
 
+def test_a_forged_zero_base_seq_with_base_hash_cannot_cover_up_truncation(audit_path, anchor_path):
+    for i in range(4):
+        record("query_received", workspace_id="ops", session_id="s", data={"i": i}, path=audit_path)
+    anchor(path=audit_path, anchor_path=anchor_path)
+
+    conn = sqlite3.connect(audit_path)
+    deleted_hash = conn.execute("SELECT record_hash FROM audit_events WHERE seq = 2").fetchone()[0]
+    conn.execute("DROP TRIGGER audit_events_no_delete")
+    conn.execute("DELETE FROM audit_events WHERE seq <= 2")
+    conn.execute("INSERT OR REPLACE INTO audit_meta (key, value) VALUES ('base_seq', '0')")
+    conn.execute("INSERT OR REPLACE INTO audit_meta (key, value) VALUES ('base_hash', ?)", (deleted_hash,))
+    conn.commit()
+    conn.close()
+
+    assert verify_chain(audit_path)[0] is False
+    anchors_ok, problems, _n = verify_anchors(audit_path, anchor_path)
+    assert anchors_ok is False
+    assert any("base_seq" in problem or "audit_meta" in problem for problem in problems), problems
+
+    conn = sqlite3.connect(audit_path)
+    conn.execute("INSERT OR REPLACE INTO audit_meta (key, value) VALUES ('base_seq', '-1')")
+    conn.commit()
+    conn.close()
+    anchors_ok, problems, _n = verify_anchors(audit_path, anchor_path)
+    assert anchors_ok is False
+    assert any("negative" in problem for problem in problems), problems
+
+
 # --- G14: backups -----------------------------------------------------------
 
 def test_backup_verifies_excludes_keys_and_detects_tampering(tmp_path):
@@ -267,6 +295,48 @@ def test_documents_and_policy_are_backed_up_sealed_and_come_back(tmp_path, monke
 
     (destination / backup.DOCUMENTS).write_bytes(b"ENC1" + b"0" * 40)
     assert any(backup.DOCUMENTS in p for p in backup.verify(destination))
+
+
+def test_backup_verify_rejects_manifest_path_traversal(tmp_path):
+    record("query_received", workspace_id="ops", session_id="s", data={"i": 1})
+    destination = backup.create(tmp_path / "bk-traversal")
+    outside = tmp_path / "secret.txt"
+    outside.write_text("do-not-read", encoding="utf-8")
+
+    manifest_path = destination / backup.MANIFEST
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["files"]["../secret.txt"] = "deadbeef"
+    manifest["files"][str(outside)] = "deadbeef"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    problems = backup.verify(destination)
+    assert any("escapes the backup directory" in p for p in problems), problems
+
+
+def test_backup_create_removes_partial_directory_on_failure(tmp_path, monkeypatch):
+    record("query_received", workspace_id="ops", session_id="s", data={"i": 1})
+    dest = tmp_path / "bk-partial"
+    monkeypatch.setattr(backup, "_documents_archive", lambda: (_ for _ in ()).throw(RuntimeError("archive failed")))
+    with pytest.raises(RuntimeError, match="archive failed"):
+        backup.create(dest)
+    assert not dest.exists()
+
+
+def test_backup_create_remains_verifiable_when_anchor_is_written_mid_backup(tmp_path, monkeypatch):
+    record("query_received", workspace_id="ops", session_id="s", data={"i": 1})
+    anchor()
+
+    real_copy = backup._sqlite_copy
+
+    def copy_with_concurrent_anchor(src: Path, dst: Path) -> None:
+        if src.name == "audit.db":
+            record("query_received", workspace_id="ops", session_id="s", data={"i": 2})
+            anchor()
+        real_copy(src, dst)
+
+    monkeypatch.setattr(backup, "_sqlite_copy", copy_with_concurrent_anchor)
+    destination = backup.create(tmp_path / "bk-race")
+    assert backup.verify(destination) == []
 
 
 def test_backup_list_and_audit_export_cli(tmp_path, monkeypatch, capsys):

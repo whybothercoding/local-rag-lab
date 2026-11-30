@@ -13,7 +13,8 @@ from rag_lab.storage.workspace_manager import sync_knowledge_base
 
 logger = logging.getLogger("maintenance")
 
-_LOCK = threading.Lock()
+_LOCK = threading.Lock()  # one sync at a time
+_REPORT_LOCK = threading.Lock()  # last_sync only: a screen must not wait for a sync to finish
 _DAY = 24 * 3600
 # The latest sync, for the administrator's screen.
 last_sync: dict[str, Any] = {}
@@ -42,9 +43,16 @@ def check_documents(actor: str = "scan") -> dict[str, Any]:
             report = {"ok": False, "error": f"{type(exc).__name__}: {exc}", "skipped": [], "warnings": [],
                       "files": 0, "unchanged": False}
         report["at"] = datetime.now(UTC).isoformat(timespec="seconds")
-        last_sync.clear()
-        last_sync.update(report)
+        with _REPORT_LOCK:
+            last_sync.clear()
+            last_sync.update(report)
         return report
+
+
+def last_sync_snapshot() -> dict[str, Any]:
+    """Thread-safe copy of `last_sync` for UI readers."""
+    with _REPORT_LOCK:
+        return dict(last_sync)
 
 
 class Scanner:
@@ -59,8 +67,8 @@ class Scanner:
         if now >= self.retention_at:
             from rag_lab.storage.retention import main as apply_retention
 
-            apply_retention([])
-            self.retention_at = now + _DAY
+            if apply_retention([]) == 0:
+                self.retention_at = now + _DAY
 
     def run(self, stop: threading.Event) -> None:
         while True:

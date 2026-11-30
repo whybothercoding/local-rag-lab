@@ -77,6 +77,16 @@ def test_fetch_models_verify_only_and_unpinned_error(monkeypatch, capsys):
     assert "tampered weights" in capsys.readouterr().err
 
 
+def test_importing_fetch_models_preserves_hf_hub_offline(monkeypatch):
+    import importlib
+    import os
+    import rag_lab.ops.fetch_models as fetch_models
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    importlib.reload(fetch_models)
+    assert os.environ["HF_HUB_OFFLINE"] == "1"
+
+
 def test_export_graph_mermaid_and_png_fallback(tmp_path, monkeypatch, mocker):
     import rag_lab.ops.export_graph as export_graph
     out_dir = tmp_path / "docs"
