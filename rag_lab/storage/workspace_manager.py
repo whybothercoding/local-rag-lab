@@ -45,9 +45,14 @@ def sync_knowledge_base(force: bool = False, actor: str = "system") -> "IngestRe
         (root / folder).mkdir(parents=True, exist_ok=True)
     result = ingest_workspace(KNOWLEDGE_BASE, str(root), force=force, actor=actor)
     # Text indexed under the workspaces of earlier versions is removed, not kept out of sight.
-    store = get_vector_store()
-    for stale in store.workspaces() - {KNOWLEDGE_BASE}:
-        store.delete(stale)
+    try:
+        store = get_vector_store()
+        for stale in store.workspaces() - {KNOWLEDGE_BASE}:
+            store.delete(stale)
+    except Exception as exc:
+        if result.ok:
+            raise
+        logger.debug("Skipping stale workspace cleanup after failed sync: %s", exc)
     return result
 
 

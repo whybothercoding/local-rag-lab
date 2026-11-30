@@ -18,6 +18,7 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 from collections.abc import Iterator, Sequence
 from contextlib import closing
 from dataclasses import dataclass
@@ -84,8 +85,12 @@ def connect() -> sqlite3.Connection:
         path.parent.mkdir(parents=True, exist_ok=True)
         os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
     conn = sqlite3.connect(path, timeout=30)
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.executescript(_SCHEMA)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.executescript(_SCHEMA)
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 
@@ -137,7 +142,7 @@ class VectorStore:
             return {}
         marks = ", ".join("?" for _ in ids)
         with closing(connect()) as conn:
-            rows = conn.execute(f"SELECT id, meta FROM chunks WHERE workspace = ? AND id IN ({marks})",  # noqa: S608
+            rows = conn.execute(f"SELECT id, meta FROM chunks WHERE workspace = ? AND id IN ({marks})",  # noqa: S608  # nosec B608
                                 (workspace, *ids)).fetchall()
         return {row[0]: json.loads(row[1]) for row in rows}
 
@@ -178,20 +183,25 @@ class VectorStore:
             for cid, text, meta, vector in zip(ids, documents, metadatas, vectors)
         ]
         with closing(connect()) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
             previous = conn.execute("SELECT version FROM workspaces WHERE workspace = ?", (workspace,)).fetchone()
             conn.execute("DELETE FROM chunks WHERE workspace = ?", (workspace,))
             conn.execute("DELETE FROM chunk_words WHERE workspace = ?", (workspace,))
             conn.executemany("INSERT INTO chunks VALUES (?, ?, ?, ?, ?, ?)", rows)
             conn.executemany("INSERT INTO chunk_words (workspace, id, content) VALUES (?, ?, ?)",
                              [(workspace, cid, text) for cid, text in zip(ids, documents)])
+            version = max((previous[0] if previous else 0) + 1, time.time_ns())
             conn.execute("INSERT OR REPLACE INTO workspaces VALUES (?, ?, ?, ?)",
-                         (workspace, (previous[0] if previous else 0) + 1, fingerprint,
+                         (workspace, version, fingerprint,
                           json.dumps(manifest) if manifest is not None else None))
 
     def delete(self, workspace: str) -> None:
         with closing(connect()) as conn, conn:
             for table in ("chunks", "chunk_words", "workspaces"):
-                conn.execute(f"DELETE FROM {table} WHERE workspace = ?", (workspace,))  # noqa: S608 - fixed names
+                conn.execute(f"DELETE FROM {table} WHERE workspace = ?", (workspace,))  # noqa: S608  # nosec B608 - fixed names
+        with _MATRICES_LOCK:
+            for stale in [k for k in _MATRICES if k[0] == str(settings.index_path) and k[2] == workspace]:
+                del _MATRICES[stale]
 
     def _matrix(self, workspace: str, allowed: tuple[str, ...]) -> tuple[list[tuple[str, str, str]], np.ndarray]:
         with closing(connect()) as conn:
@@ -204,7 +214,7 @@ class VectorStore:
                 return cached
             marks = ", ".join("?" for _ in allowed)
             rows = conn.execute(
-                f"SELECT id, text, meta, vector FROM chunks WHERE workspace = ? AND clearance IN ({marks})",  # noqa: S608
+                f"SELECT id, text, meta, vector FROM chunks WHERE workspace = ? AND clearance IN ({marks})",  # noqa: S608  # nosec B608
                 (workspace, *allowed)).fetchall() if allowed else []
         found = [(row[0], row[1], row[2]) for row in rows]
         if rows:

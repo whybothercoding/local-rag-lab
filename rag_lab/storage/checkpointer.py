@@ -151,12 +151,14 @@ def fetch_checkpoint_threads(uri: str | None = None, prefix: str | None = None, 
     db_path = get_sqlite_path(uri if uri is not None else settings.db_uri)
     if not Path(db_path).exists():
         return []
-    query = f"SELECT thread_id FROM checkpoints{where} GROUP BY thread_id{order}{tail};"
-    with closing(sqlite3.connect(db_path)) as conn:
+    query = f"SELECT thread_id FROM checkpoints{where} GROUP BY thread_id{order}{tail};"  # nosec B608 - fixed clauses
+    with closing(sqlite3.connect(db_path, timeout=10)) as conn:
         try:
             cursor = conn.execute(query, (escaped,) if escaped else ())
-        except sqlite3.OperationalError:
-            return []
+        except sqlite3.OperationalError as exc:
+            if "no such table" in str(exc).lower():
+                return []
+            raise
         return [row[0] for row in cursor.fetchall()]
 
 
@@ -211,10 +213,32 @@ def prune_checkpoints(retention_days: int, uri: str | None = None, now: float | 
     with get_checkpointer(uri=target) as saver:
         conn = saver.conn  # type: ignore[attr-defined]
         latest = conn.execute("SELECT thread_id, MAX(checkpoint_id) FROM checkpoints GROUP BY thread_id").fetchall()
+        candidates: list[tuple[str, str]] = []
         for thread_id, newest_id in latest:
-            if checkpoint_time(newest_id) >= cutoff or _is_waiting_for_review(saver, thread_id):
+            if checkpoint_time(newest_id) >= cutoff:
                 continue
-            _delete_thread(conn, thread_id)
-            removed += 1
-        conn.commit()
+            try:
+                waiting = _is_waiting_for_review(saver, thread_id)
+            except Exception:
+                logger.warning("Could not inspect thread %s during retention; skipping", thread_id, exc_info=True)
+                continue
+            if not waiting:
+                candidates.append((thread_id, newest_id))
+        if candidates:
+            if conn.in_transaction:
+                conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                for thread_id, newest_id in candidates:
+                    row = conn.execute(
+                        "SELECT MAX(checkpoint_id) FROM checkpoints WHERE thread_id = ?",
+                        (thread_id,),
+                    ).fetchone()
+                    if row is not None and row[0] == newest_id:
+                        _delete_thread(conn, thread_id)
+                        removed += 1
+                conn.commit()
+            except BaseException:
+                conn.rollback()
+                raise
     return removed

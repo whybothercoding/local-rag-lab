@@ -112,44 +112,48 @@ def create(destination: Path | None = None) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     target = destination or Path(settings.backup_dir) / f"backup-{stamp}"
     target.mkdir(parents=True, exist_ok=False, mode=0o700)
+    try:
+        files: dict[str, str] = {}
+        # Ensure audit database and schema exist even on a fresh deployment with 0 events
+        verify_chain(str(settings.audit_db_path))
+        # Copy anchors before audit.db: an anchor written between copying audit.db and audit_anchors.jsonl
+        # would reference a seq ahead of the backed-up database and fail verification.
+        anchors = Path(settings.anchor_path)
+        if anchors.exists():
+            shutil.copy2(anchors, target / "audit_anchors.jsonl")
+            files["audit_anchors.jsonl"] = _sha256(target / "audit_anchors.jsonl")
 
-    files: dict[str, str] = {}
-    # Ensure audit database and schema exist even on a fresh deployment with 0 events
-    verify_chain(str(settings.audit_db_path))
-    _sqlite_copy(Path(settings.audit_db_path), target / "audit.db")
-    files["audit.db"] = _sha256(target / "audit.db")
+        _sqlite_copy(Path(settings.audit_db_path), target / "audit.db")
+        files["audit.db"] = _sha256(target / "audit.db")
 
-    checkpoints = Path(get_sqlite_path(settings.db_uri))
-    if checkpoints.exists():
-        _sqlite_copy(checkpoints, target / "checkpoints.db")
-        files["checkpoints.db"] = _sha256(target / "checkpoints.db")
+        checkpoints = Path(get_sqlite_path(settings.db_uri))
+        if checkpoints.exists():
+            _sqlite_copy(checkpoints, target / "checkpoints.db")
+            files["checkpoints.db"] = _sha256(target / "checkpoints.db")
 
+        sealed = {DOCUMENTS: _documents_archive()}
+        policy = Path(settings.access_policy_path)
+        if policy.exists():
+            sealed[POLICY] = policy.read_bytes()
+        for name, content in sealed.items():
+            _write_private(target / name, seal_bytes(content, _sealed_aad(name)))
+            files[name] = _sha256(target / name)
 
-    anchors = Path(settings.anchor_path)
-    if anchors.exists():
-        shutil.copy2(anchors, target / "audit_anchors.jsonl")
-        files["audit_anchors.jsonl"] = _sha256(target / "audit_anchors.jsonl")
-
-    sealed = {DOCUMENTS: _documents_archive()}
-    policy = Path(settings.access_policy_path)
-    if policy.exists():
-        sealed[POLICY] = policy.read_bytes()
-    for name, content in sealed.items():
-        _write_private(target / name, seal_bytes(content, _sealed_aad(name)))
-        files[name] = _sha256(target / name)
-
-    chain_ok, _bad, records = verify_chain(str(target / "audit.db"))
-    manifest = {
-        "created": datetime.now(UTC).isoformat(timespec="seconds"),
-        "files": files,
-        "audit_records": records,
-        "audit_head": head_hash(str(target / "audit.db")),
-        "audit_chain_ok": chain_ok,
-        "checkpoints_backend": "sqlite",
-        "excluded": ["data.key", "access.key"],
-    }
-    (target / MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    return target
+        chain_ok, _bad, records = verify_chain(str(target / "audit.db"))
+        manifest = {
+            "created": datetime.now(UTC).isoformat(timespec="seconds"),
+            "files": files,
+            "audit_records": records,
+            "audit_head": head_hash(str(target / "audit.db")),
+            "audit_chain_ok": chain_ok,
+            "checkpoints_backend": "sqlite",
+            "excluded": ["data.key", "access.key"],
+        }
+        (target / MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+        return target
+    except BaseException:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
 
 
 def verify(directory: Path) -> list[str]:
@@ -169,8 +173,12 @@ def verify(directory: Path) -> list[str]:
         if name not in manifest["files"]:
             problems.append(f"{name} is missing from manifest")
 
+    base = directory.resolve()
     for name, expected in manifest["files"].items():
-        path = directory / name
+        path = (directory / name).resolve()
+        if Path(name).is_absolute() or not path.is_relative_to(base) or path == base:
+            problems.append(f"{name} escapes the backup directory")
+            continue
         if not path.exists():
             problems.append(f"{name} is missing")
         elif _sha256(path) != expected:

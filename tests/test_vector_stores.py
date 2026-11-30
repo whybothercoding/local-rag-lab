@@ -137,6 +137,21 @@ def test_delete_removes_text_keywords_and_manifest_and_is_quiet_when_there_is_no
     assert search_sparse_chunks("ops", "alpha", allowed_clearances=CLEARANCES) == []
 
 
+def test_delete_and_republish_never_serves_stale_cached_vectors(store):
+    publish(store, n=4, seed=1, word="alpha")
+    assert all(h.document.startswith("alpha") for h in store.query("ops", [1.0] * DIM, 10, CLEARANCES))
+
+    store.delete("ops")
+    publish(store, n=4, seed=2, word="bravo")
+    assert all(h.document.startswith("bravo") for h in store.query("ops", [1.0] * DIM, 10, CLEARANCES))
+
+    # Simulate another process deleting and republishing without touching this process's _MATRICES cache.
+    with vs.connect() as conn:
+        conn.execute("DELETE FROM workspaces WHERE workspace = 'ops'")
+    publish(store, n=4, seed=3, word="charlie")
+    assert all(h.document.startswith("charlie") for h in store.query("ops", [1.0] * DIM, 10, CLEARANCES))
+
+
 def test_the_guard_drops_untagged_foreign_and_uncleared_hits():
     def hit(cid, clearance, workspace="ops"):
         meta = {"workspace": workspace, **({} if clearance is None else {"clearance": clearance})}

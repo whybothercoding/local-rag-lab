@@ -178,3 +178,63 @@ def test_a_checkpoint_without_pending_writes_is_not_waiting_for_review():
 def test_a_leftover_server_uri_is_refused_not_replaced_by_the_default_file():
     with pytest.raises(ValueError, match="sqlite"):
         open_checkpointer("postgresql://user:pw@localhost:5432/db")
+
+
+def test_prune_checkpoints_skips_undecryptable_thread_and_prunes_others(tmp_path):
+    from rag_lab.storage.checkpointer import prune_checkpoints
+
+    uri = f"sqlite:///{tmp_path / 'prune-corrupt.db'}"
+    with get_checkpointer(uri=uri) as saver:
+        engine = workflow.compile(checkpointer=saver)
+        for tid in ("old-good", "old-corrupt"):
+            engine.update_state({"configurable": {"thread_id": tid}}, {"question": tid}, as_node="guardrail")
+        saver.conn.execute(  # type: ignore[attr-defined]
+            "UPDATE checkpoints SET checkpoint = ? WHERE thread_id = 'old-corrupt'",
+            (b"ENC2corrupted",),
+        )
+        saver.conn.commit()  # type: ignore[attr-defined]
+
+    removed = prune_checkpoints(retention_days=0, uri=uri, now=9_999_999_999.0)
+    assert removed == 1
+    assert fetch_checkpoint_threads(uri=uri) == ["old-corrupt"]
+
+
+def test_prune_checkpoints_does_not_delete_thread_resumed_during_inspection(tmp_path, monkeypatch):
+    import rag_lab.storage.checkpointer as checkpointer
+
+    uri = f"sqlite:///{tmp_path / 'prune-race.db'}"
+    with get_checkpointer(uri=uri) as saver:
+        engine = workflow.compile(checkpointer=saver)
+        engine.update_state({"configurable": {"thread_id": "resumed"}}, {"question": "q1"}, as_node="guardrail")
+
+    real_waiting = checkpointer._is_waiting_for_review
+
+    def resume_during_check(saver, thread_id):
+        result = real_waiting(saver, thread_id)
+        if thread_id == "resumed":
+            engine = workflow.compile(checkpointer=saver)
+            engine.update_state({"configurable": {"thread_id": "resumed"}}, {"question": "q2"}, as_node="guardrail")
+        return result
+
+    monkeypatch.setattr(checkpointer, "_is_waiting_for_review", resume_during_check)
+    removed = checkpointer.prune_checkpoints(retention_days=0, uri=uri, now=9_999_999_999.0)
+    assert removed == 0
+    assert fetch_checkpoint_threads(uri=uri) == ["resumed"]
+
+
+def test_fetch_checkpoint_threads_propagates_non_missing_table_errors(tmp_path, monkeypatch):
+    import rag_lab.storage.checkpointer as checkpointer
+
+    db = tmp_path / "locked.db"
+    db.write_bytes(b"")
+
+    class LockedConn:
+        def execute(self, *_a, **_k):
+            raise sqlite3.OperationalError("database is locked")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(checkpointer.sqlite3, "connect", lambda *a, **k: LockedConn())
+    with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+        fetch_checkpoint_threads(uri=f"sqlite:///{db}")
