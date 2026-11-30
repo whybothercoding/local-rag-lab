@@ -12,7 +12,7 @@ CI runs `make eval`'s checks through the tests; it has no chat model.
 
 ## `make eval`
 
-`corpus/<name>/everyone|admins/` holds invented documents; `golden.json` has four suites: `en` (44 cases), `conversation` (4 follow-ups), `messy` (14: DOCX, XLSX and PDF files, `build_messy_corpus.py`) and `stress` (16: twelve near-identical regional files, `build_stress_corpus.py`). Cases are split into `calibration` and `test`; gates apply to `test`. The stand-in selector measures whether the right text reaches the model, **not** whether a model answers well: `answer_recall` and abstention on `en` are printed and not gated.
+`corpus/<name>/everyone|admins/` holds invented documents; `golden.json` has four suites: `en` (44 cases), `conversation` (4 follow-ups), `messy` (14: DOCX, XLSX and PDF files, `build_messy_corpus.py`) and `stress` (16: twelve near-identical regional files, `build_stress_corpus.py`). Cases are split into `calibration` and `test`; gates apply to `test`. The stand-in selector measures whether the right text reaches the model, **not** whether a model answers well: `answer_recall` and abstention on `en` are printed and not gated. So `make eval` reports `rbac-secret-hidden-from-public` as not passed: the stand-in quotes a public line that shares words with the question, nothing restricted. With the real model it declines (`python -m rag_lab.ops.eval --llm --suite en`, 2026-11-30).
 
 ## Small-business set (`business/`)
 
