@@ -287,3 +287,20 @@ def test_approved_decision_is_audited_with_answer_hash(mocker):
     assert event["data"]["released"] is True
     assert event["data"]["approver"] == "alice"
     assert event["data"]["answer_sha256"] == hashlib.sha256(b"Under 5 minutes.").hexdigest()
+
+
+def test_audit_main_honors_explicit_path_across_subcommands(tmp_path, monkeypatch, capsys):
+    from rag_lab.config import settings
+    from rag_lab.security import audit
+
+    monkeypatch.setattr(settings, "anchor_path", str(tmp_path / "anchors.jsonl"))
+    monkeypatch.setattr(settings, "audit_anchor_copy_dir", "")
+    explicit = str(tmp_path / "explicit_audit.db")
+    record("query_received", workspace_id="ops", session_id="s1", data={"q": "hi"}, path=explicit)
+    expected_head = audit.head_hash(path=explicit)
+
+    assert audit.main(["head"], path=explicit) == 0
+    assert capsys.readouterr().out.strip() == expected_head
+
+    assert audit.main(["verify"], path=explicit) == 0
+    assert f"Head: {expected_head}" in capsys.readouterr().out

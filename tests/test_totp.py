@@ -430,3 +430,51 @@ def test_new_recovery_codes_are_headed_as_such_and_the_used_code_is_not_left_on_
         assert app.text_input(key="totp_current_code").value == ""
     finally:
         delete_user("uicodes")
+
+
+def test_pre_totp_tokens_are_revoked_on_enrolment_and_bad_codes_lock_out(policy, env, clock, monkeypatch):
+    from rag_lab.security.access import (
+        LOCKOUT_MAX_FAILURES,
+        disable_totp,
+        issue_token,
+        regenerate_recovery_codes,
+        verify_token,
+    )
+
+    monkeypatch.setattr(settings, "audit_db_path", env["audit"])
+    pre_token = issue_token("root", path=policy)
+    assert verify_token(pre_token, path=policy) == "root"
+
+    secret = access.begin_totp_enrollment("root", path=policy, actor="root").secret
+    access.confirm_totp_enrollment("root", code(secret, clock["t"]), path=policy, actor="root")
+    assert verify_token(pre_token, path=policy) == ""
+
+    for _ in range(LOCKOUT_MAX_FAILURES):
+        with pytest.raises(ValueError, match="not valid"):
+            regenerate_recovery_codes("root", "000000", path=policy, actor="root")
+
+    with pytest.raises(PermissionError, match="Too many failed attempts"):
+        disable_totp("root", "000000", path=policy, actor="root")
+
+
+def test_an_empty_code_is_refused_without_counting_towards_the_lockout(policy, env, clock, monkeypatch):
+    from rag_lab.security.access import LOCKOUT_MAX_FAILURES, disable_totp, regenerate_recovery_codes
+
+    monkeypatch.setattr(settings, "audit_db_path", env["audit"])
+    secret = access.begin_totp_enrollment("root", path=policy, actor="root").secret
+    access.confirm_totp_enrollment("root", code(secret, clock["t"]), path=policy, actor="root")
+    for _ in range(LOCKOUT_MAX_FAILURES):
+        with pytest.raises(ValueError):
+            disable_totp("root", "", path=policy, actor="root")
+        with pytest.raises(ValueError):
+            regenerate_recovery_codes("root", "  ", path=policy, actor="root")
+    clock["t"] += 30
+    disable_totp("root", code(secret, clock["t"]), path=policy, actor="root")
+
+
+def test_a_replacement_token_keeps_the_sign_in_time(policy):
+    from rag_lab.security.access import issue_token, signed_in_at
+
+    first = issue_token("root", path=policy)
+    began = signed_in_at(first) - 600
+    assert signed_in_at(issue_token("root", path=policy, signed_in=began)) == began

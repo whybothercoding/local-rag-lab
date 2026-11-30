@@ -127,7 +127,10 @@ def _open(path: str | None = None) -> sqlite3.Connection:
 def _base(conn: sqlite3.Connection) -> tuple[int, str]:
     """The last record deleted by retention, and its hash. The chain starts from it."""
     rows = dict(conn.execute("SELECT key, value FROM audit_meta WHERE key IN ('base_seq', 'base_hash')").fetchall())
-    return int(rows.get("base_seq", 0)), rows.get("base_hash", GENESIS_HASH)
+    base_seq = int(rows.get("base_seq", 0))
+    if base_seq <= 0:
+        return 0, GENESIS_HASH
+    return base_seq, rows.get("base_hash", GENESIS_HASH)
 
 
 def _base_problems(conn: sqlite3.Connection) -> list[str]:
@@ -142,7 +145,11 @@ def _base_problems(conn: sqlite3.Connection) -> list[str]:
         base_seq = int(rows.get("base_seq", 0))
     except (TypeError, ValueError):
         return ["retention base seq is not a number (audit_meta was edited)"]
-    if base_seq <= 0:
+    if base_seq < 0:
+        return ["retention base seq is negative (audit_meta was edited)"]
+    if base_seq == 0:
+        if rows.get("base_hash", GENESIS_HASH) != GENESIS_HASH:
+            return ["retention base hash is set without a positive base_seq (audit_meta was edited)"]
         return []
     base_hash = rows.get("base_hash", "")
     problems: list[str] = []
@@ -154,7 +161,7 @@ def _base_problems(conn: sqlite3.Connection) -> list[str]:
             "or the base predates integrity tags)"
         )
     prune_rows = conn.execute(
-        f"SELECT {_COLUMNS} FROM audit_events WHERE event_type = 'retention_prune' ORDER BY seq"
+        f"SELECT {_COLUMNS} FROM audit_events WHERE event_type = 'retention_prune' ORDER BY seq"  # nosec B608
     ).fetchall()
     if not any(_decode(row)["data"].get("base_seq") == base_seq for row in prune_rows):
         problems.append(
@@ -244,7 +251,7 @@ def verify_chain(path: str | None = None) -> tuple[bool, int | None, int]:
     try:
         _base_seq, prev_hash = _base(conn)
         count = 0
-        for row in conn.execute(f"SELECT {_COLUMNS} FROM audit_events ORDER BY seq"):
+        for row in conn.execute(f"SELECT {_COLUMNS} FROM audit_events ORDER BY seq"):  # nosec B608
             seq, ts, event_type, workspace_id, session_id, subject, stored, stored_prev, stored_hash = row
             count += 1
             expected = _digest(prev_hash, ts, event_type, workspace_id, session_id, subject, stored)
@@ -283,7 +290,7 @@ def list_events(
             params.append(event_type)
         where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = conn.execute(
-            f"SELECT {_COLUMNS} FROM audit_events{where} ORDER BY seq DESC LIMIT ?", [*params, limit]
+            f"SELECT {_COLUMNS} FROM audit_events{where} ORDER BY seq DESC LIMIT ?", [*params, limit]  # nosec B608
         ).fetchall()
     finally:
         conn.close()
@@ -312,7 +319,7 @@ def list_rejections(limit: int = 50, workspace_id: str | None = None, path: str 
                 clauses.append("seq < ?")
                 params.append(last_seq)
             rows = conn.execute(
-                f"SELECT {_COLUMNS} FROM audit_events WHERE {' AND '.join(clauses)} ORDER BY seq DESC LIMIT {_REJECTION_PAGE}",
+                f"SELECT {_COLUMNS} FROM audit_events WHERE {' AND '.join(clauses)} ORDER BY seq DESC LIMIT {_REJECTION_PAGE}",  # nosec B608
                 params,
             ).fetchall()
             if not rows:
@@ -452,8 +459,9 @@ def anchor(
         return None
     target = Path(anchor_path or settings.anchor_path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    # The read-modify-append runs under an exclusive lock on the anchor file: two overlapping runs
-    # (cron plus manual) would otherwise chain onto the same previous anchor and interleave lines.
+    copy = _copy_target(anchor_path, copy_dir)
+    # The read-modify-append (and copy sync) runs under an exclusive lock on the anchor file: two
+    # overlapping runs (cron plus manual) would otherwise chain onto the same previous anchor or race on the copy.
     with open(target, "a+b") as handle:
         try:
             import fcntl
@@ -474,6 +482,13 @@ def anchor(
             handle.write((json.dumps(entry, sort_keys=True) + "\n").encode("utf-8"))
             handle.flush()
             os.fsync(handle.fileno())
+            if copy is not None:
+                try:
+                    _sync_copy([*anchors, entry], copy)
+                except AnchorCopyError as exc:
+                    raise AnchorCopyError(entry, str(exc)) from None
+                except OSError as exc:
+                    raise AnchorCopyError(entry, f"the copy {copy} could not be written ({exc})") from exc
         finally:
             try:
                 import fcntl
@@ -481,14 +496,6 @@ def anchor(
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
             except (ImportError, OSError):
                 pass
-    copy = _copy_target(anchor_path, copy_dir)
-    if copy is not None:
-        try:
-            _sync_copy([*anchors, entry], copy)
-        except AnchorCopyError as exc:
-            raise AnchorCopyError(entry, str(exc)) from None
-        except OSError as exc:
-            raise AnchorCopyError(entry, f"the copy {copy} could not be written ({exc})") from exc
     return entry
 
 
@@ -666,10 +673,10 @@ def main(argv: list[str] | None = None, path: str | None = None) -> int:
             return 1
 
     if args.command == "verify":
-        ok, bad_seq, count = verify_chain()
-        anchors_ok, problems, anchor_count = verify_anchors()
+        ok, bad_seq, count = verify_chain(path=path)
+        anchors_ok, problems, anchor_count = verify_anchors(path=path)
         if ok:
-            print(f"Chain OK: {count} record(s). Head: {head_hash()}")
+            print(f"Chain OK: {count} record(s). Head: {head_hash(path=path)}")
         else:
             print(f"Chain FAILED at seq {bad_seq} (checked {count} record(s)).", file=sys.stderr)
         print(f"Anchors: {anchor_count} checked.")
@@ -679,7 +686,7 @@ def main(argv: list[str] | None = None, path: str | None = None) -> int:
 
     if args.command == "anchor":
         try:
-            entry = anchor()
+            entry = anchor(path=path)
         except AnchorCopyError as exc:
             print(f"Anchored seq {exc.entry['seq']}: {exc.entry['hash']}")
             print(f"Error: the second anchor copy is NOT up to date: {exc}", file=sys.stderr)
@@ -690,7 +697,7 @@ def main(argv: list[str] | None = None, path: str | None = None) -> int:
         return 0
 
     if args.command == "head":
-        print(head_hash())
+        print(head_hash(path=path))
         return 0
 
     if args.command == "feedback":
@@ -720,8 +727,8 @@ def main(argv: list[str] | None = None, path: str | None = None) -> int:
         return 0
 
     if args.command == "export":
-        events = export_events()
-        record("audit_export", workspace_id="", session_id="", data={"actor": signer, "records": len(events)})
+        events = export_events(path=path)
+        record("audit_export", workspace_id="", session_id="", data={"actor": signer, "records": len(events)}, path=path)
         if args.output:
             out_path = Path(args.output)
             out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -734,7 +741,7 @@ def main(argv: list[str] | None = None, path: str | None = None) -> int:
                 _print_event(event)
         return 0
 
-    for event in reversed(list_events(limit=args.n, workspace_id=args.workspace)):
+    for event in reversed(list_events(limit=args.n, workspace_id=args.workspace, path=path)):
         _print_event(event)
     return 0
 

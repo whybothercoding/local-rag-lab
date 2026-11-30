@@ -314,8 +314,12 @@ def refresh_token(token: str, now: float | None = None, path: str | None = None)
     username = verify_token(token, now=now, path=path)
     if not username:
         return ""
-    signed_in = int(json.loads(_b64decode(token.split(".")[0]))["auth"])
-    return issue_token(username, now=now, path=path, signed_in=signed_in)
+    return issue_token(username, now=now, path=path, signed_in=signed_in_at(token))
+
+
+def signed_in_at(token: str) -> int:
+    """When the session of an already verified token began. A token that replaces it keeps this time."""
+    return int(json.loads(_b64decode(token.split(".")[0]))["auth"])
 
 
 def verify_token(token: str, now: float | None = None, path: str | None = None) -> str:
@@ -467,36 +471,50 @@ def recovery_codes_left(username: str, path: str | None = None) -> int:
     return len((user.get("totp") or {}).get("recovery", []))
 
 
+def _consume_second_factor_in_policy(policy: dict[str, Any], name: str, code: str) -> tuple[str, int]:
+    """Check a code and spend it inside an already-locked policy dict."""
+    user = policy["users"][name]
+    enrolment = user.get("totp")
+    if not enrolment:
+        raise ValueError("Two-factor sign-in is not on for this account.")
+    cleaned = code.strip()
+    try:
+        secret = open_text(enrolment["secret"], _totp_aad(name, user), allow_plaintext=False)
+    except InvalidTag:
+        raise PolicyIntegrityError(
+            f"The two-factor secret of '{name}' cannot be opened (the data key changed, or the policy was "
+            "edited). Restore the data key from custody; an owner can reset the account's two-factor sign-in."
+        ) from None
+    step = _match_totp_step(secret, cleaned.replace(" ", ""))
+    if step is not None and step > int(enrolment.get("last_step", 0)):
+        enrolment["last_step"] = int(step)
+        return "totp", len(enrolment.get("recovery", []))
+    tag = _recovery_tag(cleaned)
+    for stored in list(enrolment.get("recovery", [])):
+        if hmac.compare_digest(stored, tag):
+            enrolment["recovery"].remove(stored)
+            return "recovery", len(enrolment["recovery"])
+    return "", len(enrolment.get("recovery", []))
+
+
 def _consume_second_factor(name: str, code: str, path: str | None) -> tuple[str, int]:
     """Check a code and spend it, all under the policy lock so two sign-ins cannot both use one code.
 
     A TOTP code is accepted once: its time step must be newer than the last accepted one. A recovery code
     is removed when used. Returns ("totp" | "recovery" | "", recovery codes left).
     """
-    cleaned = code.strip()
+    return _update(path, lambda policy: _consume_second_factor_in_policy(policy, name, code))
 
-    def mutate(policy: dict[str, Any]) -> tuple[str, int]:
-        user = policy["users"][name]
-        enrolment = user["totp"]
-        try:
-            secret = open_text(enrolment["secret"], _totp_aad(name, user), allow_plaintext=False)
-        except InvalidTag:
-            raise PolicyIntegrityError(
-                f"The two-factor secret of '{name}' cannot be opened (the data key changed, or the policy was "
-                "edited). Restore the data key from custody; an owner can reset the account's two-factor sign-in."
-            ) from None
-        step = _match_totp_step(secret, cleaned.replace(" ", ""))
-        if step is not None and step > int(enrolment.get("last_step", 0)):
-            enrolment["last_step"] = int(step)
-            return "totp", len(enrolment.get("recovery", []))
-        tag = _recovery_tag(cleaned)
-        for stored in list(enrolment.get("recovery", [])):
-            if hmac.compare_digest(stored, tag):
-                enrolment["recovery"].remove(stored)
-                return "recovery", len(enrolment["recovery"])
-        return "", len(enrolment.get("recovery", []))
 
-    return _update(path, mutate)
+def _check_second_factor_lockout(name: str, audit_path: str | None = None) -> None:
+    since = datetime.now(UTC) - timedelta(seconds=LOCKOUT_WINDOW_SECONDS)
+    if count_events_since("sign_in_failed", name, since, path=audit_path) >= LOCKOUT_MAX_FAILURES:
+        audit_record(
+            "sign_in_blocked", workspace_id="", session_id="", data={"username": name}, subject=name, path=audit_path
+        )
+        raise PermissionError(
+            f"Too many failed attempts. Try again in {LOCKOUT_WINDOW_SECONDS // 60} minutes."
+        )
 
 
 def begin_totp_enrollment(username: str, path: str | None = None, actor: str | None = None) -> TotpEnrollment:
@@ -551,6 +569,8 @@ def confirm_totp_enrollment(
             "recovery": [_recovery_tag(c) for c in codes],
             "enrolled_at": datetime.now(UTC).isoformat(timespec="seconds"),
         }
+        # Invalidate pre-2FA session tokens so they cannot bypass two-factor sign-in.
+        user["token_version"] = int(user.get("token_version", 0)) + 1
 
     _update(path, mutate)
     _audit("totp_enrolled", name, {"username": name, "recovery_codes": len(codes)})
@@ -568,16 +588,29 @@ def regenerate_recovery_codes(
     name = _normalize_username(username)
     if actor is None or _normalize_username(actor) != name:
         raise PermissionError("Recovery codes are regenerated by the account itself.")
-    if not totp_enabled(name, path):
-        raise ValueError("Two-factor sign-in is not on for this account.")
-    if not verified and not _consume_second_factor(name, code, path)[0]:
-        raise ValueError("That code is not valid.")
+    if not verified:
+        # An empty box is not a guess: refused without counting towards the lockout, as at sign-in.
+        if not code.strip():
+            raise ValueError("That code is not valid.")
+        _check_second_factor_lockout(name)
     codes = _new_recovery_codes()
 
-    def mutate(policy: dict[str, Any]) -> None:
-        policy["users"][name]["totp"]["recovery"] = [_recovery_tag(c) for c in codes]
+    def mutate(policy: dict[str, Any]) -> bool:
+        user = _existing(policy, name)
+        if not user.get("totp"):
+            raise ValueError("Two-factor sign-in is not on for this account.")
+        if not verified:
+            method, _ = _consume_second_factor_in_policy(policy, name, code)
+            if not method:
+                return False
+        user["totp"]["recovery"] = [_recovery_tag(c) for c in codes]
+        return True
 
-    _update(path, mutate)
+    if not _update(path, mutate):
+        audit_record(
+            "sign_in_failed", workspace_id="", session_id="", data={"username": name, "stage": "second_factor"}, subject=name
+        )
+        raise ValueError("That code is not valid.")
     _audit("recovery_codes_regenerated", name, {"username": name})
     return codes
 
@@ -598,26 +631,37 @@ def disable_totp(
     if actor is None:
         raise PermissionError("Turning off two-factor sign-in needs a signed-in account.")
     who = _normalize_username(actor)
-    if who == name:
-        if not totp_enabled(name, path):
-            raise ValueError("Two-factor sign-in is not on for this account.")
-        if not verified and (not code or not _consume_second_factor(name, code, path)[0]):
+    if who == name and not verified:
+        if not (code or "").strip():
             raise ValueError("Turning off two-factor sign-in needs a valid authentication or recovery code.")
-    elif not is_admin(who, path):
-        raise PermissionError("Only an administrator can reset another account's two-factor sign-in.")
-    else:
-        require_admin(who, path)
+        _check_second_factor_lockout(name)
 
-    def mutate(policy: dict[str, Any]) -> None:
+    def mutate(policy: dict[str, Any]) -> bool:
+        if who != name:
+            if role_of(policy["users"].get(who)) != "admin":
+                raise PermissionError("Only an administrator can reset another account's two-factor sign-in.")
+            _authorize_change_in_policy(policy, who)
         user = _existing(policy, name)
         if not user.get("totp") and not user.get("totp_pending"):
             raise ValueError("Two-factor sign-in is not on for this account.")
+        if who == name:
+            if not user.get("totp"):
+                raise ValueError("Two-factor sign-in is not on for this account.")
+            if not verified:
+                method, _ = _consume_second_factor_in_policy(policy, name, code or "")
+                if not method:
+                    return False
         user.pop("totp", None)
         user.pop("totp_pending", None)
         if who != name:
             user["token_version"] = int(user.get("token_version", 0)) + 1
+        return True
 
-    _update(path, mutate)
+    if not _update(path, mutate):
+        audit_record(
+            "sign_in_failed", workspace_id="", session_id="", data={"username": name, "stage": "second_factor"}, subject=name
+        )
+        raise ValueError("Turning off two-factor sign-in needs a valid authentication or recovery code.")
     _audit("totp_disabled" if who == name else "totp_reset", who, {"username": name})
 
 
@@ -720,6 +764,18 @@ def _authorize_change(actor: str | None, path: str | None) -> str:
     return require_admin(actor, path)
 
 
+def _authorize_change_in_policy(policy: dict[str, Any], actor: str | None) -> str:
+    """Re-verify admin + TOTP inside the policy lock to close TOCTOU windows."""
+    if actor is None:
+        return "system"
+    user = policy["users"].get(actor)
+    if role_of(user) != "admin":
+        raise PermissionError(f"'{actor}' is not an administrator. Only administrators may change accounts and permissions.")
+    if settings.admin_totp_required and not (user and user.get("totp")):
+        raise PermissionError(f"'{actor}' must set up two-factor sign-in first: make totp-enroll ADMIN={actor}")
+    return actor
+
+
 def _audit(event: str, actor: str, data: dict[str, Any], workspace_id: str = "") -> None:
     audit_record(event, workspace_id=workspace_id, session_id="", data={"actor": actor, **data})
 
@@ -802,6 +858,7 @@ def add_user(
     who = _authorize_change(actor, path)
 
     def mutate(policy: dict[str, Any]) -> None:
+        _authorize_change_in_policy(policy, actor)
         if name in policy["users"]:
             raise ValueError(
                 f"User '{name}' already exists. To reset the password, run: make set-password ACCOUNT={name}"
@@ -825,6 +882,7 @@ def set_password(username: str, password: str, path: str | None = None, actor: s
     who = _authorize_change(actor, path)
 
     def mutate(policy: dict[str, Any]) -> None:
+        _authorize_change_in_policy(policy, actor)
         user = _existing(policy, name)
         user["password_hash"] = hash_password(password)
         user["token_version"] = int(user.get("token_version", 0)) + 1
@@ -836,12 +894,12 @@ def set_password(username: str, password: str, path: str | None = None, actor: s
 def revoke_sessions(username: str, path: str | None = None, actor: str | None = None) -> None:
     """Invalidate every session token issued to an account."""
     name = _normalize_username(username)
-    if actor is not None and _normalize_username(actor) == name:
-        who = name
-    else:
-        who = _authorize_change(actor, path)
+    self_revoke = actor is not None and _normalize_username(actor) == name
+    who = name if self_revoke else _authorize_change(actor, path)
 
     def mutate(policy: dict[str, Any]) -> None:
+        if not self_revoke:
+            _authorize_change_in_policy(policy, actor)
         user = _existing(policy, name)
         user["token_version"] = int(user.get("token_version", 0)) + 1
 
@@ -856,6 +914,7 @@ def set_role(username: str, role: str, path: str | None = None, actor: str | Non
     who = _authorize_change(actor, path)
 
     def mutate(policy: dict[str, Any]) -> str | None:
+        _authorize_change_in_policy(policy, actor)
         user = _existing(policy, name)
         _keep_an_admin(policy, name, clean)
         previous = role_of(user)
@@ -876,6 +935,7 @@ def delete_user(username: str, path: str | None = None, actor: str | None = None
     who = _authorize_change(actor, path)
 
     def mutate(policy: dict[str, Any]) -> None:
+        _authorize_change_in_policy(policy, actor)
         _existing(policy, name)
         _keep_an_admin(policy, name, None)
         del policy["users"][name]
@@ -891,6 +951,7 @@ def reset_users(path: str | None = None, actor: str | None = None) -> int | None
     who = _authorize_change(actor, path)
 
     def mutate(policy: dict[str, Any]) -> set[str]:
+        _authorize_change_in_policy(policy, actor)
         names = set(policy["users"])
         policy["users"] = {}
         return names

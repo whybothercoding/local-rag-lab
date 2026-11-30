@@ -132,3 +132,29 @@ def test_a_quote_answer_renders_each_line_with_its_source_as_plain_text():
     shown = [t.value for t in app.text]
     assert quote["text"] in shown, "as written, not interpreted as markdown"
     assert "from closing.md | Checklist | file dated 2026-11-27" in shown
+
+
+def test_thread_messages_keeps_unfinished_repeat_question():
+    import ast
+    from rag_lab.pipeline.state import REJECTION_NOTICE, UNVERIFIED_PREFIX
+
+    path = Path(__file__).resolve().parent.parent / "rag_lab" / "ui" / "streamlit_app.py"
+    source = path.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "thread_messages")
+    ns = {"REJECTION_NOTICE": REJECTION_NOTICE, "UNVERIFIED_PREFIX": UNVERIFIED_PREFIX}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(path), "exec"), ns)
+    thread_messages = ns["thread_messages"]
+
+    msgs = thread_messages({
+        "history": [{"asked": "Same?", "answer": "Yes.", "quotes": ["Yes."], "released": True}],
+        "paused": False,
+        "finished": False,
+        "question": "Same?",
+        "turn_id": "t2",
+        "generation": "",
+        "citations": [],
+        "degraded": ["stale"],
+    })
+    assert msgs[-1] == {"role": "user", "content": "Same?", "turn_id": "t2"}
+    assert msgs[1]["degraded"] == []

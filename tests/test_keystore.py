@@ -396,3 +396,14 @@ def test_the_cli_migrates_and_reports(tmp_path, key_paths, memory_keyring, monke
     keyring.set_keyring(keyring.backends.fail.Keyring())
     assert keystore.main(["migrate"]) == 1, "an unusable keychain is reported, not raised"
     assert Path(access).read_bytes() != b""
+
+
+def test_key_storage_report_flags_truncated_raw_file_and_corrupt_keychain(tmp_path, memory_keyring):
+    empty_file = tmp_path / "empty.key"
+    empty_file.write_bytes(b"")
+    (marker, text), = key_storage_report({"data": empty_file})
+    assert marker == "!!" and "0 bytes" in text
+
+    memory_keyring.set_password("rag-test", "corrupt", "not!valid!base64")
+    with pytest.raises(InvalidKeyError, match="unreadable key"):
+        keystore._kr_get("rag-test", "corrupt")

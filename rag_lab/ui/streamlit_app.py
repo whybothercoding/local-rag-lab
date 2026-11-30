@@ -20,8 +20,10 @@ from rag_lab.security.access import (
     disable_totp,
     get_user_clearance,
     is_admin,
+    issue_token,
     needs_totp_enrolment,
     refresh_token,
+    signed_in_at,
     load_policy,
     owns_conversation,
     recovery_codes_left,
@@ -39,13 +41,13 @@ from rag_lab.pipeline.graph import workflow
 from rag_lab.pipeline.entry import prepare_pipeline_input
 from rag_lab.pipeline.state import REJECTION_NOTICE, UNVERIFIED_PREFIX
 from rag_lab.security.audit import export_events, list_events, record, verify_anchors, verify_chain
-from rag_lab.ops.approve import list_pending_threads
+from rag_lab.ops.approve import is_awaiting_approval, list_pending_threads
 from rag_lab.storage.checkpointer import close_checkpointer, fetch_checkpoint_threads, open_checkpointer
 from rag_lab.config import settings
 from rag_lab.storage.workspace_manager import KNOWLEDGE_BASE, get_stats
 from rag_lab.ops.insights import flag_answer, summary
 from rag_lab.ui import turns
-from rag_lab.ops.maintenance import check_documents, last_sync
+from rag_lab.ops.maintenance import check_documents, last_sync_snapshot
 from rag_lab.ops.maintenance import start as start_maintenance
 
 st.set_page_config(page_title="Local Knowledge Hub", layout="wide")
@@ -106,13 +108,14 @@ def documents_panel(user: str) -> None:
     if st.button("Check documents now", key="check_documents_btn"):
         check_documents(actor=user)
         st.rerun()
-    if not last_sync:
+    sync = last_sync_snapshot()
+    if not sync:
         st.caption("Not checked since the app started.")
         return
-    st.caption(f"Last checked {last_sync['at']} UTC: {last_sync['files']} files indexed.")
-    if last_sync["error"]:
-        st.error(escaped(last_sync["error"]))
-    for line in [*last_sync["skipped"], *last_sync["warnings"]]:
+    st.caption(f"Last checked {sync['at']} UTC: {sync['files']} files indexed.")
+    if sync["error"]:
+        st.error(escaped(sync["error"]))
+    for line in [*sync["skipped"], *sync["warnings"]]:
         st.text(line)
 
 
@@ -208,7 +211,7 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
     """Show the compliance gate for one paused thread. Returns True while that thread awaits a decision."""
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     state = engine.get_state(config)
-    if state.next != ("human_approval",):
+    if not is_awaiting_approval(state):
         return False
 
     requester = state.values.get("principal", "")
@@ -299,7 +302,7 @@ def review_queue(engine, ws_id: str, user: str, own_thread: str) -> None:
         return
     viewer_clr = get_user_clearance(user)
     pending = [
-        tid for tid in list_pending_threads(engine, viewer_clearance=viewer_clr, prefix=f"ui-{ws_id}-")
+        tid for tid in list_pending_threads(engine, viewer_clearance=viewer_clr, prefix=f"ui-{ws_id}-", not_asked_by=user)
         if tid.startswith(f"ui-{ws_id}-") and tid != own_thread
     ]
     if not pending:
@@ -321,13 +324,13 @@ def thread_messages(thread: dict) -> list[dict]:
         msgs.append({"role": "assistant", "content": turn.get("answer") or REJECTION_NOTICE, "quotes": turn.get("quotes"),
                      "degraded": flags})
     last_asked = turns[-1].get("asked") if turns else None
-    if thread["paused"] or thread["question"] != last_asked:
+    if thread["paused"] or not thread["finished"] or thread["question"] != last_asked:
         msgs.append({"role": "user", "content": thread["question"], "turn_id": thread["turn_id"]})
         # Only a finished run has released its answer: one that stopped part way may hold a candidate nobody passed.
         if thread["finished"] and thread["generation"] and not turns:
             msgs.append({"role": "assistant", "content": thread["generation"],
                          "citations": thread["citations"], "degraded": thread["degraded"]})
-    if msgs and msgs[-1]["role"] == "assistant" and not thread["paused"]:
+    if msgs and msgs[-1]["role"] == "assistant" and not thread["paused"] and thread["finished"]:
         msgs[-1].update({"citations": thread["citations"], "degraded": thread["degraded"]})
     return msgs
 
@@ -417,6 +420,7 @@ def totp_panel(user: str) -> None:
             try:
                 if off_col.button("Turn off", key="totp_off_btn"):
                     disable_totp(user, current, actor=user)
+                    st.session_state.pop("totp_current_code", None)
                     st.rerun()
                 if new_col.button("New recovery codes", key="totp_recovery_btn"):
                     st.session_state.recovery_codes = regenerate_recovery_codes(user, current, actor=user)
@@ -432,7 +436,11 @@ def totp_panel(user: str) -> None:
         confirm_code = st.text_input("Code from the app", key="totp_confirm_code")
         if st.button("Confirm", key="totp_confirm_btn"):
             try:
+                signed_in = signed_in_at(st.session_state.token)
                 st.session_state.recovery_codes = confirm_totp_enrollment(user, confirm_code, actor=user)
+                token = issue_token(user, signed_in=signed_in)
+                st.session_state.token = token
+                st.query_params["session"] = token
                 del st.session_state["totp_enrolment"]
                 st.rerun()
             except (ValueError, PermissionError) as exc:
@@ -457,8 +465,11 @@ def totp_panel(user: str) -> None:
             st.divider()
             reset_target = st.selectbox("Reset another account's two-factor sign-in", enrolled, key="totp_reset_select")
             if st.button("Reset (signs them out)", key="totp_reset_btn"):
-                disable_totp(reset_target, actor=user)
-                st.rerun()
+                try:
+                    disable_totp(reset_target, actor=user)
+                    st.rerun()
+                except (ValueError, PermissionError) as exc:
+                    st.error(str(exc))
 
 
 background_maintenance()

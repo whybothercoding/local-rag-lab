@@ -366,8 +366,7 @@ def test_approve_list_inspect_and_process_decision(mocker, capsys):
     assert "not awaiting approval" in capsys.readouterr().out
 
     # 3. process_decision streams Command(resume=...) and prints final state
-    fake_app.get_state.side_effect = None
-    fake_app.get_state.return_value = done_state
+    fake_app.get_state.side_effect = [paused_state, done_state]
     approve.process_decision(fake_app, "thread-pending", "approved", token_for("bob"), reason="Looks accurate")
     assert fake_app.stream.called
     assert "EXECUTION RESUMED & COMPLETED" in capsys.readouterr().out
@@ -417,7 +416,7 @@ def test_approve_main_cli_modes(mocker, monkeypatch, capsys):
     assert "No threads currently paused" in capsys.readouterr().out
 
     # Mode 2: --thread & --action on a valid pending thread
-    fake_app.get_state.side_effect = [paused_state, done_state]
+    fake_app.get_state.side_effect = [paused_state, paused_state, done_state]
     monkeypatch.setattr(
         "sys.argv",
         ["approve.py", "--thread", "t-1", "--action", "approved", "--approver", "bob", "--reason", "LGTM"],
@@ -442,7 +441,7 @@ def test_approve_main_cli_modes(mocker, monkeypatch, capsys):
 
     # Mode 3: Interactive auto-select with 'r' (reject) and 'q' (abort)
     mocker.patch("rag_lab.ops.approve.fetch_checkpoint_threads", return_value=["t-1"])
-    fake_app.get_state.side_effect = [paused_state, paused_state, done_state]
+    fake_app.get_state.side_effect = [paused_state, paused_state, paused_state, done_state]
     monkeypatch.setattr("sys.argv", ["approve.py", "--approver", "bob"])
     monkeypatch.setattr("builtins.input", lambda _: "r")
     approve.main()

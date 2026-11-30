@@ -103,7 +103,12 @@ def _kr_get(service: str, account: str) -> bytes | None:
         value = keyring.get_password(service, account)
     except KeyringError as exc:
         raise InvalidKeyError(f"The OS keychain could not be read: {exc}") from exc
-    return base64.urlsafe_b64decode(value) if value else None
+    if not value:
+        return None
+    try:
+        return base64.urlsafe_b64decode(value)
+    except ValueError as exc:
+        raise InvalidKeyError(f"The OS keychain holds an unreadable key: {exc}") from exc
 
 
 def _kr_delete(service: str, account: str) -> None:
@@ -419,6 +424,9 @@ def key_storage_report(paths: dict[str, Path]) -> list[tuple[str, str]]:
             except InvalidKeyError as exc:
                 lines.append(("!!", f"{name} key: {exc}"))
         else:
+            if len(blob) != KEY_BYTES:
+                lines.append(("!!", f"{name} key: key file at {target} is {len(blob)} bytes (expected {KEY_BYTES})"))
+                continue
             if status.usable and settings.key_store != "file":
                 advice = "run 'make migrate-keys' to move it into the OS keychain"
             elif settings.key_store == "file":

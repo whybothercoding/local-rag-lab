@@ -84,6 +84,8 @@ def open_bytes(blob: bytes, aad: bytes, *, allow_plaintext: bool = True) -> byte
         if allow_plaintext:
             return blob
         raise InvalidTag("value is not sealed")
+    if len(blob) < len(_BYTES_PREFIX) + _NONCE_BYTES + 16:
+        raise InvalidTag("sealed value is truncated")
     nonce = blob[len(_BYTES_PREFIX):len(_BYTES_PREFIX) + _NONCE_BYTES]
     return _aead().decrypt(nonce, blob[len(_BYTES_PREFIX) + _NONCE_BYTES:], aad)
 
@@ -97,8 +99,15 @@ def open_text(stored: str, aad: bytes, *, allow_plaintext: bool = True) -> str:
         if allow_plaintext:
             return stored
         raise InvalidTag("value is not sealed")
-    raw = base64.urlsafe_b64decode(stored[len(TEXT_PREFIX):])
-    return open_bytes(raw, aad).decode("utf-8")
+    try:
+        raw = base64.urlsafe_b64decode(stored[len(TEXT_PREFIX):])
+    except ValueError as exc:
+        raise InvalidTag("malformed sealed text") from exc
+    plain = open_bytes(raw, aad, allow_plaintext=False)
+    try:
+        return plain.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InvalidTag("malformed sealed text") from exc
 
 
 def subject_tag(value: str) -> str:
@@ -148,6 +157,8 @@ class EncryptedSerde(JsonPlusSerializer):
         kind, blob = data
         blob = bytes(blob)
         if blob.startswith(_BOUND_PREFIX):
+            if len(blob) < len(_BOUND_PREFIX) + _NONCE_BYTES + 16:
+                raise InvalidTag("sealed checkpoint is truncated")
             nonce = blob[len(_BOUND_PREFIX):len(_BOUND_PREFIX) + _NONCE_BYTES]
             plain = _aead().decrypt(nonce, blob[len(_BOUND_PREFIX) + _NONCE_BYTES:], _checkpoint_aad())
         elif blob.startswith(_BYTES_PREFIX):

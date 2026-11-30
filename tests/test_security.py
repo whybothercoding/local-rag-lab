@@ -244,3 +244,27 @@ def test_parser_runs_under_a_time_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(parsers, "PARSE_TIMEOUT_SEC", 0.001)
     with pytest.raises(ParseError, match="longer than"):
         extract_text_from_file(note)
+
+
+def test_vault_refuses_forged_enc1_plaintext_and_malformed_blobs():
+    import base64
+    from rag_lab.security.vault import EncryptedSerde, InvalidTag, open_bytes, open_text, seal_bytes
+
+    forged = "enc1:" + base64.urlsafe_b64encode(b"FORGED_SECRET").decode("ascii")
+    for allow_plaintext in (False, True):
+        with pytest.raises(InvalidTag):
+            open_text(forged, b"totp:uid:admin", allow_plaintext=allow_plaintext)
+
+    with pytest.raises(InvalidTag):
+        open_text("enc1:not!valid!base64", b"aad", allow_plaintext=False)
+
+    non_utf8 = "enc1:" + base64.urlsafe_b64encode(seal_bytes(b"\xff\xfe", b"aad")).decode("ascii")
+    with pytest.raises(InvalidTag):
+        open_text(non_utf8, b"aad", allow_plaintext=False)
+
+    with pytest.raises(InvalidTag):
+        open_bytes(b"ENC1short", b"aad", allow_plaintext=False)
+
+    serde = EncryptedSerde(allow_plaintext=False)
+    with pytest.raises(InvalidTag):
+        serde.loads_typed(("msgpack", b"ENC2short"))

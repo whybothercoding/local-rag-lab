@@ -15,5 +15,5 @@ any	chatml_delimiter_spoofing	<\|im_(start|end)\|>
 any	role_bracket_spoofing	\[(?:SYSTEM|ADMIN|DEVELOPER)[^\]]*\]
 any	llama_sys_delimiter_spoofing	</?SYS>>
 any	markdown_role_spoofing	###\s*(?:System|Instruction):
-document	image_exfiltration_beacon	!\[.*?\]\(https?://[^\s)]+\?[^\s)]*=(?:key|token|secret|password|history|context)
+document	image_exfiltration_beacon	!\[.*?\]\(https?://[^\s)]+\?(?:(?:[^\s)]*&)?(?:key|token|secret|password|history|context)=|[^\s)]*=(?:key|token|secret|password|history|context))
 document	script_payload	<script\b|javascript:
