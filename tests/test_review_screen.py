@@ -1,5 +1,9 @@
 """What an administrator sees and does: each held line with its source, each warning once, one decision per held
 answer, and no initial password left in the form."""
+import os
+import subprocess
+import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -9,6 +13,7 @@ from streamlit.testing.v1 import AppTest
 from conftest import TEST_PASSWORD, token_for
 from rag_lab.config import settings
 from rag_lab.ingestion.ingest import ingest_workspace
+from rag_lab.ops.approve import process_decision
 from rag_lab.pipeline.entry import prepare_pipeline_input
 from rag_lab.pipeline.graph import workflow
 from rag_lab.security.access import account_id, delete_user, load_policy, refresh_token
@@ -68,6 +73,40 @@ def test_a_held_answer_is_decided_once_however_many_reviewers_press(conflicting)
         answer = engine.get_state(config).values["generation"]
     decisions = [e["data"]["decision"] for e in export_events() if e["session_id"] == conflicting and e["event_type"] == "hitl_decision"]
     assert decisions == ["approved"] and "days of paid holiday" in answer
+
+
+def test_a_decision_waits_for_another_process_and_is_not_made_twice(conflicting):
+    config = {"configurable": {"thread_id": conflicting}}
+
+    def recorded():  # the audit log outlives a test, and the thread name repeats
+        return [e for e in export_events() if e["session_id"] == conflicting and e["event_type"] == "hitl_decision"]
+
+    before = len(recorded())
+    holder = subprocess.Popen(
+        [sys.executable, "-c", "from rag_lab.storage.checkpointer import review_lock\n"
+                               "with review_lock():\n    print('held', flush=True)\n    input()"],
+        env={**os.environ, "DB_URI": settings.db_uri}, cwd=Path(UI).parent,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        with get_checkpointer() as saver:
+            engine = workflow.compile(checkpointer=saver)
+            command = Command(resume={"decision": "approved", "approver_token": token_for("alice"), "reason": ""})
+            both = [threading.Thread(target=turns.decide, args=(engine, command, config)),
+                    threading.Thread(target=process_decision, args=(engine, conflicting, "rejected", token_for("bob")))]
+            for thread in both:
+                thread.start()
+            for thread in both:
+                thread.join(timeout=1)
+            assert all(thread.is_alive() for thread in both), "neither may decide while another process is deciding"
+            holder.communicate("\n", timeout=30)
+            for thread in both:
+                thread.join(timeout=60)
+            assert not any(thread.is_alive() for thread in both)
+    finally:
+        holder.kill()
+        holder.wait()
+    assert len(recorded()) == before + 1
 
 
 def test_the_new_account_form_is_emptied_once_the_account_exists():

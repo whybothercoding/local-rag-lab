@@ -5,6 +5,7 @@ Checkpoint state is sealed at rest with EncryptedSerde (see vault.py).
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import time
 from typing import cast
@@ -17,6 +18,11 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from rag_lab.config import ROOT, settings
 from rag_lab.security.vault import EncryptedSerde, bind_thread
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None  # type: ignore[assignment]
 
 logger = logging.getLogger("checkpointer")
 
@@ -39,6 +45,18 @@ def get_sqlite_path(uri: str | None = None) -> str:
     path = Path(raw_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     return str(path)
+
+
+@contextmanager
+def review_lock() -> Generator[None, None, None]:
+    """One review decision at a time, across the app and `make approve|reject|review`: check and resume inside it."""
+    handle = os.open(get_sqlite_path() + ".review.lock", os.O_CREAT | os.O_WRONLY, 0o600)
+    try:
+        if fcntl is not None:  # platforms without flock keep the app's own lock only
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(handle)  # releases the lock
 
 
 def checkpoint_time(checkpoint_id: str) -> float:

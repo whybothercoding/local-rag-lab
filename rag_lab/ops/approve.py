@@ -17,7 +17,7 @@ from rag_lab.security.access import (
     verify_token,
 )
 from rag_lab.pipeline.graph import workflow
-from rag_lab.storage.checkpointer import get_checkpointer, fetch_checkpoint_threads
+from rag_lab.storage.checkpointer import get_checkpointer, fetch_checkpoint_threads, review_lock
 from rag_lab.storage.workspace_manager import KNOWLEDGE_BASE
 
 logger = logging.getLogger("HITL-Operator-CLI")
@@ -122,22 +122,23 @@ def inspect_thread(app, thread_id: str, viewer_clearance: str | None = None, sta
 def process_decision(app, thread_id: str, decision: str, approver_token: str, reason: str = ""):
     """Resumes the graph with the operator's decision. The reviewer is identified by a signed session token."""
     config = {"configurable": {"thread_id": thread_id}}
-    state = app.get_state(config)
-    if not is_awaiting_approval(state):
-        print(f"\n[!] Thread '{thread_id}' is no longer awaiting approval (current next node: {state.next}).")
-        return
-    payload = {
-        "decision": decision.strip().lower(),
-        "approver_token": approver_token,
-        "reason": reason.strip(),
-    }
-    resume_cmd: Command = Command(resume=payload)
+    with review_lock():
+        state = app.get_state(config)
+        if not is_awaiting_approval(state):
+            print(f"\n[!] Thread '{thread_id}' is no longer awaiting approval (current next node: {state.next}).")
+            return
+        payload = {
+            "decision": decision.strip().lower(),
+            "approver_token": approver_token,
+            "reason": reason.strip(),
+        }
+        resume_cmd: Command = Command(resume=payload)
 
-    reviewer = verify_token(approver_token) or "unknown"
-    logger.info(f"Submitting '{payload['decision']}' by {reviewer} to thread: {thread_id}...")
-    for event in app.stream(resume_cmd, config=config):
-        for node_name, state_update in event.items():
-            logger.info(f"Post-approval Node Completed: [{node_name}]")
+        reviewer = verify_token(approver_token) or "unknown"
+        logger.info(f"Submitting '{payload['decision']}' by {reviewer} to thread: {thread_id}...")
+        for event in app.stream(resume_cmd, config=config):
+            for node_name, state_update in event.items():
+                logger.info(f"Post-approval Node Completed: [{node_name}]")
 
     final_state = app.get_state(config)
     print("\n" + "=" * 65)

@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from rag_lab.config import settings
+from rag_lab.storage.checkpointer import review_lock
 
 # Shown in place of an answer when a stage raised. The run is not repeated until the question is asked again.
 FAILED_NOTICE = "This question could not be answered because of an error. Ask it again."
@@ -54,7 +55,7 @@ def ask(engine: Any, inputs: dict[str, Any], config: Any) -> None:
 
 def decide(engine: Any, command: Any, config: Any) -> None:
     """Resume a held answer with a reviewer's decision, unless it has been decided meanwhile."""
-    with _lock(config):
+    with _lock(config), review_lock():
         state = engine.get_state(config)
         if state.next == ("human_approval",) and not unfinished(state):
             for _ in engine.stream(command, config=config):
