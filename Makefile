@@ -165,7 +165,7 @@ service-uninstall:
 # 9. Sync, then launch the UI headlessly, on 127.0.0.1 (.streamlit/config.toml). Colleagues connect through 'make lan-tls'.
 ui:
 	@if [ -n "$(LAN)" ]; then echo "LAN=1 served plain HTTP and was removed. Run 'make ui', then 'make lan-tls RAG_LAN_HOST=<name of this machine>'."; exit 1; fi
-	@if [ -n "$(ADMIN)" ]; then ./venv/bin/python -m rag_lab.ingestion.ingest --as $(ADMIN) || echo "Indexing failed; launching the UI anyway."; else echo "Skipping indexing. To index knowledge_base/ on launch: make ui ADMIN=<admin account>"; fi
+	@if [ -n "$(ADMIN)" ]; then ./venv/bin/python -m rag_lab.ingestion.ingest --as "$(ADMIN)" || echo "Indexing failed; launching the UI anyway."; else echo "Skipping indexing. To index knowledge_base/ on launch: make ui ADMIN=<admin account>"; fi
 	STREAMLIT_SERVER_HEADLESS=$${STREAMLIT_SERVER_HEADLESS:-true} STREAMLIT_BROWSER_GATHER_USAGE_STATS=false ./venv/bin/streamlit run ui.py
 
 # 10. Verify the audit hash chain (exits non-zero if any record was altered or removed)
@@ -175,7 +175,7 @@ audit-verify:
 # 11. Show recent audit events (defaults to N=20)
 audit-tail:
 	@test -n "$(ADMIN)" || (echo "Usage: make audit-tail ADMIN=<admin account>" && exit 1)
-	./venv/bin/python -m rag_lab.security.audit tail -n $(or $(N),20) --as $(ADMIN)
+	./venv/bin/python -m rag_lab.security.audit tail -n "$(or $(N),20)" --as "$(ADMIN)"
 
 # 15. Anchor the audit head hash. Run on a schedule. With AUDIT_ANCHOR_COPY_DIR the anchors are also written to a
 # second location (another disk or share); the command exits non-zero when that copy cannot be updated.

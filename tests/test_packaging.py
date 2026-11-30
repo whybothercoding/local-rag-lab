@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 from pathlib import Path
+import re
 import tomllib
 
 from rag_lab.config import ROOT
@@ -206,3 +207,9 @@ def test_the_ui_listens_on_this_machine_only():
     assert "0.0.0.0" not in recipe
     assert "lan-tls" in recipe, "LAN=1 says what to do instead"
     assert "STREAMLIT_BROWSER_GATHER_USAGE_STATS=false" in recipe
+
+
+def test_account_names_reach_commands_quoted():
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    bare = [line for line in makefile.splitlines() if re.search(r'--as \$\((ADMIN|ACCOUNT)\)|-n \$\(or ', line)]
+    assert bare == []
