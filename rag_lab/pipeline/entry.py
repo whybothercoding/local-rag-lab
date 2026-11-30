@@ -12,7 +12,8 @@ from rag_lab.security.audit import record as audit_record
 from rag_lab.security.redaction import redact_pii
 
 from rag_lab.pipeline.state import ACCESS_DENIED_MESSAGE, StateInput
-from rag_lab.lang import CHITCHAT_PHRASES, CHITCHAT_REPLY, CHITCHAT_WORDS, SMALLTALK_WORDS, words
+from rag_lab.pipeline.text import is_chitchat
+from rag_lab.lang import CHITCHAT_REPLY
 
 
 def prepare_pipeline_input(
@@ -36,12 +37,14 @@ def prepare_pipeline_input(
         "turn_id": "",
         "principal_token": principal_token,
         "question": redacted,
+        "asked_question": redacted,
         "original_question": redacted,
         "sanitized_question": "",
         "documents": [],
         "citations": [],
         "generation": "",
         "quotes": [],
+        "degraded": [],
         "intent": "",
         "is_safe": True,
         "telemetry": {},
@@ -75,8 +78,12 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
         return {
             "is_safe": False,
             "question": denied_query,
+            "asked_question": denied_query,
             "generation": ACCESS_DENIED_MESSAGE,
             "sanitized_question": denied_query,
+            "citations": [],
+            "quotes": [],
+            "degraded": [],
             "telemetry": telemetry,
         }
 
@@ -108,15 +115,7 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
 def router_node(state: StateInput) -> dict[str, Any]:
     """Small talk only when a greeting is there and nothing else of substance: a real question taken for a greeting
     would be answered without the documents being searched."""
-    text = f" {' '.join(words(state.get('sanitized_question', '')))} "
-    greeted = False
-    for phrase in CHITCHAT_PHRASES:
-        greeted = greeted or f" {phrase} " in text
-        text = text.replace(f" {phrase} ", " ")
-    rest = text.split()
-    greeted = greeted or any(w in CHITCHAT_WORDS for w in rest)
-    only_filler = all(w in CHITCHAT_WORDS or w in SMALLTALK_WORDS for w in rest)
-    return {"intent": "chitchat" if greeted and only_filler else "rag"}
+    return {"intent": "chitchat" if is_chitchat(state.get("sanitized_question", "")) else "rag"}
 
 
 def chitchat_node(state: StateInput) -> dict[str, Any]:

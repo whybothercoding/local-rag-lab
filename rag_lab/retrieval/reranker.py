@@ -63,7 +63,7 @@ def rerank_with_status(
     cache_dir = settings.models_dir if cache_dir is None else cache_dir
     if not candidates:
         return [], None
-    if not settings.enable_reranker or len(candidates) <= 1 or not query or not str(query).strip():
+    if not settings.enable_reranker or not query or not str(query).strip():
         return list(candidates[:top_n]), None
 
     try:

@@ -112,3 +112,12 @@ def test_review_payload_shows_the_literal_and_the_standalone_question(rollback_i
     payload = paused.tasks[0].interrupts[0].value
     assert payload["asked_question"] == "And is it strict?"
     assert "rollback" in payload["question"]
+
+
+def test_chitchat_in_existing_thread_is_not_rewritten(rollback_index, auto_user):
+    engine = workflow.compile(checkpointer=MemorySaver())
+    _ask(engine, "conv-chat", "What is the rollback SLA?")
+    greeting = _ask(engine, "conv-chat", "thanks")
+    assert greeting.values["intent"] == "chitchat"
+    assert greeting.values["original_question"] == "thanks"
+    assert greeting.values["telemetry"].get("contextualized") is False

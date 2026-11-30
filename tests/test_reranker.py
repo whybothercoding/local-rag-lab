@@ -102,6 +102,23 @@ def test_score_pairs_empty_inputs():
     assert isinstance(res[2], float) and res[2] > float("-inf")
 
 
+def test_single_candidate_reranker_failure_is_labelled_in_degraded(rollback_index, monkeypatch):
+    from conftest import token_for
+    from rag_lab.pipeline.retrieval import hybrid_retrieval_node
+
+    monkeypatch.setattr("rag_lab.retrieval.reranker.get_reranker", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    monkeypatch.setattr("rag_lab.pipeline.retrieval.reciprocal_rank_fusion", lambda d, s, k=60, top_n=3: (d or s)[:1])
+
+    out = hybrid_retrieval_node({
+        "workspace_id": "default",
+        "session_id": "s",
+        "principal_token": token_for("dave"),
+        "sanitized_question": "What is the rollback SLA?",
+        "telemetry": {},
+    })
+    assert any(note.startswith("rerank_unavailable:") for note in out["degraded"])
+
+
 def test_reranker_whitespace_query_returns_candidates():
     candidates = [
         {"id": "c1", "content": "chunk 1", "citation": "[c1]"},

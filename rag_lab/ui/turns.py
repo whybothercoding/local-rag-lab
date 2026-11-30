@@ -6,7 +6,9 @@ unfinished is finished only once nobody else is working on it.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import threading
+from collections.abc import Iterator
 from typing import Any
 
 from rag_lab.config import settings
@@ -14,13 +16,29 @@ from rag_lab.config import settings
 # Shown in place of an answer when a stage raised. The run is not repeated until the question is asked again.
 FAILED_NOTICE = "This question could not be answered because of an error. Ask it again."
 
-_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS: dict[str, tuple[threading.Lock, int]] = {}
 _GUARD = threading.Lock()
 
 
-def _lock(config: Any) -> threading.Lock:
+@contextmanager
+def _lock(config: Any, timeout: float | None = None) -> Iterator[bool]:
+    thread_id = config["configurable"]["thread_id"]
     with _GUARD:
-        return _LOCKS.setdefault(config["configurable"]["thread_id"], threading.Lock())
+        lock, waiters = _LOCKS.get(thread_id, (threading.Lock(), 0))
+        _LOCKS[thread_id] = (lock, waiters + 1)
+    acquired = False
+    try:
+        acquired = lock.acquire() if timeout is None else lock.acquire(timeout=timeout)
+        yield acquired
+    finally:
+        if acquired:
+            lock.release()
+        with _GUARD:
+            cur_lock, waiters = _LOCKS[thread_id]
+            if waiters <= 1:
+                _LOCKS.pop(thread_id, None)
+            else:
+                _LOCKS[thread_id] = (cur_lock, waiters - 1)
 
 
 def unfinished(state: Any) -> bool:
@@ -45,13 +63,10 @@ def decide(engine: Any, command: Any, config: Any) -> None:
 
 def finish(engine: Any, config: Any, turn_id: str) -> None:
     """Complete this question's run if it was stopped. Waits for a run still in progress, then looks again."""
-    lock = _lock(config)
-    if not lock.acquire(timeout=settings.ollama_timeout_sec + 60):
-        return
-    try:
+    with _lock(config, timeout=settings.ollama_timeout_sec + 60) as acquired:
+        if not acquired:
+            return
         state = engine.get_state(config)
         if unfinished(state) and state.values.get("turn_id", "") == turn_id:
             for _ in engine.stream(None, config=config):
                 pass
-    finally:
-        lock.release()

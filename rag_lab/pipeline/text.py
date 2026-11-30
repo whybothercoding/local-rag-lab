@@ -6,7 +6,20 @@ from __future__ import annotations
 
 import re
 
-from rag_lab.lang import STOPWORDS, words
+from rag_lab.lang import CHITCHAT_PHRASES, CHITCHAT_WORDS, SMALLTALK_WORDS, STOPWORDS, words
+
+
+def is_chitchat(question: str) -> bool:
+    """True when a question is pure greeting/smalltalk with nothing of substance."""
+    text = f" {' '.join(words(question))} "
+    greeted = False
+    for phrase in CHITCHAT_PHRASES:
+        greeted = greeted or f" {phrase} " in text
+        text = text.replace(f" {phrase} ", " ")
+    rest = text.split()
+    greeted = greeted or any(w in CHITCHAT_WORDS for w in rest)
+    only_filler = all(w in CHITCHAT_WORDS or w in SMALLTALK_WORDS for w in rest)
+    return greeted and only_filler
 
 
 def _keywords(text: str) -> list[str]:

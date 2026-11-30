@@ -23,6 +23,7 @@ from rag_lab.config import settings
 logger = logging.getLogger("embedding_provider")
 
 _FASTEMBED_CACHE: dict[str, Any] = {}
+_FASTEMBED_LOCK = threading.Lock()
 # Recent question vectors, in memory only: a small LRU so the several embeddings of one question cost one model call.
 _QUERY_VECTORS: "collections.OrderedDict[tuple[str, str, str], tuple[float, ...]]" = collections.OrderedDict()
 _QUERY_VECTORS_LOCK = threading.Lock()
@@ -67,27 +68,28 @@ class LocalFastEmbeddings(Embeddings):
     @property
     def model(self):
         cache_key = f"{self.model_name}:{self.cache_dir}"
-        if cache_key not in _FASTEMBED_CACHE:
-            # Loaded on first use, then kept: the hash check runs once per process, not per query.
-            try:
-                verified_path = verify_model(self.model_name, self.cache_dir)
-                from fastembed import TextEmbedding
-                _FASTEMBED_CACHE[cache_key] = TextEmbedding(
-                    model_name=self.model_name,
-                    cache_dir=self.cache_dir,
-                    specific_model_path=str(verified_path),
-                )
-            except ModelIntegrityError as exc:
-                raise EmbeddingUnavailableError(
-                    f"Embedding model {self.model_name} is not available: {exc}. "
-                    "Run 'make models' to fetch and verify it."
-                ) from exc
-            except Exception as exc:
-                raise EmbeddingUnavailableError(
-                    f"Embedding model {self.model_name} failed to load ({type(exc).__name__}: {exc}). "
-                    "Run 'make verify-models' to check the cached weights."
-                ) from exc
-        return _FASTEMBED_CACHE[cache_key]
+        with _FASTEMBED_LOCK:
+            if cache_key not in _FASTEMBED_CACHE:
+                # Loaded on first use, then kept: the hash check runs once per process, not per query.
+                try:
+                    verified_path = verify_model(self.model_name, self.cache_dir)
+                    from fastembed import TextEmbedding
+                    _FASTEMBED_CACHE[cache_key] = TextEmbedding(
+                        model_name=self.model_name,
+                        cache_dir=self.cache_dir,
+                        specific_model_path=str(verified_path),
+                    )
+                except ModelIntegrityError as exc:
+                    raise EmbeddingUnavailableError(
+                        f"Embedding model {self.model_name} is not available: {exc}. "
+                        "Run 'make models' to fetch and verify it."
+                    ) from exc
+                except Exception as exc:
+                    raise EmbeddingUnavailableError(
+                        f"Embedding model {self.model_name} failed to load ({type(exc).__name__}: {exc}). "
+                        "Run 'make verify-models' to check the cached weights."
+                    ) from exc
+            return _FASTEMBED_CACHE[cache_key]
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         if not texts:

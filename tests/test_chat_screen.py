@@ -249,3 +249,11 @@ def test_reloading_a_failed_conversation_shows_no_answer_that_was_never_released
         reloaded = _page("dave")
         assert _chat(reloaded) == [("user", QUESTION), ("assistant", FAILED_NOTICE)]
         assert not [label for label in reloaded.sidebar.selectbox[0].options if "Answered" in label]
+
+
+def test_turns_locks_are_evicted_after_completion(company):
+    from rag_lab.ui import turns
+
+    turns._LOCKS.clear()
+    _run_pipeline("dave", QUESTION, "t-evict", f"ui-company-{account_id('dave')}-evict")
+    assert turns._LOCKS == {}

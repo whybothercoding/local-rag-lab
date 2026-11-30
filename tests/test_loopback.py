@@ -19,3 +19,17 @@ def test_every_http_call_goes_through_that_client():
     calls = re.compile(r"httpx\.(?:Client|AsyncClient|get|post|request|stream)\(")
     found = [(path.name, len(calls.findall(path.read_text(encoding="utf-8")))) for path in (ROOT / "rag_lab").rglob("*.py")]
     assert [item for item in found if item[1]] == [("ollama.py", 1)]
+
+
+def test_all_ollama_helpers_refuse_non_loopback_urls(monkeypatch):
+    import pytest
+    from rag_lab.config import settings
+    from rag_lab.pipeline import ollama
+
+    monkeypatch.setattr(settings, "ollama_base_url", "https://example.com:11434")
+    with pytest.raises(ollama.ModelUnavailableError, match="loopback"):
+        ollama._require_loopback("https://example.com:11434")
+    with ollama.local_client(0.5) as client:
+        with pytest.raises(ollama.ModelUnavailableError, match="loopback"):
+            ollama.model_digest("https://example.com:11434", "qwen3:8b", client)
+    assert ollama.main() == 1

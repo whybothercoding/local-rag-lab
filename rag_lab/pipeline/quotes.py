@@ -138,14 +138,20 @@ def _complete_lists(chosen: set[int], passages: list[str], index: list[tuple[int
     step_of: dict[int, tuple[int, tuple[int, int]]] = {}  # line number -> (list, step)
     number = lists = 0
     last: tuple[list[str], int, int] | None = None  # headings, passage and number of the previous step
+    saw_gap = False
     for position in dict.fromkeys(position for position, _, _ in index):
         headings, _, steps = _parse(passages[position])
         for step in steps:
             number += 1
             if step is None:
+                saw_gap = True
                 continue
-            if not (last and last[0] == headings and position - last[1] <= 1 and step[1] >= last[2]):
+            continues = last and last[0] == headings and position - last[1] <= 1 and (
+                step[1] > last[2] if saw_gap else step[1] >= last[2]
+            )
+            if not continues:
                 lists += 1
+            saw_gap = False
             last = (headings, position, step[1])
             step_of[number] = (lists, (position, step[0]))
     picked = Counter(found for found, _ in {step_of[n] for n in chosen if n in step_of})

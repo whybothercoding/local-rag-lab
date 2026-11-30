@@ -43,7 +43,7 @@ def search_sparse_chunks(
             rows = conn.execute(
                 "SELECT c.id, c.meta, c.text, c.clearance FROM chunk_words w "
                 "JOIN chunks c ON c.workspace = w.workspace AND c.id = w.id "
-                f"WHERE chunk_words MATCH ? AND w.workspace = ? AND c.clearance IN ({marks}) "  # noqa: S608
+                f"WHERE chunk_words MATCH ? AND w.workspace = ? AND c.clearance IN ({marks}) "  # noqa: S608  # nosec B608
                 "ORDER BY bm25(chunk_words) LIMIT ?",
                 (match, workspace_id, *clearances, top_n),
             ).fetchall()

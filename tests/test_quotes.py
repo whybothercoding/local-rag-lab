@@ -283,3 +283,20 @@ def test_the_same_sentence_in_two_files_keeps_both_sources(monkeypatch):
     selection = quotes.select_quotes("q", ["# File: uk\n## Leave\nYou get 25 days.", "# File: de\n## Leave\nYou get 25 days."])
     assert selection.quotes == ["You get 25 days.", "You get 25 days."]
     assert selection.passages == [0, 1] and [position for position, _ in selection.origins] == [0, 1]
+
+
+def test_two_numbered_lists_separated_by_prose_do_not_merge(monkeypatch):
+    _model(monkeypatch, [4, 5])
+    passage = (
+        "# File: travel\n## Rules\n"
+        "1. Keep all receipts.\n\n"
+        "Expenses need approval.\n\n"
+        "1. Request pre-approval.\n"
+        "2. Book economy flights.\n"
+        "3. Submit within 14 days."
+    )
+    assert quotes.select_quotes("q", [passage]).quotes == [
+        "Request pre-approval.",
+        "Book economy flights.",
+        "Submit within 14 days.",
+    ]

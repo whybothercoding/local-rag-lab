@@ -28,6 +28,12 @@ class Reply:
 _LOOPBACK = ("localhost", "127.0.0.1", "::1")
 
 
+def _require_loopback(base_url: str) -> str:
+    if urlsplit(base_url).hostname not in _LOOPBACK:
+        raise ModelUnavailableError("OLLAMA_BASE_URL is not a loopback address")
+    return base_url.rstrip("/")
+
+
 def local_client(timeout: float, transport: Any = None) -> httpx.Client:
     """The one way to reach the model server. Proxy settings, from the environment or the system, are ignored: they
     would carry questions and documents off this machine."""
@@ -36,7 +42,8 @@ def local_client(timeout: float, transport: Any = None) -> httpx.Client:
 
 def model_digest(base_url: str, name: str, client: httpx.Client) -> str:
     """The digest of an installed model, or "" when it is not installed."""
-    response = client.get(f"{base_url.rstrip('/')}/api/tags")
+    clean_url = _require_loopback(base_url)
+    response = client.get(f"{clean_url}/api/tags")
     response.raise_for_status()
     for entry in response.json().get("models", []):
         if entry.get("name") in (name, f"{name}:latest"):
@@ -46,6 +53,7 @@ def model_digest(base_url: str, name: str, client: httpx.Client) -> str:
 
 def verify_chat_model(client: httpx.Client) -> None:
     """Refuse a model whose weights are not the pinned ones. Asked every time: a model can be pulled again meanwhile."""
+    _require_loopback(settings.ollama_base_url)
     if not settings.chat_model_digest:
         raise ModelUnavailableError(f"no pinned digest for {settings.chat_model}: set OLLAMA_MODEL_DIGEST")
     found = model_digest(settings.ollama_base_url, settings.chat_model, client)
@@ -56,8 +64,9 @@ def verify_chat_model(client: httpx.Client) -> None:
 
 def ollama_version(base_url: str | None = None, timeout_sec: float = 0.5) -> str | None:
     try:
+        clean_url = _require_loopback(base_url or settings.ollama_base_url)
         with local_client(timeout_sec) as client:
-            response = client.get(f"{(base_url or settings.ollama_base_url).rstrip('/')}/api/version")
+            response = client.get(f"{clean_url}/api/version")
         return str(response.json()["version"])
     except Exception:
         return None
@@ -73,12 +82,11 @@ def chat(system: str, user: str, schema: dict[str, Any] | None = None, transport
     if schema is not None:
         payload["format"] = schema
     # Questions and documents go to this machine only.
-    if urlsplit(settings.ollama_base_url).hostname not in _LOOPBACK:
-        raise ModelUnavailableError("OLLAMA_BASE_URL is not a loopback address")
+    clean_url = _require_loopback(settings.ollama_base_url)
     try:
         with local_client(settings.ollama_timeout_sec, transport) as client:
             verify_chat_model(client)
-            response = client.post(f"{settings.ollama_base_url.rstrip('/')}/api/chat", json=payload)
+            response = client.post(f"{clean_url}/api/chat", json=payload)
         response.raise_for_status()
         body = response.json()
         content = str(body["message"]["content"])
@@ -95,8 +103,9 @@ def ollama_models(base_url: str | None = None, timeout_sec: float = 0.5) -> set[
     """
     base_url = settings.ollama_base_url if base_url is None else base_url
     try:
+        clean_url = _require_loopback(base_url)
         with local_client(timeout_sec) as client:
-            resp = client.get(f"{base_url.rstrip('/')}/api/tags")
+            resp = client.get(f"{clean_url}/api/tags")
         if resp.status_code != 200:
             return None
         names: set[str] = set()
@@ -117,6 +126,7 @@ def main() -> int:
     Never pull over an installed model: the registry tag may have moved, and the measured weights would be replaced.
     """
     try:
+        _require_loopback(settings.ollama_base_url)
         with local_client(5) as client:
             if not model_digest(settings.ollama_base_url, settings.chat_model, client):
                 subprocess.run(["ollama", "pull", settings.chat_model], check=True)

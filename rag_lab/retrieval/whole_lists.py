@@ -40,10 +40,13 @@ def _list_around(hit: Hit, pieces: dict[int, Hit]) -> tuple[list[int], bool]:
         first -= 1
     while last + 1 in pieces and _runs_on(pieces[last].document, pieces[last + 1].document):
         last += 1
-    body = _parts(pieces[first].document)[1]
-    # A list that starts at an item although an earlier number was never indexed: that passage was withheld.
-    missing = first > 0 and first - 1 not in pieces and bool(body) and bool(_ITEM.match(body[0]))
-    return list(range(first, last + 1)), missing
+    first_body = _parts(pieces[first].document)[1]
+    last_body = _parts(pieces[last].document)[1]
+    # A list that starts at an item although an earlier number was never indexed, or has a gap
+    # immediately after it while later chunks of the same section exist: that passage was withheld.
+    missing_before = first > 0 and first - 1 not in pieces and bool(first_body) and bool(_ITEM.match(first_body[0]))
+    missing_after = last + 1 not in pieces and any(i > last for i in pieces) and any(map(_ITEM.match, last_body))
+    return list(range(first, last + 1)), missing_before or missing_after
 
 
 def whole_lists(workspace: str, passages: list[dict[str, Any]], allowed: Sequence[str]) -> tuple[list[dict[str, Any]], list[str]]:

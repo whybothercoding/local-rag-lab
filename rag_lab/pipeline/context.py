@@ -15,7 +15,7 @@ from typing import Any
 from rag_lab.lang import CHITCHAT_WORDS, STOPWORDS, words
 from rag_lab.pipeline import ollama
 from rag_lab.pipeline.state import StateInput
-from rag_lab.pipeline.text import _content_terms, _keywords
+from rag_lab.pipeline.text import _content_terms, _keywords, is_chitchat
 from rag_lab.security.audit import record as audit_record
 from rag_lab.security.redaction import redact_pii
 
@@ -42,6 +42,8 @@ def released_turns(history: list[Any]) -> list[dict[str, str]]:
 
 
 def looks_like_follow_up(question: str) -> bool:
+    if is_chitchat(question):
+        return False
     folded = " ".join(words(question))
     if any(folded == c or folded.startswith(c + " ") for c in _CONTINUATIONS):
         return True
