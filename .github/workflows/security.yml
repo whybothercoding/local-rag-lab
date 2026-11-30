@@ -38,10 +38,8 @@ jobs:
           tar -xzf gitleaks.tgz gitleaks
           ./gitleaks detect --source . --redact --no-banner
 
-      # B608: every f-string SQL interpolates module constants (column lists, table names), never input.
-      # B314: DOCX/XML parsing runs only in the sandboxed parser child (parser_worker.py) with resource limits.
       - name: Static analysis (bandit, medium severity and up)
-        run: bandit -q -r rag_lab ui.py -ll --skip B608,B314
+        run: bandit -q -r rag_lab ui.py -ll
 
       - name: Dependency audit (pip-audit on the pinned lock)
         run: |

@@ -1,4 +1,5 @@
 .DEFAULT_GOAL := help
+truthy = $(filter 1 yes true on Yes True On YES TRUE ON,$(1))
 .PHONY: help status setup ollama-setup models verify-models ollama-pull test test-offline lint typecheck coverage sync ui demo demo-remove service-install service-uninstall audit-verify audit-tail audit-feedback audit-harvest audit-anchor audit-export retention backup backups backup-verify backup-restore add-user set-role set-password revoke-sessions delete-user users reset-users factory-reset recover lan-tls lan-tls-down lan-tls-ca migrate-keys totp-enroll totp-recovery totp-disable eval eval-business eval-external eval-unanswerable graph clean reviews review approve reject
 
 # 0. Command Reference & System Readiness
@@ -80,8 +81,8 @@ status:
 setup:
 	python3 -m venv venv
 	./venv/bin/pip install --upgrade pip
-	./venv/bin/pip install -r requirements.txt
-	./venv/bin/pip install -e . --no-build-isolation
+	./venv/bin/pip install -r requirements.lock
+	./venv/bin/pip install -e . --no-build-isolation --no-deps
 	@$(MAKE) --no-print-directory ollama-setup
 	@echo "Setup complete. Next steps:"
 	@echo "  1. 'make models' (one-time download; requires network)"
@@ -143,16 +144,16 @@ coverage:
 # 8. Indexing: unchanged files are skipped unless FORCE=1.
 sync:
 	@test -n "$(ADMIN)" || (echo "Indexing is an administrative action. Run: make sync ADMIN=<admin account> [FORCE=1]" && exit 1)
-	./venv/bin/python -m rag_lab.ingestion.ingest $(if $(FORCE),--force,) --as $(ADMIN)
+	./venv/bin/python -m rag_lab.ingestion.ingest $(if $(call truthy,$(FORCE)),--force,) --as "$(ADMIN)"
 
 # The invented small business (the evaluation corpus) in everyone/demo/ and admins/demo/, and its removal.
 demo:
 	@test -n "$(ADMIN)" || (echo "Usage: make demo ADMIN=<admin account>" && exit 1)
-	./venv/bin/python -m rag_lab.ops.demo add --as $(ADMIN)
+	./venv/bin/python -m rag_lab.ops.demo add --as "$(ADMIN)"
 
 demo-remove:
 	@test -n "$(ADMIN)" || (echo "Usage: make demo-remove ADMIN=<admin account>" && exit 1)
-	./venv/bin/python -m rag_lab.ops.demo remove --as $(ADMIN)
+	./venv/bin/python -m rag_lab.ops.demo remove --as "$(ADMIN)"
 
 # macOS LaunchAgents: the UI at login (restarted if it stops) and a nightly verified backup.
 service-install:
@@ -184,11 +185,11 @@ audit-anchor:
 # Export decrypted audit trail as JSON lines (to stdout or OUT=<file>)
 audit-export:
 	@test -n "$(ADMIN)" || (echo "Usage: make audit-export ADMIN=<admin account>" && exit 1)
-	./venv/bin/python -m rag_lab.security.audit export $(if $(OUT),-o $(OUT),) --as $(ADMIN)
+	./venv/bin/python -m rag_lab.security.audit export $(if $(OUT),-o "$(OUT)",) --as "$(ADMIN)"
 
 # 16. Apply the retention policy (90 days by default) to audit records and idle checkpoint threads
 retention:
-	./venv/bin/python -m rag_lab.storage.retention $(if $(DAYS),--days $(DAYS),)
+	./venv/bin/python -m rag_lab.storage.retention $(if $(DAYS),--days "$(DAYS)",)
 
 # 17. Consistent, checksummed backup of the audit log, checkpoints, anchors, and policy (keys excluded)
 backup:
@@ -200,82 +201,82 @@ backups:
 # 18. Verify a backup: make backup-verify DIR=backups/backup-<timestamp>
 backup-verify:
 	@test -n "$(DIR)" || (echo "Set DIR=<backup directory>" && exit 1)
-	./venv/bin/python -m rag_lab.storage.backup verify $(DIR)
+	./venv/bin/python -m rag_lab.storage.backup verify "$(DIR)"
 
 # Decrypt a backup's documents and access policy into an empty folder
 backup-restore:
 	@test -n "$(DIR)" && test -n "$(OUT)" || (echo "Usage: make backup-restore DIR=<backup directory> OUT=<empty folder>" && exit 1)
-	./venv/bin/python -m rag_lab.storage.backup restore $(DIR) $(OUT)
+	./venv/bin/python -m rag_lab.storage.backup restore "$(DIR)" "$(OUT)"
 
 # 11b. Keys: move the access and data keys into the OS keychain, or back into their owner-only files.
 # Keys in the keychain are not covered by `make backup`: keep a copy in custody (REVERSE=1 restores the files).
 migrate-keys:
-	./venv/bin/python -m rag_lab.security.keystore migrate $(if $(REVERSE),--reverse,)
+	./venv/bin/python -m rag_lab.security.keystore migrate $(if $(call truthy,$(REVERSE)),--reverse,)
 
 # 12. Account & Role-Based Access Control (RBAC) Management
 users:
 	./venv/bin/python -m rag_lab.security.access list
 
 add-user:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" || (echo "Usage: make add-user ACCOUNT=<username> [ADMIN=1|<admin>] [MAKE_ADMIN=1]" && exit 1)
+	@test -n "$(ACCOUNT)" || (echo "Usage: make add-user ACCOUNT=<username> [ADMIN=1|<admin>] [MAKE_ADMIN=1]" && exit 1)
 	@if [ "$(ADMIN)" = "1" ]; then \
-		./venv/bin/python -m rag_lab.security.access add-user $(or $(ACCOUNT),$(USERNAME)) --admin; \
+		./venv/bin/python -m rag_lab.security.access add-user "$(ACCOUNT)" --admin; \
 	else \
-		./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) add-user $(or $(ACCOUNT),$(USERNAME)) $(if $(or $(MAKE_ADMIN),$(IS_ADMIN)),--admin,); \
+		./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as "$(ADMIN)",) add-user "$(ACCOUNT)" $(if $(call truthy,$(or $(MAKE_ADMIN),$(IS_ADMIN))),--admin,); \
 	fi
 
 set-role:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" && test -n "$(ROLE)" || (echo "Usage: make set-role ACCOUNT=<username> ROLE=<admin|employee> ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) set-role $(or $(ACCOUNT),$(USERNAME)) $(ROLE)
+	@test -n "$(ACCOUNT)" && test -n "$(ROLE)" || (echo "Usage: make set-role ACCOUNT=<username> ROLE=<admin|employee> ADMIN=<admin>" && exit 1)
+	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as "$(ADMIN)",) set-role "$(ACCOUNT)" "$(ROLE)"
 
 # Break-glass for an account that cannot sign in (lost authenticator and codes, forgotten password), including a sole
 # admin. No sign-in: run it at the machine, from a terminal. See README "When someone is locked out".
 recover:
-	@test -n "$(ACCOUNT)" && { test -n "$(RESET_TOTP)" || test -n "$(RESET_PASSWORD)"; } || (echo "Usage: make recover ACCOUNT=<account> [RESET_TOTP=1] [RESET_PASSWORD=1]" && exit 1)
-	./venv/bin/python -m rag_lab.security.access recover $(ACCOUNT) $(if $(RESET_TOTP),--totp,) $(if $(RESET_PASSWORD),--password,)
+	@test -n "$(ACCOUNT)" && { test -n "$(call truthy,$(RESET_TOTP))" || test -n "$(call truthy,$(RESET_PASSWORD))"; } || (echo "Usage: make recover ACCOUNT=<account> [RESET_TOTP=1] [RESET_PASSWORD=1]" && exit 1)
+	./venv/bin/python -m rag_lab.security.access recover "$(ACCOUNT)" $(if $(call truthy,$(RESET_TOTP)),--totp,) $(if $(call truthy,$(RESET_PASSWORD)),--password,)
 
 totp-enroll:
 	@test -n "$(ADMIN)" || (echo "Usage: make totp-enroll ADMIN=<your account>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access --as $(ADMIN) totp-enroll
+	./venv/bin/python -m rag_lab.security.access --as "$(ADMIN)" totp-enroll
 
 totp-recovery:
 	@test -n "$(ADMIN)" || (echo "Usage: make totp-recovery ADMIN=<your account>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access --as $(ADMIN) totp-recovery
+	./venv/bin/python -m rag_lab.security.access --as "$(ADMIN)" totp-recovery
 
 totp-disable:
 	@test -n "$(ADMIN)" || (echo "Usage: make totp-disable ADMIN=<your account> [ACCOUNT=<account to reset>]" && exit 1)
-	./venv/bin/python -m rag_lab.security.access --as $(ADMIN) totp-disable $(ACCOUNT)
+	./venv/bin/python -m rag_lab.security.access --as "$(ADMIN)" totp-disable $(if $(ACCOUNT),"$(ACCOUNT)",)
 
 set-password:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" || (echo "Usage: make set-password ACCOUNT=<username> ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) set-password $(or $(ACCOUNT),$(USERNAME))
+	@test -n "$(ACCOUNT)" || (echo "Usage: make set-password ACCOUNT=<username> ADMIN=<admin>" && exit 1)
+	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as "$(ADMIN)",) set-password "$(ACCOUNT)"
 
 revoke-sessions:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" || (echo "Usage: make revoke-sessions ACCOUNT=<username> ADMIN=<admin>" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) revoke-sessions $(or $(ACCOUNT),$(USERNAME))
+	@test -n "$(ACCOUNT)" || (echo "Usage: make revoke-sessions ACCOUNT=<username> ADMIN=<admin>" && exit 1)
+	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as "$(ADMIN)",) revoke-sessions "$(ACCOUNT)"
 
 delete-user:
-	@test -n "$(or $(ACCOUNT),$(USERNAME))" || (echo "Usage: make delete-user ACCOUNT=<username> ADMIN=<admin> [YES=1]" && exit 1)
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) delete-user $(or $(ACCOUNT),$(USERNAME)) $(if $(or $(YES),$(CONFIRM)),-y,)
+	@test -n "$(ACCOUNT)" || (echo "Usage: make delete-user ACCOUNT=<username> ADMIN=<admin> [YES=1]" && exit 1)
+	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as "$(ADMIN)",) delete-user "$(ACCOUNT)" $(if $(call truthy,$(or $(YES),$(CONFIRM))),-y,)
 
 # 12. Human-in-the-Loop compliance review CLI targets
 # List all threads awaiting human review
 reviews:
-	./venv/bin/python -m rag_lab.ops.approve --list $(if $(ACCOUNT),--approver $(ACCOUNT),)
+	./venv/bin/python -m rag_lab.ops.approve --list $(if $(ACCOUNT),--approver "$(ACCOUNT)",)
 
 # Interactive review of a paused thread (auto-selects first pending thread if THREAD not set)
 review:
-	./venv/bin/python -m rag_lab.ops.approve $(if $(THREAD),--thread $(THREAD),) $(if $(ACCOUNT),--approver $(ACCOUNT),)
+	./venv/bin/python -m rag_lab.ops.approve $(if $(THREAD),--thread "$(THREAD)",) $(if $(ACCOUNT),--approver "$(ACCOUNT)",)
 
 # Direct approval of a candidate answer
 approve:
 	@test -n "$(THREAD)" || (echo "Usage: make approve THREAD=<thread_id> [ACCOUNT=<reviewer>] [REASON=\"reason\"]" && exit 1)
-	./venv/bin/python -m rag_lab.ops.approve --thread $(THREAD) --action approved $(if $(ACCOUNT),--approver $(ACCOUNT),) $(if $(REASON),--reason "$(REASON)",)
+	./venv/bin/python -m rag_lab.ops.approve --thread "$(THREAD)" --action approved $(if $(ACCOUNT),--approver "$(ACCOUNT)",) $(if $(REASON),--reason "$$REASON",)
 
 # Direct rejection of a candidate answer
 reject:
 	@test -n "$(THREAD)" || (echo "Usage: make reject THREAD=<thread_id> [ACCOUNT=<reviewer>] [REASON=\"reason\"]" && exit 1)
-	./venv/bin/python -m rag_lab.ops.approve --thread $(THREAD) --action rejected $(if $(ACCOUNT),--approver $(ACCOUNT),) $(if $(REASON),--reason "$(REASON)",)
+	./venv/bin/python -m rag_lab.ops.approve --thread "$(THREAD)" --action rejected $(if $(ACCOUNT),--approver "$(ACCOUNT)",) $(if $(REASON),--reason "$$REASON",)
 
 # 13. Offline evaluation gate: retrieval, answer, and access-control metrics on eval/corpus
 eval:
@@ -302,22 +303,22 @@ graph:
 # List answers reviewers rejected, with their reasons (defaults to N=20)
 audit-feedback:
 	@test -n "$(ADMIN)" || (echo "Usage: make audit-feedback ADMIN=<admin account>" && exit 1)
-	./venv/bin/python -m rag_lab.security.audit feedback -n $(or $(N),20) --as $(ADMIN)
+	./venv/bin/python -m rag_lab.security.audit feedback -n "$(or $(N),20)" --as "$(ADMIN)"
 
 # Export reviewer rejections as candidate golden eval cases (feedback loop)
 audit-harvest:
 	@test -n "$(ADMIN)" || (echo "Usage: make audit-harvest ADMIN=<admin account>" && exit 1)
-	./venv/bin/python -m rag_lab.security.audit harvest -n $(or $(N),50) $(if $(OUT),--output $(OUT),) --as $(ADMIN)
+	./venv/bin/python -m rag_lab.security.audit harvest -n "$(or $(N),50)" $(if $(OUT),--output "$(OUT)",) --as "$(ADMIN)"
 
 # 14. Clean caches and test artifacts
 clean:
-	find . -type d -name "__pycache__" -exec rm -rf {} +
+	find . \( -path ./venv -o -path ./.git \) -prune -o -type d -name "__pycache__" -exec rm -rf {} +
 	find . -type f -name ".DS_Store" -delete
 	rm -rf .pytest_cache .coverage htmlcov eval/out *.log *.egg-info
 
 # 19. Delete all users and reset the access policy
 reset-users:
-	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as $(ADMIN),) reset-users $(if $(or $(CONFIRM),$(YES)),-y,)
+	./venv/bin/python -m rag_lab.security.access $(if $(ADMIN),--as "$(ADMIN)",) reset-users $(if $(call truthy,$(or $(CONFIRM),$(YES))),-y,)
 
 # 20. Complete zero-trace factory reset (wipes policy, data, audit, checkpoints, keys, vectors, source documents, and caches)
 factory-reset:
@@ -335,7 +336,7 @@ factory-reset:
 	rm -rf knowledge_base
 	rm -rf backups
 	rm -rf eval/out
-	find . -type d -name "__pycache__" -exec rm -rf {} +
+	find . \( -path ./venv -o -path ./.git \) -prune -o -type d -name "__pycache__" -exec rm -rf {} +
 	find . -type f -name ".DS_Store" -delete
 	rm -rf .pytest_cache .coverage htmlcov *.log *.egg-info
 	@echo "Factory reset complete. System restored to clean initial state."
