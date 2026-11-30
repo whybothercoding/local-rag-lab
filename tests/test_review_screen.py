@@ -90,3 +90,30 @@ def test_the_new_account_form_is_emptied_once_the_account_exists():
 def test_the_review_queue_says_who_asked_what(conflicting):
     options = _page("alice").selectbox(key="queue_pick").options
     assert options == [f"carol: How many days of paid holiday per y... · {conflicting[-4:]}"], options
+
+
+def _decide(thread: str, decision: str, question: str = "") -> None:
+    """Ask `question` first when given, then decide the answer that is held."""
+    config = {"configurable": {"thread_id": thread}}
+    with get_checkpointer() as saver:
+        engine = workflow.compile(checkpointer=saver)
+        if question:
+            turns.ask(engine, prepare_pipeline_input(question=question, principal_token=token_for("carol"),
+                                                     workspace_id="company", session_id=thread), config)
+        turns.decide(engine, Command(resume={"decision": decision, "approver_token": token_for("alice"), "reason": ""}),
+                     config)
+
+
+def test_an_earlier_answer_keeps_its_warnings_and_citations_after_a_reload(conflicting):
+    _decide(conflicting, "approved")
+    _decide(conflicting, "approved", "How many days of paid holiday do staff receive?")
+    first, second = [m for m in _page("carol").session_state["messages"] if m["role"] == "assistant"]
+    for answer in (first, second):
+        assert any(note.startswith("conflicting_versions") for note in answer["degraded"]), answer
+        assert answer["citations"], answer
+
+
+def test_a_rejected_conversation_is_not_listed_as_answered(conflicting):
+    _decide(conflicting, "rejected")
+    labels = _page("carol").sidebar.selectbox[0].options
+    assert any("Rejected" in label for label in labels) and not any("Answered" in label for label in labels), labels

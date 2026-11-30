@@ -125,12 +125,16 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
         turn = {"question": display_q, "asked": asked, "answer": gen, "released": True}
         if state.get("quotes"):
             turn["quotes"] = state["quotes"]
-        if not unverified:
-            return {"generation": gen, "history": (history + [turn])[-MAX_HISTORY_TURNS:]}
-        turn["unverified"] = True
-        note = UNVERIFIED_PREFIX + " no second person checked this answer (" + ("; ".join(reasons) or "held") + ")"
-        return {"generation": gen, "history": (history + [turn])[-MAX_HISTORY_TURNS:],
-                "degraded": [*state.get("degraded", []), note]}
+        degraded = list(state.get("degraded", []))
+        if unverified:
+            turn["unverified"] = True
+            degraded.append(UNVERIFIED_PREFIX + " no second person checked this answer ("
+                            + ("; ".join(reasons) or "held") + ")")
+        # Kept with the turn: a reloaded conversation shows each answer with its own warnings and sources.
+        turn["degraded"] = degraded
+        turn["citations"] = list(state.get("citations", []))
+        released = {"generation": gen, "history": (history + [turn])[-MAX_HISTORY_TURNS:]}
+        return {**released, "degraded": degraded} if unverified else released
 
     history = (history + [{"question": display_q, "asked": asked, "answer": "", "released": False}])[-MAX_HISTORY_TURNS:]
     return {"generation": REJECTION_NOTICE, "quotes": [], "citations": [], "degraded": [], "history": history}

@@ -319,10 +319,10 @@ def thread_messages(thread: dict) -> list[dict]:
     turns = [h for h in thread.get("history", []) if isinstance(h, dict)]
     for turn in turns:
         msgs.append({"role": "user", "content": turn.get("asked") or turn.get("question", "")})
-        # The warning stays with its answer after a reload.
+        # The warnings and sources stay with their answer after a reload. A turn saved without them keeps the one below.
         flags = [f"{UNVERIFIED_PREFIX} no second person checked this answer"] if turn.get("unverified") else []
         msgs.append({"role": "assistant", "content": turn.get("answer") or REJECTION_NOTICE, "quotes": turn.get("quotes"),
-                     "degraded": flags})
+                     "degraded": turn.get("degraded", flags), "citations": turn.get("citations", [])})
     last_asked = turns[-1].get("asked") if turns else None
     if thread["paused"] or not thread["finished"] or thread["question"] != last_asked:
         msgs.append({"role": "user", "content": thread["question"], "turn_id": thread["turn_id"]})
@@ -374,7 +374,8 @@ def load_user_threads(engine, username: str, ws_id: str) -> list[dict]:
                 if not q:
                     continue
                 is_paused = state.next == ("human_approval",) and not turns.unfinished(state)
-                status_label = "⏳ Awaiting Review" if is_paused else "⚠️ Not answered" if state.next else "✅ Answered"
+                status_label = ("⏳ Awaiting Review" if is_paused else "⚠️ Not answered" if state.next
+                                else "⛔ Rejected" if state.values.get("generation") == REJECTION_NOTICE else "✅ Answered")
                 short_q = (q[:32] + "...") if len(q) > 32 else q
                 threads.append({
                     "thread_id": tid,
@@ -417,12 +418,15 @@ def totp_panel(user: str) -> None:
         if "recovery_codes" not in st.session_state:
             current = st.text_input("Authentication or recovery code", key="totp_current_code")
             off_col, new_col = st.columns(2)
+            # Both are drawn before either acts: a refused code must not take the other button off the screen.
+            off = off_col.button("Turn off", key="totp_off_btn")
+            new = new_col.button("New recovery codes", key="totp_recovery_btn")
             try:
-                if off_col.button("Turn off", key="totp_off_btn"):
+                if off:
                     disable_totp(user, current, actor=user)
                     st.session_state.pop("totp_current_code", None)
                     st.rerun()
-                if new_col.button("New recovery codes", key="totp_recovery_btn"):
+                if new:
                     st.session_state.recovery_codes = regenerate_recovery_codes(user, current, actor=user)
                     del st.session_state["totp_current_code"]
                     st.rerun()

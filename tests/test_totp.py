@@ -432,6 +432,26 @@ def test_new_recovery_codes_are_headed_as_such_and_the_used_code_is_not_left_on_
         delete_user("uicodes")
 
 
+def test_a_refused_code_leaves_both_two_factor_buttons_on_screen(required):
+    from streamlit.testing.v1 import AppTest
+
+    from rag_lab.security.access import delete_user, issue_token
+
+    add_user("uibuttons", TEST_PASSWORD, admin=True)
+    try:
+        secret = access.begin_totp_enrollment("uibuttons", actor="uibuttons").secret
+        access.confirm_totp_enrollment("uibuttons", pyotp.TOTP(secret).now(), actor="uibuttons")
+        app = AppTest.from_file(str(Path(__file__).resolve().parent.parent / "ui.py"), default_timeout=120)
+        app.query_params["session"] = issue_token("uibuttons")
+        app.run()
+        app.button(key="totp_off_btn").click().run()
+        assert not app.exception, app.exception
+        assert any("needs a valid" in e.value for e in app.sidebar.error)
+        assert {"totp_off_btn", "totp_recovery_btn"} <= {b.key for b in app.button}
+    finally:
+        delete_user("uibuttons")
+
+
 def test_pre_totp_tokens_are_revoked_on_enrolment_and_bad_codes_lock_out(policy, env, clock, monkeypatch):
     from rag_lab.security.access import (
         LOCKOUT_MAX_FAILURES,
