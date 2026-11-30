@@ -587,13 +587,14 @@ class _WordText:
             for cell in self._unwrapped(row, "w:tc"):
                 span = cell.find(f"{qn('w:tcPr')}/{qn('w:gridSpan')}")
                 merged = cell.find(f"{qn('w:tcPr')}/{qn('w:vMerge')}")
-                if merged is not None and merged.get(qn("w:val"), "continue") == "continue":
-                    text = above.get(column, "")  # merged downwards: the value applies to this row too
-                else:
-                    text = self._cell(cell)
-                    above[column] = text
-                cells.append(text)
-                column += 1 if span is None else int(span.get(qn("w:val"), "1"))
+                colspan = max(1, int(span.get(qn("w:val"), "1"))) if span is not None else 1
+                is_vmerge_cont = merged is not None and merged.get(qn("w:val"), "continue") == "continue"
+                cell_text = above.get(column, "") if is_vmerge_cont else self._cell(cell)
+                for offset in range(colspan):
+                    if not is_vmerge_cont:
+                        above[column + offset] = cell_text
+                    cells.append(cell_text if offset == 0 else "")
+                column += colspan
             rows.append(cells)
         lines = _table_lines(rows)
         if lines:
@@ -681,7 +682,7 @@ def _smartart(slide, shape) -> list[tuple[bool, str]]:
     ids = shape._element.findall(".//{http://schemas.openxmlformats.org/drawingml/2006/diagram}relIds")
     blocks: list[tuple[bool, str]] = []
     for found in ids:
-        data = ET.fromstring(slide.part.related_part(found.get(qn("r:dm"))).blob)
+        data = ET.fromstring(slide.part.related_part(found.get(qn("r:dm"))).blob)  # nosec B314 - sandboxed parser child
         for point in data.iter("{http://schemas.openxmlformats.org/drawingml/2006/diagram}pt"):
             for paragraph in point.iter(qn("a:p")):
                 words = " ".join("".join(t.text or "" for t in paragraph.iter(qn("a:t"))).split())
@@ -894,7 +895,7 @@ class _ODTText:
 
 def _extract_odt(file_path: Path) -> str:
     with zipfile.ZipFile(file_path) as archive:
-        roots = [ET.fromstring(archive.read(name)) for name in ("content.xml", "styles.xml") if name in archive.namelist()]
+        roots = [ET.fromstring(archive.read(name)) for name in ("content.xml", "styles.xml") if name in archive.namelist()]  # nosec B314 - sandboxed parser child
         if "content.xml" not in archive.namelist():
             return ""
     reader = _ODTText(roots)
@@ -960,8 +961,21 @@ def _check_archive(file_path: Path) -> None:
                 if expanded > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
                     raise ParseError("file expands to more than 200 MB when unpacked")
                 large = info.file_size > 1024 * 1024
-                if large and info.compress_size and info.file_size / info.compress_size > MAX_COMPRESSION_RATIO:
+                if large and (info.compress_size == 0 or info.file_size / info.compress_size > MAX_COMPRESSION_RATIO):
                     raise ParseError("file has a suspicious compression ratio")
+            actual_total = 0
+            for info in archive.infolist():
+                member_bytes = 0
+                with archive.open(info) as member:
+                    while chunk := member.read(65536):
+                        member_bytes += len(chunk)
+                        actual_total += len(chunk)
+                        if actual_total > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
+                            raise ParseError("file expands to more than 200 MB when unpacked")
+                        if member_bytes > 1024 * 1024 and (
+                            info.compress_size == 0 or member_bytes / info.compress_size > MAX_COMPRESSION_RATIO
+                        ):
+                            raise ParseError("file has a suspicious compression ratio")
     except zipfile.BadZipFile as exc:
         raise ParseError("file is not a valid Office or OpenDocument file") from exc
 
@@ -1044,6 +1058,8 @@ def _extract_in_child(file_path: Path) -> str:
             [sys.executable, "-m", "rag_lab.ingestion.parser_worker", str(file_path)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=PARSE_TIMEOUT_SEC,
             # The child re-reads PARSE_TIMEOUT_SEC to set its own CPU cap: without forwarding it, the cap
             # desyncs from this wall-clock timeout and a slow parse dies at 65 s CPU with an empty stderr.
@@ -1062,4 +1078,7 @@ def _extract_in_child(file_path: Path) -> str:
     lines = completed.stdout.strip().splitlines()
     if not lines:
         raise ParseError("the parser returned no output")
-    return str(json.loads(lines[-1])["text"])
+    try:
+        return str(json.loads(lines[-1])["text"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ParseError("the parser returned malformed output") from exc

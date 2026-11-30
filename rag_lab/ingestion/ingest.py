@@ -76,7 +76,8 @@ class IngestResult:
 # v11: every format read in full (tracked insertions, text boxes, footnotes, groups, encodings, Markdown tables).
 # v12: nested and unclosed HTML tables, CSV cells over several lines, ODT cells read once, Markdown front matter below
 # blank lines.
-CHUNKER_VERSION = "sections-v12"
+# v13: a Word table cell spanning columns no longer shifts the cells after it.
+CHUNKER_VERSION = "sections-v13"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
@@ -264,10 +265,11 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
         if ext not in SUPPORTED_EXTENSIONS:
             skipped.append(f"{relative}: {unsupported_reason(ext)}")
             continue
-        if file_path.stat().st_size > settings.max_source_bytes:
-            skipped.append(f"{relative}: larger than {settings.max_source_bytes} bytes")
-            continue
         try:
+            st = file_path.stat()
+            if st.st_size > settings.max_source_bytes:
+                skipped.append(f"{relative}: larger than {settings.max_source_bytes} bytes")
+                continue
             clearance = _folder_clearance(file_path.relative_to(source_path))
             raw_content = _extract(file_path)
             if not raw_content.replace(PDF_PAGE_BREAK, "").strip():
@@ -284,7 +286,7 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
             "content": raw_content,
             "clearance": clearance,
             "source": relative,
-            "modified": datetime.fromtimestamp(file_path.stat().st_mtime, UTC).date().isoformat(),
+            "modified": datetime.fromtimestamp(st.st_mtime, UTC).date().isoformat(),
             # Hashed with the clearance, so moving a file between the folders re-indexes it.
             "doc_hash": hashlib.sha256(f"{clearance}\0{raw_content}".encode("utf-8")).hexdigest(),
         })

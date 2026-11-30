@@ -202,7 +202,7 @@ def test_table_rows_name_their_columns_even_when_cells_are_empty_or_merged(tmp_p
     text = extract_text_from_file(path)
     assert "Grade: G5 | City: Paris | Hotel cap EUR: 240" in text
     assert "Notes: " not in text.split("Grade: G5")[1].splitlines()[0]  # empty cell dropped, no dangling label
-    assert "Grade: G7 | City: Berlin" in text  # merged cell appears once
+    assert "Grade: G7 | City: Berlin | Notes: approval needed" in text  # merged cell keeps later column alignment
 
 
 def test_a_chunk_cut_from_a_table_row_carries_column_names_and_section(tmp_path: Path):
