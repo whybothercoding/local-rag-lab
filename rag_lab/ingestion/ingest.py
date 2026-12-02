@@ -275,6 +275,7 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
             if not raw_content.replace(PDF_PAGE_BREAK, "").strip():
                 skipped.append(f"{relative}: no extractable text (a scanned PDF has no text layer)")
                 continue
+            modified = datetime.fromtimestamp(st.st_mtime, UTC).date().isoformat()
             _refuse_old_tags(file_path, source_path, raw_content)
             if ext in (".md", ".markdown"):
                 # The conversion can rewrite the line that holds a mark, so the file is also checked as written.
@@ -286,9 +287,10 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
             "content": raw_content,
             "clearance": clearance,
             "source": relative,
-            "modified": datetime.fromtimestamp(st.st_mtime, UTC).date().isoformat(),
-            # Hashed with the clearance, so moving a file between the folders re-indexes it.
-            "doc_hash": hashlib.sha256(f"{clearance}\0{raw_content}".encode("utf-8")).hexdigest(),
+            "modified": modified,
+            # Hashed with the clearance, so moving a file between the folders re-indexes it, and with the date shown
+            # beside quotes, so a changed file date does too.
+            "doc_hash": hashlib.sha256(f"{clearance}\0{modified}\0{raw_content}".encode("utf-8")).hexdigest(),
         })
     return raw_docs, skipped
 
@@ -370,7 +372,9 @@ def ingest_workspace(
     result.skipped = skipped
     if not raw_docs:
         if _is_indexed(ws_id):
-            if not force:
+            # A file refused for an old clearance mark must stop being served, as it does when other files remain.
+            refused = any("carries an old clearance mark" in line for line in skipped)
+            if not force and not refused:
                 result.error = (
                     f"No supported documents found in {source_dir}, but '{ws_id}' is still indexed. "
                     "If every document was removed on purpose, re-run with --force (make sync FORCE=1) to purge the index."

@@ -215,3 +215,28 @@ def test_a_pdf_with_some_blank_pages_warns_and_a_fully_scanned_one_is_refused(st
     make_pdf(scanned / "scan.pdf", ["", "", ""])
     refused = ingest_workspace("scans", str(scanned.parent))
     assert not refused.ok
+
+
+def test_a_sole_file_refused_for_an_old_mark_stops_being_served(storage):
+    (storage / "everyone").mkdir()
+    doc = storage / "everyone" / "pay.md"
+    doc.write_text("Pay bands are reviewed in May.")
+    assert sync_knowledge_base().ok and get_stats()["chunks"] > 0
+    doc.write_text("# clearance: secret\nPay bands are reviewed in May.")
+    result = sync_knowledge_base()
+    assert result.cleared and any("old clearance mark" in s for s in result.skipped)
+    assert get_stats()["chunks"] == 0
+
+
+def test_a_changed_file_date_alone_reindexes_and_updates_the_date(storage):
+    import os
+
+    (storage / "everyone").mkdir()
+    doc = storage / "everyone" / "rota.md"
+    doc.write_text("The rota is posted on Fridays.")
+    os.utime(doc, (1_500_000_000, 1_500_000_000))
+    sync_knowledge_base()
+    assert sync_knowledge_base().unchanged
+    os.utime(doc, (1_700_000_000, 1_700_000_000))
+    assert not sync_knowledge_base().unchanged
+    assert {m["modified"] for _, _, m in indexed_chunks(KNOWLEDGE_BASE).values()} == {"2023-11-14"}

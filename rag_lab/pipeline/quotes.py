@@ -28,6 +28,7 @@ _SCHEMA = {"type": "object", "properties": {"lines": {"type": "array", "items": 
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s+")
 _NUMBERED = re.compile(r"^\s*(\d{1,3})[.)]\s+")
 _TABLE_ROW = re.compile(r"\S \| \S")
+_TABLE_RULE = re.compile(r"^[\s|:-]*-[\s|:-]*$")  # the `--- | ---` line under a table header: no content
 # At the start of the line only, as the chunker reads it: an indented "# comment" in code is not a heading.
 _HEADING = re.compile(r"#{1,6}\s")
 # Tokens kept free for the instructions, the question and the reply.
@@ -82,6 +83,8 @@ def _parse(passage: str) -> tuple[list[str], list[str], list[tuple[int, int] | N
             flush()
             step = None
             headings.append(text.lstrip("# ").strip())
+        elif "|" in text and _TABLE_RULE.match(text):
+            flush()
         elif item:
             flush()
             if not nested:

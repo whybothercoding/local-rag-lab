@@ -300,3 +300,17 @@ def test_two_numbered_lists_separated_by_prose_do_not_merge(monkeypatch):
         "Book economy flights.",
         "Submit within 14 days.",
     ]
+
+
+def test_files_whose_names_differ_by_a_small_number_are_different_things():
+    from rag_lab.ingestion.conflicts import find_conflicts
+
+    files = {"room_1.md": "The room seats 10 people.", "room_2.md": "The room seats 20 people."}
+    chunks = [_chunk(f, line) for f, line in files.items()]
+    metas = [{"source": f, "clearance": "public"} for f in files]
+    assert find_conflicts(chunks, metas) == []
+
+
+def test_the_rule_line_under_a_table_header_is_not_a_quotable_unit():
+    _, lines = quotes.units("# File: prices\n## Prices\nItem | Price\n--- | ---\n|:---|---:|\nTea | 3\n")
+    assert lines == ["Item | Price", "Tea | 3"]
