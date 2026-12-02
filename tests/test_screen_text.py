@@ -47,3 +47,19 @@ def test_notes_naming_a_file_are_escaped():
     assert "![i](" not in _rendered_as_markdown(app)
     assert any("x.example/a" in t.value for t in app.text)
     assert any(r"\!\[i\]\(" in w.value for w in app.warning)
+
+
+def test_a_typed_account_name_in_the_lockout_message_stays_text():
+    from rag_lab.security.access import LOCKOUT_MAX_FAILURES
+
+    name = "![x](http://evil.example/p.png)"
+    app = AppTest.from_file(UI, default_timeout=120)
+    app.run()
+    for _ in range(LOCKOUT_MAX_FAILURES + 1):
+        app.text_input[0].input(name)
+        app.text_input[1].input("not-the-password-1234")
+        app.button[0].click()
+        app.run()
+    assert not app.exception, app.exception
+    assert any("Too many failed sign-ins" in e.value.replace("\\", "") for e in app.error)
+    assert "![x](" not in _rendered_as_markdown(app)

@@ -307,11 +307,11 @@ def test_the_ui_form_has_a_code_field_after_the_password_and_enforces_it():
             return app
 
         without = attempt("")
-        assert any("Two-factor" in e.value for e in without.error)
+        assert any("Two-factor" in e.value.replace("\\", "") for e in without.error)
         assert "user" not in without.session_state or not without.session_state["user"]
 
         wrong = attempt("000000")
-        assert any("authentication code" in e.value for e in wrong.error)
+        assert any("authentication code" in e.value.replace("\\", "") for e in wrong.error)
 
         accepted = attempt(totp.at(datetime.now() + timedelta(seconds=30)))
         assert accepted.session_state["user"] == "uitotp"

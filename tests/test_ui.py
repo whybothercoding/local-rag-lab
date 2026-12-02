@@ -66,7 +66,7 @@ def test_add_user_panel_creates_an_employee():
         app.button(key="create_user_btn").click().run()
         assert not app.exception, app.exception
         assert load_policy()["users"]["uinewbie"]["role"] == "employee"
-        assert any("Created employee 'uinewbie'" in s.value for s in app.sidebar.success)
+        assert any("Created employee 'uinewbie'" in s.value.replace("\\", "") for s in app.sidebar.success)
     finally:
         delete_user("uinewbie")
 

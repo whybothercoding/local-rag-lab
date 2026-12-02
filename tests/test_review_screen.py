@@ -121,7 +121,7 @@ def test_the_new_account_form_is_emptied_once_the_account_exists():
         assert not app.exception, app.exception
         assert "uiform" in load_policy()["users"]
         assert (app.text_input(key="new_user_name").value, app.text_input(key="new_user_pass").value) == ("", "")
-        assert any("Created employee 'uiform'" in s.value for s in app.sidebar.success)
+        assert any("Created employee 'uiform'" in s.value.replace("\\", "") for s in app.sidebar.success)
     finally:
         delete_user("uiform")
 

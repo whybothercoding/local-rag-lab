@@ -182,7 +182,7 @@ def login_gate() -> None:
     try:
         has_accounts = bool(load_policy()["users"])
     except PolicyIntegrityError as exc:
-        st.error(str(exc))
+        st.error(escaped(str(exc)))
         st.stop()
     if not has_accounts:
         st.error("No accounts exist yet. Create one with: make add-user ACCOUNT=<name> ADMIN=1")
@@ -203,7 +203,7 @@ def login_gate() -> None:
         message = result.describe()
         if result.reason == "invalid":
             message += " Forgot the password? Ask an administrator to reset it (make set-password ACCOUNT=<name>)."
-        st.error(message)
+        st.error(escaped(message))
     st.stop()
 
 
@@ -431,7 +431,7 @@ def totp_panel(user: str) -> None:
                     del st.session_state["totp_current_code"]
                     st.rerun()
             except (ValueError, PermissionError) as exc:
-                st.error(str(exc))
+                st.error(escaped(str(exc)))
     elif "totp_enrolment" in st.session_state:
         enrolment = st.session_state.totp_enrolment
         st.caption("Add this secret to your authenticator app (or open the link on the device), then enter a code.")
@@ -448,13 +448,13 @@ def totp_panel(user: str) -> None:
                 del st.session_state["totp_enrolment"]
                 st.rerun()
             except (ValueError, PermissionError) as exc:
-                st.error(str(exc))
+                st.error(escaped(str(exc)))
     elif st.button("Set up two-factor sign-in", key="totp_setup_btn"):
         try:
             st.session_state.totp_enrolment = begin_totp_enrollment(user, actor=user)
             st.rerun()
         except (ValueError, PermissionError) as exc:
-            st.error(str(exc))
+            st.error(escaped(str(exc)))
     if "recovery_codes" in st.session_state:
         st.warning("Recovery codes: each works once and they are not shown again. Store them somewhere safe.")
         st.code("\n".join(st.session_state.recovery_codes))
@@ -473,7 +473,7 @@ def totp_panel(user: str) -> None:
                     disable_totp(reset_target, actor=user)
                     st.rerun()
                 except (ValueError, PermissionError) as exc:
-                    st.error(str(exc))
+                    st.error(escaped(str(exc)))
 
 
 background_maintenance()
@@ -516,7 +516,7 @@ if admin:
             elif anchors_ok:
                 st.success(f"{anchor_count} anchors match the log.")
             for problem in problems:
-                st.error(problem)
+                st.error(escaped(problem))
         st.caption("Most recent events (payloads decrypted for administrators):")
         for event in list_events(limit=10):
             st.caption(f"{event['ts'][:19]} · {event['event_type']} · {event['workspace_id'] or '-'}")
@@ -611,10 +611,10 @@ if admin:
                                                key=f"save_role_{selected_user}"):
             try:
                 set_role(selected_user, new_role, actor=user)
-                st.success(f"'{selected_user}' is now an {new_role}.")
+                st.success(escaped(f"'{selected_user}' is now an {new_role}."))
                 st.rerun()
             except (ValueError, PermissionError) as exc:
-                st.error(str(exc))
+                st.error(escaped(str(exc)))
 
     # 1b. Add New User Account
     with st.sidebar.expander("Add User Account (Admin)"):
@@ -632,9 +632,9 @@ if admin:
                 st.session_state.clear_new_user = True
                 st.rerun()
             except (ValueError, PermissionError) as exc:
-                st.error(str(exc))
+                st.error(escaped(str(exc)))
         if notice := st.session_state.pop("account_notice", None):
-            st.success(notice)
+            st.success(escaped(notice))
 
     # 1c. Two-factor sign-in for the signed-in administrator
     with st.sidebar.expander("Two-factor sign-in (Admin)"):
