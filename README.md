@@ -88,6 +88,9 @@ Set these in `.env` (see `.env.example`); every setting is in `rag_lab/config.py
 | `OLLAMA_NUM_CTX` | 8192 | context size sent with every request |
 | `RETENTION_DAYS` | 90 | age at which audit records and idle conversations are deleted |
 | `SCAN_INTERVAL_SEC` | 300 | how often the running app indexes changed documents; 0 turns it off |
+| `ADMIN_TOTP_REQUIRED` | on | admins must use two-factor sign-in; only `0`, `false`, `no` or `off` turn it off, any other word keeps it on |
+| `ALLOW_LEGACY_PLAINTEXT` | off | set `1` once to open conversations saved unsealed by a version before sealing existed; unset it afterwards |
+| `ALLOW_LEGACY_SEAL` | on | set `0` to refuse conversations sealed before they were bound to one thread (they become unreadable) |
 
 The relevance cutoffs belong to the shipped embedder and reranker. After changing either, measure them again and run `make sync ADMIN=<admin> FORCE=1`.
 
@@ -144,6 +147,12 @@ A conversation is shown only to the account that had it, and only while its role
 | Forgot the password | any admin: `make set-password ACCOUNT=<name> ADMIN=<admin>` |
 | A sole admin | at the machine: `make recover ACCOUNT=<name> RESET_TOTP=1` or `RESET_PASSWORD=1` (audited; `LOCAL_RECOVERY=off` disables it) |
 | Lost the access or data key | no remedy except the key kept in custody |
+
+Five wrong passwords or codes lock an account name for 15 minutes, whoever typed them. `make recover` for that account lifts the lock at once.
+
+### Upgrading
+
+After an upgrade, the first `make sync` (or the running app's next scan) re-indexes every file once, because a file's date is now part of what is compared. Conversations saved unsealed by a very old version are refused until you run once with `ALLOW_LEGACY_PLAINTEXT=1`.
 
 ### Keys, audit and backups
 
