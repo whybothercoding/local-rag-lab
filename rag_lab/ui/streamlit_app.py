@@ -232,6 +232,8 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
     review_reasons = interrupt_payload.get("review_reasons") or []
 
     st.warning("Candidate answer paused at the compliance approval gate.")
+    if notice := st.session_state.pop("review_notice", ""):
+        st.error(notice)
     if review_reasons:
         st.caption("Gate triggered by:")
         st.text("\n".join(review_reasons))
@@ -268,7 +270,10 @@ def pending_review_panel(engine, thread_id: str, ws_id: str, user: str) -> bool:
         decision = "approved" if approve_clicked else "rejected"
         resume = {"decision": decision, "approver_token": st.session_state.token, "reason": reason}
         turns.decide(engine, Command(resume=resume), config)
-        if thread_id == st.session_state.thread_id:
+        if turns.still_held(engine, config):
+            # The approval was not accepted (a lapsed session, no two-factor, the requester): nothing is released.
+            st.session_state["review_notice"] = "That approval was not accepted. The answer is still waiting for a valid reviewer."
+        elif thread_id == st.session_state.thread_id:
             final_state = engine.get_state(config)
             if decision == "approved":
                 st.session_state.messages.append({

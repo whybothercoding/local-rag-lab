@@ -141,6 +141,9 @@ def process_decision(app, thread_id: str, decision: str, approver_token: str, re
                 logger.info(f"Post-approval Node Completed: [{node_name}]")
 
     final_state = app.get_state(config)
+    if is_awaiting_approval(final_state):
+        print("\n[!] That approval was not accepted. The answer is still waiting for a valid reviewer.")
+        return
     print("\n" + "=" * 65)
     print(" EXECUTION RESUMED & COMPLETED")
     print("=" * 65)

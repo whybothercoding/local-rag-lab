@@ -251,3 +251,13 @@ def test_hidden_folders_and_empty_text_files_are_not_indexed_and_say_why(storage
     assert result.indexed_files == ["everyone/guide.md"]
     assert [s for s in result.skipped if "blank.md" in s] == ["everyone/blank.md: no extractable text"]
     assert not any(".obsidian" in s for s in result.skipped)
+
+
+def test_a_very_long_heading_does_not_push_chunks_past_the_limit():
+    from rag_lab.ingestion.ingest import chunk_document
+
+    text = "# " + "Very long title " * 80 + "\n## " + "Another long one " * 40 + "\n" + "\n".join(f"- item {i} " + "word " * 20 for i in range(40))
+    chunks = chunk_document(text, "policy.md", max_chars=1500)
+    assert len(chunks) > 1
+    assert all(len(chunk) <= 1500 for chunk in chunks)
+    assert all(chunk.startswith("# File: policy") for chunk in chunks)

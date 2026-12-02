@@ -62,6 +62,11 @@ def decide(engine: Any, command: Any, config: Any) -> None:
                 pass
 
 
+def still_held(engine: Any, config: Any) -> bool:
+    """True while the answer waits for a reviewer: a decision that was refused leaves it waiting."""
+    return bool(engine.get_state(config).next == ("human_approval",))
+
+
 def finish(engine: Any, config: Any, turn_id: str) -> None:
     """Complete this question's run if it was stopped. Waits for a run still in progress, then looks again."""
     with _lock(config, timeout=settings.ollama_timeout_sec + 60) as acquired:

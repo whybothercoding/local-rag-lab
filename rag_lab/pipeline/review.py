@@ -34,6 +34,25 @@ def _review_reasons(state: StateInput) -> list[str]:
     return [note for note in state.get("degraded", []) if note.startswith(BLOCKING_DEGRADED_PREFIXES)]
 
 
+def _approval_refusal(review: dict[str, str], principal: str, ws_id: str, requester_clearance: str) -> str:
+    """Why this approval does not count, or "" when it does."""
+    approver = review["approver"]
+    if not approver:
+        return "no approver identity"
+    if approver == principal:
+        # Separation of duties, against the token-verified identity, never the raw state field a resumed
+        # checkpoint may lack or carry tampered.
+        return "self-approval"
+    if not authorize(approver, ws_id, "review"):
+        return "approver lacks review permission"
+    if needs_totp_enrolment(approver):
+        return "approver has not set up two-factor sign-in"
+    if not clearance_covers(get_user_clearance(approver), requester_clearance):
+        # A reviewer reads the answer, so they must be cleared for what the requester may see.
+        return "approver clearance is below the requester's"
+    return ""
+
+
 def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
     # The payload is what approve.py displays. It carries the redacted question, never the raw input.
     display_q = state.get("original_question") or state.get("sanitized_question", "")
@@ -64,36 +83,25 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
                   "reason": "released to the requesting administrator without a second reviewer"}
         approved = True
     else:
-        review = _normalize_decision(interrupt({
-            "action": "human_approval",
-            "question": display_q,
-            "asked_question": state.get("asked_question") or display_q,
-            "citations": state.get("citations", []),
-            "candidate_answer": state.get("generation", ""),
-            "requested_by": principal,
-            "requester_clearance": requester_clearance,
-            "review_reasons": reasons,
-        }))
+        while True:
+            review = _normalize_decision(interrupt({
+                "action": "human_approval",
+                "question": display_q,
+                "asked_question": state.get("asked_question") or display_q,
+                "citations": state.get("citations", []),
+                "candidate_answer": state.get("generation", ""),
+                "requested_by": principal,
+                "requester_clearance": requester_clearance,
+                "review_reasons": reasons,
+            }))
+            refusal = _approval_refusal(review, principal, ws_id, requester_clearance) if review["decision"] == "approved" else ""
+            if not refusal:
+                break
+            # An approval from someone who may not give it (a lapsed session, the requester, no two-factor) is
+            # refused and audited, and the answer keeps waiting for a valid reviewer: it is not rejected for them.
+            audit_record("hitl_approval_refused", workspace_id=ws_id, session_id=state.get("session_id", ""),
+                         data={"requester": principal, "approver": review["approver"], "reason": refusal})
         approved = review["decision"] == "approved"
-        if approved and not review["approver"]:
-            # An approval with no accountable reviewer is not released.
-            approved = False
-            review["reason"] = "; ".join(filter(None, [review["reason"], "auto-rejected: no approver identity"]))
-        if approved and review["approver"] == principal:
-            # Separation of duties: the requester cannot approve their own query. Compare against the
-            # token-verified identity, never the raw state field, which a resumed checkpoint may lack or carry tampered.
-            approved = False
-            review["reason"] = "; ".join(filter(None, [review["reason"], "auto-rejected: self-approval"]))
-        if approved and not authorize(review["approver"], ws_id, "review"):
-            approved = False
-            review["reason"] = "; ".join(filter(None, [review["reason"], "auto-rejected: approver lacks review permission"]))
-        if approved and needs_totp_enrolment(review["approver"]):
-            approved = False
-            review["reason"] = "; ".join(filter(None, [review["reason"], "auto-rejected: approver has not set up two-factor sign-in"]))
-        if approved and not clearance_covers(get_user_clearance(review["approver"]), requester_clearance):
-            # A reviewer reads the answer, so they must be cleared for what the requester may see.
-            approved = False
-            review["reason"] = "; ".join(filter(None, [review["reason"], "auto-rejected: approver clearance is below the requester's"]))
 
     asked = state.get("asked_question") or display_q
 

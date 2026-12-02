@@ -156,3 +156,13 @@ def test_a_rejected_conversation_is_not_listed_as_answered(conflicting):
     _decide(conflicting, "rejected")
     labels = _page("carol").sidebar.selectbox[0].options
     assert any("Rejected" in label for label in labels) and not any("Answered" in label for label in labels), labels
+
+
+def test_a_refused_approval_releases_nothing_and_keeps_the_answer_waiting(mocker):
+    from rag_lab.ui import turns
+
+    engine = mocker.Mock()
+    engine.get_state.return_value = mocker.Mock(next=("human_approval",))
+    assert turns.still_held(engine, {}) is True
+    engine.get_state.return_value = mocker.Mock(next=())
+    assert turns.still_held(engine, {}) is False

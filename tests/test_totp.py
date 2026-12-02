@@ -389,8 +389,8 @@ def test_an_admin_does_nothing_administrative_until_it_is_on(policy, clock, requ
 def test_an_unenrolled_admins_approval_releases_nothing(mocker, required):
     from rag_lab.pipeline.review import human_in_the_loop_node
 
-    mocker.patch("rag_lab.pipeline.review.interrupt",
-                 return_value={"decision": "approved", "approver_token": token_for("alice")})
+    mocker.patch("rag_lab.pipeline.review.interrupt", side_effect=[
+        {"decision": "approved", "approver_token": token_for("alice")}, {"decision": "rejected", "approver_token": token_for("alice")}])
     result = human_in_the_loop_node({"workspace_id": "default", "principal": "carol", "original_question": "q",
                                      "generation": "Answer.", "citations": [], "history": []})
     assert "REJECTED" in result["generation"]

@@ -93,10 +93,11 @@ def _held_state(**extra) -> dict:
 def test_only_a_verified_admin_skips_the_wait(mocker, state):
     if state.get("principal_token") == "EMPLOYEE":
         state = {"principal_token": token_for("carol")}
-    interrupt = mocker.patch("rag_lab.pipeline.review.interrupt",
-                             return_value={"decision": "approved", "approver_token": token_for("alice")})
+    interrupt = mocker.patch("rag_lab.pipeline.review.interrupt", side_effect=[
+        {"decision": "approved", "approver_token": token_for("alice")},
+        {"decision": "rejected", "approver_token": token_for("alice")}])
     human_in_the_loop_node(_held_state(**state))
-    interrupt.assert_called_once()
+    interrupt.assert_called()  # the answer waited for a reviewer (a refused self-approval asks again)
 
 
 def test_reciprocal_rank_fusion_prefers_overlap():

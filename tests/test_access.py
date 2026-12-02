@@ -129,7 +129,8 @@ def test_guardrail_ignores_a_bare_name_without_a_token():
 def test_an_employee_cannot_release_an_answer(mocker):
     from rag_lab.pipeline.review import human_in_the_loop_node
 
-    mocker.patch("rag_lab.pipeline.review.interrupt", return_value={"decision": "approved", "approver_token": token_for("dave")})
+    mocker.patch("rag_lab.pipeline.review.interrupt", side_effect=[
+        {"decision": "approved", "approver_token": token_for("dave")}, {"decision": "rejected", "approver_token": token_for("bob")}])
     result = human_in_the_loop_node({
         "workspace_id": "default",
         "principal": "carol",
@@ -140,15 +141,16 @@ def test_an_employee_cannot_release_an_answer(mocker):
         "telemetry": {},
     })
     assert "rejected by human compliance" in result["generation"].lower()
-    event = list_events(limit=1, workspace_id="default")[0]
-    assert event["data"]["released"] is False
-    assert "lacks review permission" in event["data"]["reason"]
+    refused = [e for e in list_events(limit=5, workspace_id="default") if e["event_type"] == "hitl_approval_refused"]
+    assert refused and "lacks review permission" in refused[0]["data"]["reason"]
+    assert list_events(limit=1, workspace_id="default")[0]["data"]["released"] is False
 
 
 def test_requester_cannot_approve_their_own_query(mocker):
     from rag_lab.pipeline.review import human_in_the_loop_node
 
-    mocker.patch("rag_lab.pipeline.review.interrupt", return_value={"decision": "approved", "approver_token": token_for("bob")})
+    mocker.patch("rag_lab.pipeline.review.interrupt", side_effect=[
+        {"decision": "approved", "approver_token": token_for("bob")}, {"decision": "rejected", "approver_token": token_for("alice")}])
     result = human_in_the_loop_node({
         "workspace_id": "default",
         "principal": "bob",
@@ -159,8 +161,27 @@ def test_requester_cannot_approve_their_own_query(mocker):
         "telemetry": {},
     })
     assert "rejected by human compliance" in result["generation"].lower()
-    event = list_events(limit=1, workspace_id="default")[0]
-    assert "self-approval" in event["data"]["reason"]
+    refused = [e for e in list_events(limit=5, workspace_id="default") if e["event_type"] == "hitl_approval_refused"]
+    assert refused and refused[0]["data"]["reason"] == "self-approval"
+
+
+def test_a_refused_approval_leaves_the_answer_waiting_for_a_valid_reviewer(mocker):
+    from rag_lab.pipeline.review import human_in_the_loop_node
+
+    asks = mocker.patch("rag_lab.pipeline.review.interrupt", side_effect=[
+        {"decision": "approved", "approver_token": "not-a-token"},
+        {"decision": "approved", "approver_token": token_for("bob")}])
+    result = human_in_the_loop_node({
+        "workspace_id": "default",
+        "principal": "carol",
+        "sanitized_question": "what is the roadmap",
+        "generation": "EU and North American SME logistics.",
+        "citations": [],
+        "history": [],
+        "telemetry": {},
+    })
+    assert asks.call_count == 2
+    assert result["generation"] == "EU and North American SME logistics."
 
 
 def test_reviewer_can_approve_another_users_query(mocker):
@@ -489,6 +510,7 @@ def test_clean_abstention_still_releases_for_an_auto_approve_account(mocker):
         "dense_retrieval_unavailable: RuntimeError",
         "sparse_retrieval_unavailable: the keyword index is missing; re-index the workspace",
         "conflicting_versions: a.md and b.md state different figures",
+        "rerank_unavailable: RuntimeError; results use the initial ranking",
     ],
 )
 def test_abstention_after_broken_retrieval_goes_to_a_person(mocker, note):
@@ -524,8 +546,8 @@ def test_incomplete_or_conflicting_evidence_holds_the_answer(mocker):
 def test_an_employee_cannot_approve_an_answer(mocker):
     from rag_lab.pipeline.review import human_in_the_loop_node
 
-    mocker.patch("rag_lab.pipeline.review.interrupt",
-                 return_value={"decision": "approved", "approver_token": token_for("dave")})
+    mocker.patch("rag_lab.pipeline.review.interrupt", side_effect=[
+        {"decision": "approved", "approver_token": token_for("dave")}, {"decision": "rejected", "approver_token": token_for("alice")}])
     result = human_in_the_loop_node({
         "workspace_id": "default", "principal": "carol", "principal_clearance": "public",
         "sanitized_question": "q", "generation": "Answer.", "citations": [], "degraded": [], "history": [], "telemetry": {},

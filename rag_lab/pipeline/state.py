@@ -64,4 +64,6 @@ BLOCKING_DEGRADED_PREFIXES = (
     "conflicting_versions",
     "dense_retrieval_unavailable",
     "sparse_retrieval_unavailable",
+    # The relevance cutoff was measured on reranker scores; on the initial ranking it means nothing.
+    "rerank_unavailable",
 )

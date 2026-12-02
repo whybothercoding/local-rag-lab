@@ -107,7 +107,8 @@ def test_guardrail_audit_entry_contains_no_raw_pii():
 def test_approval_without_approver_is_not_released(mocker):
     from rag_lab.pipeline.review import human_in_the_loop_node
 
-    mocker.patch("rag_lab.pipeline.review.interrupt", return_value={"decision": "approved"})
+    mocker.patch("rag_lab.pipeline.review.interrupt", side_effect=[
+        {"decision": "approved"}, {"decision": "rejected", "approver_token": token_for("alice")}])
     state = {
         "workspace_id": "ops",
         "session_id": "s-noapprover",
@@ -123,7 +124,8 @@ def test_approval_without_approver_is_not_released(mocker):
     assert "rejected by human compliance" in result["generation"].lower()
     event = list_events(limit=1, workspace_id="ops")[0]
     assert event["data"]["released"] is False
-    assert "no approver identity" in event["data"]["reason"]
+    refused = [e for e in list_events(limit=5, workspace_id="ops") if e["event_type"] == "hitl_approval_refused"]
+    assert refused and "no approver identity" in refused[0]["data"]["reason"]
 
 
 def test_session_audit_log_verifies():

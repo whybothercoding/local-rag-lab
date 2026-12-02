@@ -77,12 +77,13 @@ class IngestResult:
 # v12: nested and unclosed HTML tables, CSV cells over several lines, ODT cells read once, Markdown front matter below
 # blank lines.
 # v13: a Word table cell spanning columns no longer shifts the cells after it.
-CHUNKER_VERSION = "sections-v13"
+CHUNKER_VERSION = "sections-v14"
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
 # A section longer than this is split, between units only. About 375 tokens: every candidate model reads 512.
 CHUNK_CHARS = 1500
+_HEADING_CHARS = 200
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+\u2022]|\d{1,3}[.)])\s+")
 _TABLE_ROW = re.compile(r"\S \| \S")
 
@@ -155,6 +156,9 @@ def chunk_document(text: str, source: str = "", max_chars: int = CHUNK_CHARS) ->
     chunks: list[str] = []
     for headings, lines in sections:
         header = "\n".join(([f"# File: {name}"] if name else []) + headings)
+        # A very long title must not push every chunk past the limit: a heading line keeps its first 200 characters.
+        header = "\n".join(line if len(line) <= _HEADING_CHARS else line[:_HEADING_CHARS - 1] + "…"
+                           for line in header.split("\n"))
         budget = max(max_chars - len(header) - 1, max_chars // 2)
         piece: list[str] = []
 
