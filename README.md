@@ -65,6 +65,8 @@ make ui                             # http://127.0.0.1:8501
 
 `make status` checks models, keys, index and audit chain. `make test` and `make eval` need no model server.
 
+**Why no Docker:** it is one Python virtualenv driven by `make`. The chat model runs in native Ollama so it can use the Mac's GPU, which a container on macOS cannot; keys sit in the macOS keychain; the service is two LaunchAgents; and every measurement here was taken this way on a Mac. A container image would be a different, unmeasured setup.
+
 ### Demo: a small business
 
 The shipped `knowledge_base/` only describes this system. To try it on the invented bike shop used for the measurements (after the steps above):
