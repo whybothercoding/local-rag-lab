@@ -87,11 +87,12 @@ def _parse(passage: str) -> tuple[list[str], list[str], list[tuple[int, int] | N
             flush()
         elif item:
             flush()
+            numbered_item = bool(_NUMBERED.match(text))
             if not nested:
                 numbered = _NUMBERED.match(text)
                 items += 1
                 step = (items, int(numbered.group(1))) if numbered else None
-            add(_LIST_ITEM.sub("", text) if _LIST_ITEM.match(text) else text)
+            add(text if numbered_item or not _LIST_ITEM.match(text) else _LIST_ITEM.sub("", text))
         else:
             if blank and not nested:
                 step = None

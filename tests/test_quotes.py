@@ -22,7 +22,7 @@ PRICES = "# File: prices\n## Sheet 2026\nService | Price EUR\nService: Brake ble
 def test_units_are_list_items_rows_and_whole_sentences_without_headings():
     headings, lines = quotes.units(PASSAGE)
     assert headings == ["File: closing", "Closing the shop", "Checklist"]
-    assert lines == ["Count the till twice.", "Set the alarm.", "The keys stay with the duty manager.",
+    assert lines == ["1. Count the till twice.", "2. Set the alarm.", "The keys stay with the duty manager.",
                      "Nobody takes them home overnight."], "a sentence wrapped over two lines is one unit"
     assert quotes.units(PRICES)[1] == ["Service | Price EUR", "Service: Brake bleed | Price EUR: 35"]
 
@@ -42,12 +42,12 @@ def test_picked_lines_come_back_word_for_word_in_document_order(monkeypatch):
     seen: list[dict] = []
     _model(monkeypatch, [6, 2, 2, 99, -1, 0], seen=seen)  # repeats and numbers that were never shown are ignored
     selection = quotes.select_quotes("How do I close?", [PASSAGE, PRICES])
-    assert selection.quotes == ["Set the alarm.", "Service: Brake bleed | Price EUR: 35"]
+    assert selection.quotes == ["2. Set the alarm.", "Service: Brake bleed | Price EUR: 35"]
     assert selection.passages == [0, 1] and not selection.truncated and selection.skipped == 0
     sent = seen[0]
     assert sent["options"] == {"temperature": 0, "seed": settings.ollama_seed, "num_ctx": settings.ollama_num_ctx}
     assert sent["think"] is False and sent["format"]["required"] == ["lines"]
-    assert "[1] Count the till twice." in sent["messages"][1]["content"]
+    assert "[1] 1. Count the till twice." in sent["messages"][1]["content"]
 
 
 @pytest.mark.parametrize("installed, reason", [
@@ -244,18 +244,18 @@ OTHER = "# File: opening\n# Opening\n5. Unlock the door."
 def test_picking_two_steps_of_a_numbered_list_quotes_the_whole_list(picked, monkeypatch):
     _model(monkeypatch, picked)
     selection = quotes.select_quotes("How do I refund?", [FIRST, SECOND, OTHER])
-    assert selection.quotes == ["Open the till.", "Scan the receipt:", "hold it flat.", "Choose the reason",
-                                "from the list.", "Staple the slip."]
+    assert selection.quotes == ["1. Open the till.", "2. Scan the receipt:", "hold it flat.", "3. Choose the reason",
+                                "from the list.", "4. Staple the slip."]
     assert selection.passages == [0, 1]
 
 
 @pytest.mark.parametrize("picked, quoted", [
-    ([1], ["Open the till."]),                        # one step is a single fact
-    ([2, 3], ["Scan the receipt:", "hold it flat."]),  # a step and its wrapped line are still one step
-    ([1, 4], ["Open the till.", "Managers may watch."]),  # prose between steps is not a step
-    ([1, 8], ["Open the till.", "A new list starts here."]),  # numbering that starts again is another list
+    ([1], ["1. Open the till."]),                        # one step is a single fact
+    ([2, 3], ["2. Scan the receipt:", "hold it flat."]),  # a step and its wrapped line are still one step
+    ([1, 4], ["1. Open the till.", "Managers may watch."]),  # prose between steps is not a step
+    ([1, 8], ["1. Open the till.", "1. A new list starts here."]),  # numbering that starts again is another list
     ([9, 10], ["A bullet stands alone.", "So does this."]),
-    ([7, 11], ["Staple the slip.", "Unlock the door."])])  # another section never joins
+    ([7, 11], ["4. Staple the slip.", "5. Unlock the door."])])  # another section never joins
 def test_anything_less_is_quoted_as_picked(picked, quoted, monkeypatch):
     _model(monkeypatch, picked)
     assert quotes.select_quotes("What?", [FIRST, SECOND, OTHER]).quotes == quoted
@@ -275,7 +275,7 @@ def test_a_repeated_step_is_quoted_each_time(monkeypatch):
     _model(monkeypatch, [1, 2])
     procedure = "# File: reset\n## Reset\n1. Switch off the power.\n2. Replace the fuse.\n3. Switch off the power."
     assert quotes.select_quotes("q", [procedure]).quotes == [
-        "Switch off the power.", "Replace the fuse.", "Switch off the power."]
+        "1. Switch off the power.", "2. Replace the fuse.", "3. Switch off the power."]
 
 
 def test_the_same_sentence_in_two_files_keeps_both_sources(monkeypatch):
@@ -296,9 +296,9 @@ def test_two_numbered_lists_separated_by_prose_do_not_merge(monkeypatch):
         "3. Submit within 14 days."
     )
     assert quotes.select_quotes("q", [passage]).quotes == [
-        "Request pre-approval.",
-        "Book economy flights.",
-        "Submit within 14 days.",
+        "1. Request pre-approval.",
+        "2. Book economy flights.",
+        "3. Submit within 14 days.",
     ]
 
 

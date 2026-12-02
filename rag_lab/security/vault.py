@@ -139,7 +139,7 @@ class EncryptedSerde(JsonPlusSerializer):
     """LangGraph serializer that seals checkpoint state and binds it to its thread.
 
     New data is written as ENC2 and can only be opened for the thread it was written for. ENC1 data
-    (sealed before binding existed) still loads unless ALLOW_LEGACY_SEAL=0. Unsealed data is refused unless
+    (sealed before binding existed) is refused unless ALLOW_LEGACY_SEAL=1 (a one-off migration). Unsealed data is refused unless
     allow_plaintext=True or ALLOW_LEGACY_PLAINTEXT=1 (a one-off migration).
     """
 
@@ -162,8 +162,8 @@ class EncryptedSerde(JsonPlusSerializer):
             nonce = blob[len(_BOUND_PREFIX):len(_BOUND_PREFIX) + _NONCE_BYTES]
             plain = _aead().decrypt(nonce, blob[len(_BOUND_PREFIX) + _NONCE_BYTES:], _checkpoint_aad())
         elif blob.startswith(_BYTES_PREFIX):
-            if not _allow_legacy("ALLOW_LEGACY_SEAL", True):
-                raise InvalidTag("legacy unbound checkpoint seal is disabled")
+            if not _allow_legacy("ALLOW_LEGACY_SEAL", False):
+                raise InvalidTag("legacy unbound checkpoint seal refused (set ALLOW_LEGACY_SEAL=1 to migrate)")
             plain = open_bytes(blob, b"checkpoint", allow_plaintext=False)
         else:
             allowed = (

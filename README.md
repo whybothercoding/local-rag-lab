@@ -90,7 +90,7 @@ Set these in `.env` (see `.env.example`); every setting is in `rag_lab/config.py
 | `SCAN_INTERVAL_SEC` | 300 | how often the running app indexes changed documents; 0 turns it off |
 | `ADMIN_TOTP_REQUIRED` | on | admins must use two-factor sign-in; only `0`, `false`, `no` or `off` turn it off, any other word keeps it on |
 | `ALLOW_LEGACY_PLAINTEXT` | off | set `1` once to open conversations saved unsealed by a version before sealing existed; unset it afterwards |
-| `ALLOW_LEGACY_SEAL` | on | set `0` to refuse conversations sealed before they were bound to one thread (they become unreadable) |
+| `ALLOW_LEGACY_SEAL` | off | set `1` to open conversations sealed before they were bound to one thread (saved by an older release; they are unreadable otherwise); unset it afterwards |
 
 The relevance cutoffs belong to the shipped embedder and reranker. After changing either, measure them again and run `make sync ADMIN=<admin> FORCE=1`.
 

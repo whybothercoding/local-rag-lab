@@ -11,6 +11,7 @@ from rag_lab.ingestion.parsers import extract_text_from_file
 from rag_lab.pipeline import quotes
 
 STEPS = ["Raise the alarm.", "Leave by the nearest exit.", "Report to the car park.", "Wait for the all clear."]
+NUMBERED = [f"{n}. {step}" for n, step in enumerate(STEPS, 1)]
 
 
 def _quoted(monkeypatch, path: Path, numbers: list[int]) -> list[str]:
@@ -37,7 +38,7 @@ def test_powerpoint_numbering_quotes_the_whole_procedure(tmp_path, monkeypatch):
     deck.save(str(path))
     assert "1. Raise the alarm.\n2. Leave by the nearest exit." in extract_text_from_file(path)
     # Line 1 is the title, which is not part of the list.
-    assert _quoted(monkeypatch, path, [2, 3]) == STEPS
+    assert _quoted(monkeypatch, path, [2, 3]) == NUMBERED
 
 
 def test_powerpoint_bullets_levels_and_plain_text_boxes(tmp_path):
@@ -70,7 +71,7 @@ def test_html_lists_headings_and_tables(tmp_path):
 def test_html_numbered_list_quotes_the_whole_procedure(tmp_path, monkeypatch):
     path = tmp_path / "drill.html"
     path.write_text("<ol>" + "".join(f"<li>{step}</li>" for step in STEPS) + "</ol>", encoding="utf-8")
-    assert _quoted(monkeypatch, path, [1, 2]) == STEPS
+    assert _quoted(monkeypatch, path, [1, 2]) == NUMBERED
 
 
 _ODT = ('<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
@@ -107,4 +108,4 @@ def test_odt_lists_headings_and_inline_spans(tmp_path):
 
 def test_odt_numbered_list_quotes_the_whole_procedure(tmp_path, monkeypatch):
     body = '<text:list text:style-name="L1">' + "".join(map(_item, STEPS)) + "</text:list>"
-    assert _quoted(monkeypatch, _odt(tmp_path, body), [1, 2]) == STEPS
+    assert _quoted(monkeypatch, _odt(tmp_path, body), [1, 2]) == NUMBERED

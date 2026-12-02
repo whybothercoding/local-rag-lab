@@ -72,6 +72,19 @@ def test_unsealed_checkpoints_are_refused_unless_migrating():
     assert migrating.loads_typed(legacy) == {"question": "from before sealing existed"}
 
 
+def test_checkpoints_sealed_before_thread_binding_are_refused_unless_migrating(monkeypatch):
+    from cryptography.exceptions import InvalidTag
+    from rag_lab.security.vault import seal_bytes
+
+    inner = JsonPlusSerializer().dumps_typed({"question": "saved by an older release"})
+    legacy = (inner[0], seal_bytes(inner[1], b"checkpoint"))
+    monkeypatch.delenv("ALLOW_LEGACY_SEAL", raising=False)
+    with pytest.raises(InvalidTag):
+        EncryptedSerde().loads_typed(legacy)
+    monkeypatch.setenv("ALLOW_LEGACY_SEAL", "1")
+    assert EncryptedSerde().loads_typed(legacy) == {"question": "saved by an older release"}
+
+
 def test_sealed_checkpoint_round_trips():
     serde = EncryptedSerde()
     payload = {"question": SECRET, "documents": ["a", "b"]}

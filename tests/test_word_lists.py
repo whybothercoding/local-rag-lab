@@ -10,6 +10,7 @@ from rag_lab.ingestion.parsers import extract_text_from_file
 from rag_lab.pipeline import quotes
 
 STEPS = ["Raise the alarm.", "Leave by the nearest exit.", "Report to the car park.", "Wait for the all clear."]
+NUMBERED = [f"{n}. {step}" for n, step in enumerate(STEPS, 1)]
 
 
 def _chunks(tmp_path: Path, document, max_chars: int = 1500) -> list[str]:
@@ -41,7 +42,7 @@ def test_style_numbering_quotes_the_whole_procedure(tmp_path, monkeypatch):
         document.add_paragraph(step, style="List Number")
     chunks = _chunks(tmp_path, document)
     assert "1. Raise the alarm.\n2. Leave by the nearest exit." in chunks[0]
-    assert _pick(monkeypatch, chunks, [1, 2]) == STEPS
+    assert _pick(monkeypatch, chunks, [1, 2]) == NUMBERED
 
 
 def test_numbering_set_on_the_paragraph_is_read_too(tmp_path, monkeypatch):
@@ -49,7 +50,7 @@ def test_numbering_set_on_the_paragraph_is_read_too(tmp_path, monkeypatch):
     document.add_heading("Fire drill", 1)
     for step in STEPS:
         _number(document.add_paragraph(step, style="List Paragraph"), 5)
-    assert _pick(monkeypatch, _chunks(tmp_path, document), [1, 2]) == STEPS
+    assert _pick(monkeypatch, _chunks(tmp_path, document), [1, 2]) == NUMBERED
 
 
 def test_bullets_become_bullets_and_deeper_levels_are_indented(tmp_path):
@@ -79,7 +80,7 @@ def test_paragraphs_without_full_stops_are_not_glued_together():
 
 def test_a_sentence_wrapped_over_lines_stays_one_unit_and_list_items_stay_together():
     chunk = chunk_document("# A\n\nThe keys stay with\nthe duty manager\n\n1. One.\n\n2. Two.\n", "a.md")[0]
-    assert quotes.units(chunk)[1] == ["The keys stay with the duty manager", "One.", "Two."]
+    assert quotes.units(chunk)[1] == ["The keys stay with the duty manager", "1. One.", "2. Two."]
     assert "1. One.\n2. Two." in chunk
 
 
