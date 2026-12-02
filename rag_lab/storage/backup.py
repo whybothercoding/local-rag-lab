@@ -125,8 +125,20 @@ def _sqlite_copy(source: Path, destination: Path) -> None:
 
 def create(destination: Path | None = None) -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    target = destination or Path(settings.backup_dir) / f"backup-{stamp}"
-    target.mkdir(parents=True, exist_ok=False, mode=0o700)
+    if destination:
+        target = destination
+        target.mkdir(parents=True, exist_ok=False, mode=0o700)
+    else:
+        base = Path(settings.backup_dir) / f"backup-{stamp}"
+        target = base
+        for n in range(1, 1000):  # a second backup in the same second gets a numbered name instead of failing
+            try:
+                target.mkdir(parents=True, exist_ok=False, mode=0o700)
+                break
+            except FileExistsError:
+                target = base.with_name(f"{base.name}-{n}")
+        else:
+            raise FileExistsError(f"no free backup name after {base}")
     try:
         files: dict[str, str] = {}
         # Ensure audit database and schema exist even on a fresh deployment with 0 events

@@ -330,6 +330,15 @@ def test_backup_verify_rejects_manifest_path_traversal(tmp_path):
     assert any("escapes the backup directory" in p for p in problems), problems
 
 
+def test_two_backups_in_the_same_second_both_survive(tmp_path, monkeypatch):
+    record("query_received", workspace_id="ops", session_id="s", data={"i": 1})
+    monkeypatch.setattr(settings, "backup_dir", str(tmp_path / "backups"))
+    monkeypatch.setattr(backup, "datetime", type("D", (), {"now": staticmethod(lambda tz=None: datetime(2026, 1, 1, tzinfo=UTC))}))
+    first, second = backup.create(), backup.create()
+    assert first != second and second.name == first.name + "-1"
+    assert backup.verify(first) == [] and backup.verify(second) == []
+
+
 def test_backup_create_removes_partial_directory_on_failure(tmp_path, monkeypatch):
     record("query_received", workspace_id="ops", session_id="s", data={"i": 1})
     dest = tmp_path / "bk-partial"
