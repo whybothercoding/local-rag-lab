@@ -197,3 +197,18 @@ def test_a_backup_of_the_policy_is_not_a_recovery_plan(policy, tmp_path):
     enrol(policy, "root")
     recover_account("root", reset_totp=True, path=policy)
     assert "late" in load_policy(policy)["users"], "later accounts survive a recovery"
+
+
+def test_recover_lifts_the_sign_in_lockout_at_once(policy):
+    add_user("lockee", TEST_PASSWORD, path=policy)  # its own name: the audit log is shared with other tests
+    for _ in range(access.LOCKOUT_MAX_FAILURES):
+        assert sign_in("lockee", "wrong-password-0000", policy).reason == "invalid"
+    assert sign_in("lockee", TEST_PASSWORD, policy).reason == "locked", "even the right password is refused"
+    assert sign_in("ann", TEST_PASSWORD, policy).ok, "another account is unaffected"
+
+    recover_account("lockee", new_password=NEW_PASSWORD, path=policy)
+
+    assert sign_in("lockee", NEW_PASSWORD, policy).ok
+    for _ in range(access.LOCKOUT_MAX_FAILURES):
+        sign_in("lockee", "wrong-password-0000", policy)
+    assert sign_in("lockee", NEW_PASSWORD, policy).reason == "locked", "later failures lock again"

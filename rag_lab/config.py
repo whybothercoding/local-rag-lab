@@ -47,7 +47,14 @@ def _env(name: str, default: str) -> str:
 
 
 def _flag(name: str, default: str) -> bool:
-    return os.getenv(name, default).lower() in ("1", "true", "yes", "on")
+    """A recognised word decides; anything else (a typo such as "y") keeps the default, so a safety switch
+    never turns off by accident."""
+    raw = os.getenv(name, default).strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    return default.strip().lower() in ("1", "true", "yes", "on")
 
 
 @dataclass

@@ -45,7 +45,7 @@ try:  # advisory file locking for the policy file (POSIX)
 except ImportError:  # pragma: no cover - Windows
     fcntl = None  # type: ignore[assignment]
 
-from rag_lab.security.audit import count_events_since
+from rag_lab.security.audit import count_events_since, last_event_time
 from rag_lab.security.audit import record as audit_record
 from rag_lab.config import settings
 from rag_lab.security.vault import load_or_create_key, open_text, seal_text
@@ -375,7 +375,7 @@ def sign_in(
     """
     name = (username or "").strip().lower()[:64]
     if name:
-        since = datetime.now(UTC) - timedelta(seconds=LOCKOUT_WINDOW_SECONDS)
+        since = _lockout_since(name, audit_path)
         recent = count_events_since("sign_in_failed", name, since, path=audit_path)
         if recent >= LOCKOUT_MAX_FAILURES:
             audit_record("sign_in_blocked", workspace_id="", session_id="", data={"username": name},
@@ -506,8 +506,15 @@ def _consume_second_factor(name: str, code: str, path: str | None) -> tuple[str,
     return _update(path, lambda policy: _consume_second_factor_in_policy(policy, name, code))
 
 
-def _check_second_factor_lockout(name: str, audit_path: str | None = None) -> None:
+def _lockout_since(name: str, audit_path: str | None) -> datetime:
+    """Failures count from the start of the window, or from the last `make recover` of the account if later."""
     since = datetime.now(UTC) - timedelta(seconds=LOCKOUT_WINDOW_SECONDS)
+    cleared = last_event_time("lockout_cleared", name, path=audit_path)
+    return max(since, cleared) if cleared else since
+
+
+def _check_second_factor_lockout(name: str, audit_path: str | None = None) -> None:
+    since = _lockout_since(name, audit_path)
     if count_events_since("sign_in_failed", name, since, path=audit_path) >= LOCKOUT_MAX_FAILURES:
         audit_record(
             "sign_in_blocked", workspace_id="", session_id="", data={"username": name}, subject=name, path=audit_path
@@ -707,6 +714,7 @@ def recover_account(
         operator = getpass.getuser()
     except Exception:
         operator = "unknown"
+    audit_record("lockout_cleared", workspace_id="", session_id="", data={"username": name}, subject=name)
     _audit("account_recovered_local", RECOVERY_ACTOR, {
         "username": name, "totp_reset": bool(reset_totp and had_totp), "password_reset": new_password is not None,
         "os_user": operator,

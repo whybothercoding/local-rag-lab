@@ -62,10 +62,14 @@ def test_checkpoint_state_is_sealed_on_disk(tmp_path):
     assert SECRET.encode() not in Path(tmp_path / "checkpoints.db").read_bytes()
 
 
-def test_legacy_plaintext_checkpoints_still_load():
-    serde = EncryptedSerde()
+def test_unsealed_checkpoints_are_refused_unless_migrating():
+    from cryptography.exceptions import InvalidTag
+
     legacy = JsonPlusSerializer().dumps_typed({"question": "from before sealing existed"})
-    assert serde.loads_typed(legacy) == {"question": "from before sealing existed"}
+    with pytest.raises(InvalidTag):
+        EncryptedSerde().loads_typed(legacy)
+    migrating = EncryptedSerde(allow_plaintext=True)
+    assert migrating.loads_typed(legacy) == {"question": "from before sealing existed"}
 
 
 def test_sealed_checkpoint_round_trips():
@@ -598,3 +602,12 @@ def test_audit_cli_subcommands(capsys, monkeypatch):
     assert "Citation mismatch" in fb_out
     assert "approver=bob" in fb_out
     assert "groundedness" not in fb_out
+
+
+@pytest.mark.parametrize("value,expected", [("y", True), ("enabled", True), ("", True), ("off", False), ("0", False),
+                                            (" No ", False), ("TRUE", True)])
+def test_a_safety_switch_survives_a_typo(monkeypatch, value, expected):
+    from rag_lab.config import _flag
+
+    monkeypatch.setenv("ADMIN_TOTP_REQUIRED", value)
+    assert _flag("ADMIN_TOTP_REQUIRED", "on") is expected

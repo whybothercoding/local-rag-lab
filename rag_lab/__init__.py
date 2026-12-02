@@ -12,5 +12,5 @@ from pathlib import Path
 ROOT = Path(os.environ.get("RAG_LAB_HOME") or Path(__file__).resolve().parents[1]).resolve()
 
 # Runtime never contacts a model hub or telemetry endpoint. Only fetch_models re-enables the hub,
-# itself, before huggingface_hub is imported.
-os.environ.setdefault("HF_HUB_OFFLINE", "1")
+# itself, before huggingface_hub is imported. A shell value never overrides it.
+os.environ["HF_HUB_OFFLINE"] = "1"

@@ -381,6 +381,19 @@ def count_events_since(event_type: str, subject: str, since: datetime, path: str
         conn.close()
 
 
+def last_event_time(event_type: str, subject: str, path: str | None = None) -> datetime | None:
+    """When the latest event of one type for one subject was recorded, or None."""
+    conn = _open(path)
+    try:
+        row = conn.execute(
+            "SELECT MAX(ts) FROM audit_events WHERE event_type = ? AND subject = ?",
+            (event_type, subject_tag(subject)),
+        ).fetchone()
+        return datetime.fromisoformat(row[0]) if row and row[0] else None
+    finally:
+        conn.close()
+
+
 # --- Anchors ----------------------------------------------------------------
 
 def _read_anchors(anchor_path: str | None) -> list[dict[str, Any]]:

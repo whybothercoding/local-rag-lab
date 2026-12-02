@@ -213,3 +213,14 @@ def test_account_names_reach_commands_quoted():
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     bare = [line for line in makefile.splitlines() if re.search(r'--as \$\((ADMIN|ACCOUNT)\)|-n \$\(or ', line)]
     assert bare == []
+
+
+def test_a_shell_value_cannot_switch_the_model_hub_back_on():
+    import subprocess
+    import sys
+
+    code = "import os, rag_lab; print(os.environ['HF_HUB_OFFLINE'])"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                         env={"PATH": "/usr/bin:/bin", "HF_HUB_OFFLINE": "0"},
+                         cwd=Path(__file__).resolve().parent.parent)
+    assert out.stdout.split() == ["1"], out.stderr

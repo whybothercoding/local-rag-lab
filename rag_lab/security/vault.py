@@ -139,8 +139,8 @@ class EncryptedSerde(JsonPlusSerializer):
     """LangGraph serializer that seals checkpoint state and binds it to its thread.
 
     New data is written as ENC2 and can only be opened for the thread it was written for. ENC1 data
-    (sealed before binding existed) still loads unless ALLOW_LEGACY_SEAL=0. Unsealed legacy data can
-    be disabled strictly with allow_plaintext=False or ALLOW_LEGACY_PLAINTEXT=0.
+    (sealed before binding existed) still loads unless ALLOW_LEGACY_SEAL=0. Unsealed data is refused unless
+    allow_plaintext=True or ALLOW_LEGACY_PLAINTEXT=1 (a one-off migration).
     """
 
     def __init__(self, *, allow_plaintext: bool | None = None):
@@ -169,7 +169,7 @@ class EncryptedSerde(JsonPlusSerializer):
             allowed = (
                 self._allow_plaintext
                 if self._allow_plaintext is not None
-                else _allow_legacy("ALLOW_LEGACY_PLAINTEXT", True)
+                else _allow_legacy("ALLOW_LEGACY_PLAINTEXT", False)
             )
             if not allowed:
                 raise InvalidTag("unsealed checkpoint state refused (set ALLOW_LEGACY_PLAINTEXT=1 to migrate)")
