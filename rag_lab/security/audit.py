@@ -118,6 +118,8 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
 def _open(path: str | None = None) -> sqlite3.Connection:
     target = Path(path or settings.audit_db_path)
     target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():  # owner-only from the first byte
+        os.close(os.open(target, os.O_CREAT | os.O_WRONLY, 0o600))
     conn = sqlite3.connect(target, timeout=10, isolation_level=None)
     conn.execute("PRAGMA busy_timeout=10000;")
     _ensure_schema(conn)

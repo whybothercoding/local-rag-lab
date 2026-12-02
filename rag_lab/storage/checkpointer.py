@@ -44,6 +44,8 @@ def get_sqlite_path(uri: str | None = None) -> str:
 
     path = Path(raw_path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():  # created owner-only, as the index is; SQLite gives its -wal and -shm files the same mode
+        os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
     return str(path)
 
 

@@ -104,6 +104,7 @@ def human_in_the_loop_node(state: StateInput) -> dict[str, Any]:
         session_id=state.get("session_id", ""),
         data={
             "question": asked,
+            "requester": principal,
             "decision": "unverified" if unverified else "approved" if approved else "rejected",
             "requested": review["decision"],
             "approver": review["approver"],

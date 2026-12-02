@@ -485,7 +485,7 @@ def test_ui_sign_out_session_expiry_and_review_flows(rollback_index):
     app.text_input[0].input("carol")
     app.text_input[1].input("wrong-password-12345")
     [b for b in app.button if b.label == "Sign in"][0].click().run()
-    assert any("Sign-in failed" in e.value for e in app.error)
+    assert any("Sign-in failed" in e.value.replace("\\", "") for e in app.error)
 
     # 2. Sign in as carol, populate session state, and verify sign out clears chat state
     app.text_input[0].input("carol")
@@ -611,3 +611,69 @@ def test_a_safety_switch_survives_a_typo(monkeypatch, value, expected):
 
     monkeypatch.setenv("ADMIN_TOTP_REQUIRED", value)
     assert _flag("ADMIN_TOTP_REQUIRED", "on") is expected
+
+
+def test_backup_is_one_owner_only_file_per_database_and_restore_folders_are_private(tmp_path, monkeypatch):
+    kb = tmp_path / "knowledge_base"
+    (kb / "admins" / "hr").mkdir(parents=True)
+    (kb / "admins" / "hr" / "pay.md").write_text("Pay bands are reviewed in May.")
+    monkeypatch.setattr(settings, "knowledge_base_dir", str(kb))
+    record("query_received", workspace_id="ops", session_id="s", data={"i": 2})
+
+    destination = backup.create(tmp_path / "bk")
+    assert sorted(p.name for p in destination.iterdir() if "audit.db" in p.name) == ["audit.db"]
+    assert (destination / "audit.db").stat().st_mode & 0o077 == 0
+
+    backup.restore(destination, tmp_path / "out")
+    for folder in ("knowledge_base", "knowledge_base/admins", "knowledge_base/admins/hr"):
+        assert (tmp_path / "out" / folder).stat().st_mode & 0o077 == 0, folder
+
+
+def test_new_databases_are_owner_only(tmp_path, monkeypatch):
+    from rag_lab.security import audit
+    from rag_lab.storage.checkpointer import get_sqlite_path
+
+    monkeypatch.setattr(settings, "db_uri", f"sqlite:///{tmp_path / 'data' / 'checkpoints.db'}")
+    assert (tmp_path / "data").exists() is False
+    assert Path(get_sqlite_path()).stat().st_mode & 0o077 == 0
+    audit._open(str(tmp_path / "data" / "audit.db")).close()
+    assert (tmp_path / "data" / "audit.db").stat().st_mode & 0o077 == 0
+
+
+def test_the_key_report_does_not_call_a_world_readable_key_file_owner_only(tmp_path):
+    from rag_lab.security.keystore import key_storage_report
+
+    key = tmp_path / "data.key"
+    key.write_bytes(b"k" * 32)
+    key.chmod(0o644)
+    (marker, text), = key_storage_report({"data": key})
+    assert marker == "!!" and "readable by other accounts" in text and "chmod 600" in text
+    key.chmod(0o600)
+    (marker, text), = key_storage_report({"data": key})
+    assert marker != "!!" and "owner-only" in text
+
+
+def test_the_audit_names_who_asked_and_who_decided(tmp_path, monkeypatch):
+    import json
+
+    from rag_lab.pipeline.entry import prepare_pipeline_input
+    from rag_lab.pipeline.graph import workflow
+    from rag_lab.security.audit import export_events
+    from conftest import token_for
+    from langgraph.checkpoint.memory import MemorySaver
+
+    inputs = prepare_pipeline_input(question="hello there", principal_token=token_for("carol"),
+                                    workspace_id="ops", session_id="audit-who-asked")
+    list(workflow.compile(checkpointer=MemorySaver()).stream(
+        inputs, config={"configurable": {"thread_id": "audit-who-asked"}}))
+    received = [e for e in export_events() if e["event_type"] == "query_received" and e["session_id"] == "audit-who-asked"]
+    assert received and json.dumps(received[-1]["data"]).count('"principal": "carol"') == 1
+
+
+def test_a_vector_store_refuses_vectors_of_different_lengths():
+    from rag_lab.storage.vector_store import get_vector_store
+
+    with pytest.raises(ValueError, match="differ in length"):
+        get_vector_store().publish("ragged", ["a", "b"], ["x", "y"],
+                                   [{"clearance": "public"}, {"clearance": "public"}],
+                                   [[0.1, 0.2], [0.1]], "fp")

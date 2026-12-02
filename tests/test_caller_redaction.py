@@ -56,3 +56,12 @@ def test_initial_checkpoint_stores_redacted_pii():
     state = app.get_state(config)
     assert "alice@corp.com" not in state.values.get("question", "")
     assert "[REDACTED_EMAIL]" in state.values.get("question", "")
+
+
+def test_zero_width_characters_and_spaced_ssns_do_not_hide_personal_data():
+    from rag_lab.security.redaction import redact_pii
+
+    assert "[REDACTED_CARD]" in redact_pii("card 4111​1111 1111 1111 please")
+    assert "[REDACTED_SSN]" in redact_pii("ssn 123 45 6789 on file")
+    assert "123-45 6789" in redact_pii("mixed 123-45 6789 stays"), "one separator throughout"
+    assert redact_pii("order 123456789 totals 12 345") == "order 123456789 totals 12 345"

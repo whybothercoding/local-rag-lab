@@ -53,7 +53,8 @@ def _documents_archive() -> bytes:
     with tarfile.open(fileobj=buffer, mode="w") as archive:
         for folder in FOLDER_CLEARANCE:
             for path in sorted((root / folder).rglob("*")):
-                if path.is_file() and not path.is_symlink() and not path.name.startswith("."):
+                if (path.is_file() and not path.is_symlink()
+                        and not any(part.startswith(".") for part in path.relative_to(root).parts)):
                     archive.add(path, arcname=str(path.relative_to(root)), recursive=False)
     return buffer.getvalue()
 
@@ -87,7 +88,7 @@ def restore(directory: Path, destination: Path) -> list[str]:
             target = (documents / member.name).resolve()
             if source is None or not target.is_relative_to(documents.resolve()):
                 raise ValueError(f"unexpected entry in the archive: {member.name}")
-            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            _mkdir_private(target.parent)
             _write_private(target, source.read())
             os.utime(target, (member.mtime, member.mtime))  # the file date is shown beside every quote
             written.append(f"knowledge_base/{member.name}")
@@ -102,10 +103,24 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _mkdir_private(path: Path) -> None:
+    """Create a folder and every missing parent owner-only (mkdir's mode applies to the last one alone)."""
+    missing = []
+    while not path.exists():
+        missing.append(path)
+        path = path.parent
+    for folder in reversed(missing):
+        folder.mkdir(mode=0o700)
+
+
 def _sqlite_copy(source: Path, destination: Path) -> None:
     """Copy a live SQLite database with its backup API, so the copy is consistent even under writes."""
+    os.close(os.open(destination, os.O_CREAT | os.O_WRONLY, 0o600))  # owner-only, whatever the umask
     with closing(sqlite3.connect(source)) as src, closing(sqlite3.connect(destination)) as dst:
         src.backup(dst)
+        dst.execute("PRAGMA journal_mode=DELETE")
+    for stray in ("-wal", "-shm"):  # the copy is one file: nothing from the source's WAL mode stays beside it
+        destination.with_name(destination.name + stray).unlink(missing_ok=True)
 
 
 def create(destination: Path | None = None) -> Path:

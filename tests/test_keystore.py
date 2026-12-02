@@ -362,6 +362,7 @@ def test_status_marks_a_headless_fallback_as_advisory_and_a_broken_pointer_as_a_
     keystore._WARNED.clear()
     target = tmp_path / "data.key"
     target.write_bytes(b"k" * 32)
+    target.chmod(0o600)
     (marker, text), = key_storage_report({"data": target})
     assert marker == "--" and "no OS keychain here" in text
 
@@ -378,6 +379,7 @@ def test_status_with_a_working_keychain(tmp_path, memory_keyring):
     assert all(marker == "OK" for marker in lines)
     plain = tmp_path / "plain.key"
     plain.write_bytes(b"k" * 32)
+    plain.chmod(0o600)
     (marker, text), = key_storage_report({"data": plain})
     assert marker == "--" and "make migrate-keys" in text
 

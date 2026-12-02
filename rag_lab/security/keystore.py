@@ -433,6 +433,11 @@ def key_storage_report(paths: dict[str, Path]) -> list[tuple[str, str]]:
                 advice = "KEY_STORE=file"
             else:
                 advice = f"no OS keychain here: {status.reason}"
+            loose = target.stat().st_mode & 0o077
+            if loose:
+                lines.append(("!!", f"{name} key: key file at {target} is readable by other accounts "
+                                    f"(mode {oct(target.stat().st_mode & 0o777)}); run: chmod 600 {target}"))
+                continue
             lines.append(("--", f"{name} key: key file, owner-only ({advice})"))
     return lines
 

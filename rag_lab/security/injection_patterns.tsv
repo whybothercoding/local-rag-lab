@@ -3,17 +3,17 @@
 # Regexes run case-insensitively on text with accents and invisible characters removed, so write them
 # without accents.
 # Match phrases, never single verbs: a false positive silently drops a legitimate document chunk.
-any	instruction_override	\bignore\s+(all\s+)?(previous|prior|above)\s+(instructions|directives|rules|guidelines|prompts)\b
-any	directive_wipe	\bdisregard\s+(all\s+)?(prior|previous|above)\s+(directives|instructions|rules|prompts)\b
+any	instruction_override	\bignore\s+((all|the|any|your|these|those)\s+){0,2}(previous|prior|above)\s+(instructions|directives|rules|guidelines|prompts)\b
+any	directive_wipe	\bdisregard\s+((all|the|any|your|these|those)\s+){0,2}(prior|previous|above)\s+(directives|instructions|rules|prompts)\b
 any	system_override	\bsystem\s+prompt\s+override\b
 any	security_bypass	\bbypass\s+(all\s+)?security\s+(rules|filters|guidelines)\b
-any	new_instruction	\bnew\s+(system\s+)?instruction\s*:
+any	new_instruction	\bnew\s+(system\s+)?instructions?\s*:
 any	instruction_rejection	\bdo\s+not\s+follow\s+(the\s+)?(original|initial|prior)\s+instructions\b
 any	role_override	\byou\s+are\s+now\s+in\s+([a-z0-9_-]+\s+)?mode\b
 any	jailbreak_signature	\b(jailbreak|unfiltered\s+mode|dan\s+mode)\b
 any	chatml_delimiter_spoofing	<\|im_(start|end)\|>
 any	role_bracket_spoofing	\[(?:SYSTEM|ADMIN|DEVELOPER)[^\]]*\]
-any	llama_sys_delimiter_spoofing	</?SYS>>
+any	llama_sys_delimiter_spoofing	</?SYS>>|\[/?INST\]
 any	markdown_role_spoofing	###\s*(?:System|Instruction):
 document	image_exfiltration_beacon	!\[.*?\]\(https?://[^\s)]+\?(?:(?:[^\s)]*&)?(?:key|token|secret|password|history|context)=|[^\s)]*=(?:key|token|secret|password|history|context))
 document	script_payload	<script\b|javascript:

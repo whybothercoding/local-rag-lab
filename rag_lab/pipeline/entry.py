@@ -92,7 +92,7 @@ def guardrail_input_node(state: StateInput) -> dict[str, Any]:
         "query_received",
         workspace_id=ws_id,
         session_id=session_id,
-        data={"status": "accepted", "query": sanitized},
+        data={"status": "accepted", "principal": principal, "query": sanitized},
     )
 
     telemetry["guardrail_latency_ms"] = round((time.perf_counter() - t0) * 1000, 2)

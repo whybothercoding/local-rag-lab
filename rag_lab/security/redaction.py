@@ -2,14 +2,16 @@
 
 Covers email addresses, formatted phone numbers (US and international "+" formats), US social security numbers,
 payment card numbers (Luhn-checked), and IBANs (mod-97 checked). Checksummed identifiers are only redacted when the
-checksum passes, and a bare run of digits is never treated as a phone number, so invoice numbers and amounts survive.
+checksum passes, zero-width characters are dropped first so they cannot hide a number, and a bare run of digits is never treated as a phone number, so invoice numbers and amounts survive.
 """
 import re
 
 _EMAIL = re.compile(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+")
 _PHONE_US = re.compile(r"(?<![\w+])(?:\+?1[-.\s])?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b")
 _PHONE_INTL = re.compile(r"(?<!\w)\+\d{1,3}(?:[-.\s]?\(?\d{1,4}\)?){2,5}(?!\w)")
-_SSN = re.compile(r"\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b")
+_SSN = re.compile(r"\b(?!000|666|9\d\d)\d{3}([- ])(?!00)\d{2}\1(?!0000)\d{4}\b")
+# Zero-width and soft-hyphen characters hide a number from the patterns below without changing how it reads.
+_INVISIBLE = {ord(c): None for c in "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"}
 _CARD = re.compile(r"(?<![\w-])(?:\d[ -]?){12,18}\d(?![\w-])")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{3,4}){2,8}(?:[ ]?[A-Z0-9]{1,3})?\b", re.IGNORECASE)
 
@@ -46,7 +48,7 @@ def _redact_iban(match: re.Match[str]) -> str:
 
 def redact_pii(text: str) -> str:
     """Replace emails, phone numbers, SSNs, card numbers, and IBANs with placeholders."""
-    redacted = _EMAIL.sub("[REDACTED_EMAIL]", text)
+    redacted = _EMAIL.sub("[REDACTED_EMAIL]", text.translate(_INVISIBLE))
     redacted = _IBAN.sub(_redact_iban, redacted)
     redacted = _CARD.sub(_redact_card, redacted)
     redacted = _SSN.sub("[REDACTED_SSN]", redacted)
