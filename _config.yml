@@ -1,4 +1,4 @@
-# GitHub Pages (legacy Jekyll build from main, repo root): the Markdown in this repo is the site.
+# GitHub Pages (legacy Jekyll build from main, repo root): `index.html` (the guide) is the front page; the Markdown in this repo is the rest of the site.
 title: Local RAG Lab
 description: "Local zero-trust question answering for a small business: answers are quoted from your documents. A portfolio project, not a deployed product."
 theme: jekyll-theme-minimal

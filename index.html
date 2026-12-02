@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local RAG Lab Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one page, two parts. Part 1 is engineering (concept cards + diagrams); Part 2 is use and onboarding (task flow). Monospace display type, sans body. */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --ink: #131c24;
+  --muted: #55636f;
+  --line: #d3dce3;
+  --accent: #0b6e66;
+  --accent-soft: #d9efec;
+  --quote: #fff0b8;
+  --quote-ink: #5a4300;
+  --warn: #a85a00;
+  --warn-soft: #fde8cc;
+  --bad: #a3322b;
+  --bad-soft: #f8dcd9;
+  --display: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1519; --surface: #162029; --ink: #e5ecf1; --muted: #98a9b6; --line: #2a3945;
+    --accent: #4fc3b7; --accent-soft: #14403c; --quote: #4a3d0c; --quote-ink: #ffe9a0;
+    --warn: #f0a24a; --warn-soft: #3d2a10; --bad: #f08a83; --bad-soft: #3e1d1b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1519; --surface: #162029; --ink: #e5ecf1; --muted: #98a9b6; --line: #2a3945;
+  --accent: #4fc3b7; --accent-soft: #14403c; --quote: #4a3d0c; --quote-ink: #ffe9a0;
+  --warn: #f0a24a; --warn-soft: #3d2a10; --bad: #f08a83; --bad-soft: #3e1d1b;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16.5px/1.6 var(--body); }
+a { color: var(--accent); }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.2; text-wrap: balance; margin: 0; letter-spacing: -0.02em; }
+h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); font-weight: 700; }
+h2 { font-size: clamp(1.4rem, 3.2vw, 1.8rem); font-weight: 700; }
+h3 { font-size: 1.02rem; font-weight: 700; }
+p { margin: 0 0 1em; max-width: 70ch; }
+code { font-family: var(--mono); font-size: 0.84em; background: var(--accent-soft); padding: 1px 6px; border-radius: 4px; }
+
+nav { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; gap: 6px 16px; flex-wrap: wrap; align-items: center; padding-top: 10px; padding-bottom: 10px; font: 500 0.78rem var(--mono); }
+nav b { margin-right: auto; font-size: 0.85rem; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--accent); }
+nav .sep { color: var(--line); }
+
+.hero { padding: 48px 0 30px; }
+.hero p.lead { font-size: 1.15rem; margin-top: 16px; max-width: 62ch; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.badge { font: 500 0.74rem var(--mono); border: 1px solid var(--line); background: var(--surface); padding: 4px 10px; border-radius: 6px; color: var(--muted); }
+.parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 26px; }
+.part { display: block; text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 16px 18px; }
+.part:hover { border-color: var(--accent); }
+.part small { font: 500 0.72rem var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
+.part b { display: block; font: 700 1.1rem var(--display); margin: 4px 0; }
+.part span { color: var(--muted); font-size: 0.93rem; }
+
+.partbar { background: var(--ink); color: var(--bg); padding: 22px 0; margin-top: 30px; }
+.partbar .wrap { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.partbar b { font: 700 1.3rem var(--display); }
+.partbar span { font: 400 0.92rem var(--body); opacity: 0.8; }
+
+section { padding: 40px 0; border-top: 1px solid var(--line); }
+.eyebrow { font: 500 0.74rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 8px; }
+section h2 { margin-bottom: 12px; }
+.intro { color: var(--muted); }
+
+figure { margin: 24px 0; }
+figure svg { display: block; width: 100%; height: auto; }
+figcaption { font-size: 0.88rem; color: var(--muted); margin-top: 10px; max-width: 76ch; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; overflow-x: auto; }
+.panel svg { min-width: 600px; }
+
+.s-ink { fill: var(--ink); } .s-mut { fill: var(--muted); }
+.s-box { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+.s-acc { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+.s-quote { fill: var(--quote); }
+.s-warn { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+.s-bad { fill: var(--bad-soft); stroke: var(--bad); stroke-width: 1.5; }
+.s-line { stroke: var(--ink); stroke-width: 1.6; fill: none; }
+.s-lineacc { stroke: var(--accent); stroke-width: 2.2; fill: none; }
+.s-linebad { stroke: var(--bad); stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+.s-linewarn { stroke: var(--warn); stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+.t { font: 500 13px var(--body); } .tb { font: 700 12.5px var(--mono); } .tm { font: 400 11.5px var(--mono); } .ts { font: 400 12px var(--body); }
+.tq { font: 400 11.5px var(--mono); fill: var(--quote-ink); }
+
+/* concept cards */
+.concepts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 20px; }
+.cc { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+.cc .id { font: 500 0.72rem var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
+.cc p { margin: 0; font-size: 0.93rem; color: var(--muted); }
+.cc p b { color: var(--ink); font-weight: 600; }
+.cc .where { margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--line); font: 400 0.76rem var(--mono); color: var(--muted); }
+
+.tbl { overflow-x: auto; margin: 18px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 0.72rem var(--mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.bars { display: grid; gap: 20px; margin-top: 20px; }
+.bar-row h3 { font: 600 0.92rem var(--body); letter-spacing: 0; margin-bottom: 8px; }
+.bar-line { display: grid; grid-template-columns: 62px 1fr 74px; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 0.85rem; }
+.bar-line .lbl { color: var(--muted); font-family: var(--mono); font-size: 0.78rem; }
+.track { height: 18px; background: var(--line); border-radius: 4px; overflow: hidden; }
+.fill { height: 100%; }
+.fill.old { background: var(--muted); opacity: 0.65; } .fill.new { background: var(--accent); }
+.bar-line .val { font: 600 0.82rem var(--mono); text-align: right; }
+.bar-note { font-size: 0.82rem; color: var(--muted); margin: 2px 0 0; }
+
+.callout { border-left: 4px solid var(--warn); background: var(--warn-soft); padding: 14px 18px; border-radius: 0 10px 10px 0; margin: 20px 0; }
+.callout h3 { color: var(--warn); margin-bottom: 6px; }
+.callout p, .callout li { font-size: 0.93rem; }
+.callout ul { margin: 6px 0 0; padding-left: 20px; }
+.callout.good { border-left-color: var(--accent); background: var(--accent-soft); }
+.callout.good h3 { color: var(--accent); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font: 400 0.82rem/1.6 var(--mono); margin: 16px 0; }
+pre .c { color: var(--muted); }
+.shot { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.shot img { display: block; width: 100%; height: auto; }
+.q { background: var(--quote); color: var(--quote-ink); padding: 1px 5px; border-radius: 3px; }
+
+/* onboarding */
+.flow { list-style: none; margin: 22px 0 0; padding: 0; }
+.step { display: grid; grid-template-columns: 48px 1fr; gap: 0 14px; position: relative; padding-bottom: 14px; }
+.step:not(:last-child)::before { content: ""; position: absolute; left: 23px; top: 40px; bottom: 0; width: 2px; background: var(--line); }
+.step .n { width: 48px; height: 36px; border-radius: 8px; background: var(--accent); color: #fff; display: grid; place-items: center; font: 700 0.82rem var(--mono); }
+:root[data-theme="dark"] .step .n { color: #06201d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .step .n { color: #06201d; } }
+.step .body { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+.step h3 { margin-bottom: 4px; }
+.step p { margin: 0 0 6px; color: var(--muted); font-size: 0.93rem; }
+.step p:last-child { margin-bottom: 0; }
+.step pre { margin: 8px 0 0; }
+.tag { display: inline-block; font: 500 0.72rem var(--mono); background: var(--accent-soft); color: var(--accent); border-radius: 5px; padding: 2px 8px; }
+.tag.w { background: var(--warn-soft); color: var(--warn); }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin-top: 18px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+.card .id { font: 500 0.72rem var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; }
+.card p { margin: 0; font-size: 0.93rem; color: var(--muted); }
+.card .you { color: var(--ink); font-weight: 500; }
+.card .result { border-top: 1px dashed var(--line); padding-top: 8px; margin-top: auto; font-size: 0.88rem; color: var(--ink); }
+
+details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; margin-bottom: 10px; }
+summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+details p { color: var(--muted); font-size: 0.93rem; }
+
+footer { padding: 32px 0 56px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.86rem; }
+@media (max-width: 480px) { body { font-size: 16px; } .bar-line { grid-template-columns: 52px 1fr 66px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+
+<nav aria-label="Sections">
+  <div class="wrap">
+    <b>local-rag-lab</b>
+    <a href="#engineering">Part 1 · Engineering</a>
+    <a href="#flow">graph</a><a href="#concepts">concepts</a><a href="#defence">defence</a><a href="#measured">measured</a>
+    <span class="sep">|</span>
+    <a href="#onboarding">Part 2 · Use &amp; onboarding</a>
+    <a href="#setup">setup</a><a href="#daily">daily</a><a href="#help">help</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="badges">
+      <span class="badge">portfolio project</span>
+      <span class="badge">not a deployed product</span>
+      <span class="badge">single machine</span>
+      <span class="badge">English only</span>
+    </div>
+    <h1>Local RAG Lab</h1>
+    <p class="lead">A local, zero-trust question-answering system for a small business: one or more administrators, a few employees, one computer, nothing sent outside it. A local model picks the sentences that answer the question and the app copies them word for word, with file, section and date. The model never writes answer text.</p>
+    <div class="parts">
+      <a class="part" href="#engineering"><small>Part 1</small><b>Engineering</b><span>Architecture, design approaches and the concept behind each, with a short technical brief for every one.</span></a>
+      <a class="part" href="#onboarding"><small>Part 2</small><b>Use &amp; onboarding</b><span>What it is for, how to set it up, how to ask, and what to do day to day. No technical background needed.</span></a>
+    </div>
+  </div>
+</header>
+
+<!-- ================= PART 1 ================= -->
+<div class="partbar" id="engineering"><div class="wrap"><b>Part 1 · Engineering</b><span>architecture · approaches · concepts</span></div></div>
+
+<section id="flow">
+  <div class="wrap">
+    <div class="eyebrow">Architecture</div>
+    <h2>A state graph with early exits</h2>
+    <p class="intro">Each question runs through a LangGraph state graph. The topology below is generated from the code into <code>docs/architecture.mmd</code> by <code>make graph</code>, and a test fails when that file is stale, so the diagram cannot drift from the graph.</p>
+
+    <figure class="panel">
+      <svg viewBox="0 0 960 250" role="img" aria-label="State graph: START, guardrail, contextualize, router, retrieve, generate, human_approval, END. Guardrail can exit as denied. Router can branch to chitchat, which ends.">
+        <defs>
+          <marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="s-ink"/></marker>
+          <marker id="g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warn)"/></marker>
+        </defs>
+        <circle cx="24" cy="122" r="12" class="s-ink"/><text x="24" y="150" text-anchor="middle" class="tm s-mut">START</text>
+        <line x1="36" y1="122" x2="54" y2="122" class="s-line" marker-end="url(#g1)"/>
+        <rect x="56" y="100" width="108" height="44" rx="6" class="s-box"/><text x="110" y="126" text-anchor="middle" class="tb s-ink">guardrail</text>
+        <line x1="164" y1="122" x2="188" y2="122" class="s-line" marker-end="url(#g1)"/>
+        <rect x="190" y="100" width="108" height="44" rx="6" class="s-box"/><text x="244" y="126" text-anchor="middle" class="tb s-ink">contextualize</text>
+        <line x1="298" y1="122" x2="322" y2="122" class="s-line" marker-end="url(#g1)"/>
+        <rect x="324" y="100" width="108" height="44" rx="6" class="s-box"/><text x="378" y="126" text-anchor="middle" class="tb s-ink">router</text>
+        <line x1="432" y1="122" x2="456" y2="122" class="s-line" marker-end="url(#g1)"/>
+        <rect x="458" y="100" width="108" height="44" rx="6" class="s-acc"/><text x="512" y="126" text-anchor="middle" class="tb s-ink">retrieve</text>
+        <line x1="566" y1="122" x2="590" y2="122" class="s-line" marker-end="url(#g1)"/>
+        <rect x="592" y="100" width="108" height="44" rx="6" class="s-acc"/><text x="646" y="126" text-anchor="middle" class="tb s-ink">generate</text>
+        <line x1="700" y1="122" x2="724" y2="122" class="s-line" marker-end="url(#g1)"/>
+        <rect x="726" y="100" width="130" height="44" rx="6" class="s-warn"/><text x="791" y="126" text-anchor="middle" class="tb s-ink">human_approval</text>
+        <line x1="856" y1="122" x2="882" y2="122" class="s-line" marker-end="url(#g1)"/>
+        <circle cx="900" cy="122" r="12" fill="none" class="s-line"/><circle cx="900" cy="122" r="6" class="s-ink"/><text x="900" y="150" text-anchor="middle" class="tm s-mut">END</text>
+        <!-- denied -->
+        <path d="M110 100 V48 H900 V108" class="s-linewarn" marker-end="url(#g2)"/>
+        <text x="500" y="40" text-anchor="middle" class="tm" style="fill:var(--warn)">denied: no role or token, nothing is searched</text>
+        <!-- chitchat -->
+        <line x1="378" y1="144" x2="378" y2="188" class="s-line" marker-end="url(#g1)"/>
+        <text x="388" y="172" class="tm s-mut">chitchat</text>
+        <rect x="324" y="190" width="108" height="40" rx="6" class="s-box"/><text x="378" y="215" text-anchor="middle" class="tb s-ink">chitchat</text>
+        <path d="M432 210 H900 V138" class="s-line" marker-end="url(#g1)"/>
+        <!-- notes -->
+        <text x="512" y="84" text-anchor="middle" class="tm s-mut">20 + 20 → rerank → ≤ 5</text>
+        <text x="646" y="84" text-anchor="middle" class="tm s-mut">model picks line numbers</text>
+        <text x="791" y="174" text-anchor="middle" class="tm s-mut">interrupt() only on</text>
+        <text x="791" y="188" text-anchor="middle" class="tm s-mut">weak evidence</text>
+      </svg>
+      <figcaption>Teal nodes do the work of an answer. The amber node is the only place a human enters, and only when the evidence is incomplete or conflicting. Configuration is one mutable <code>settings</code> object read at call time, never copied into globals.</figcaption>
+    </figure>
+
+    <h3 style="margin:26px 0 8px">Code map</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Package</th><th>Holds</th></tr></thead>
+      <tbody>
+        <tr><td><code>rag_lab/security/</code></td><td><code>access.py</code> roles and clearance, signed tokens, <code>model_integrity.py</code> SHA-256 pins, <code>injection_patterns.tsv</code></td></tr>
+        <tr><td><code>rag_lab/retrieval/</code></td><td>dense + keyword search, fusion, rerank, relevance gate, <code>whole_lists.py</code></td></tr>
+        <tr><td><code>rag_lab/ingestion/</code></td><td>parsers (sandboxed child), chunker, <code>conflicts.py</code></td></tr>
+        <tr><td><code>rag_lab/storage/</code></td><td><code>vector_store.py</code>: the single SQLite index</td></tr>
+        <tr><td><code>rag_lab/pipeline/</code></td><td>graph nodes, <code>quotes.py</code> answer-by-quotation, <code>ollama.py</code> client</td></tr>
+        <tr><td><code>rag_lab/ops/</code></td><td><code>maintenance.py</code> upkeep and retention, <code>insights.py</code> reports, eval, backups</td></tr>
+        <tr><td><code>rag_lab/ui/</code></td><td>Streamlit app, <code>turns.py</code> per-conversation locking</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="concepts">
+  <div class="wrap">
+    <div class="eyebrow">Approaches and concepts</div>
+    <h2>The design decisions, each with a brief</h2>
+    <p class="intro">The stack is deliberately small: Python, LangGraph, Ollama (<code>qwen3:8b</code>), in-process ONNX embeddings and reranker, one SQLite file, Streamlit. The stated aim is simple and measured, with no second backend and no fallback path.</p>
+
+    <figure class="panel">
+      <svg viewBox="0 0 860 330" role="img" aria-label="Quote-only generation: the model receives numbered source lines and returns line numbers under a JSON schema; the app copies those lines from the file.">
+        <defs>
+          <marker id="q1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker>
+          <marker id="q2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="s-ink"/></marker>
+        </defs>
+        <text x="20" y="26" class="tb" style="fill:var(--accent)">CONCEPT 1 · ANSWER BY QUOTATION</text>
+        <rect x="20" y="46" width="270" height="170" rx="8" class="s-box"/>
+        <text x="32" y="66" class="tm s-mut">prompt context (invented example)</text>
+        <text x="32" y="90" class="tm s-mut">[1] Refunds are handled at the desk.</text>
+        <text x="32" y="110" class="tm s-mut">[2] Keep the receipt for 30 days.</text>
+        <text x="32" y="130" class="tm s-mut">[3] Gift cards are not refundable.</text>
+        <text x="32" y="150" class="tm s-mut">[4] Over 100 EUR needs a manager.</text>
+        <text x="32" y="170" class="tm s-mut">[5] The manager signs the form.</text>
+        <text x="32" y="198" class="tm s-ink">+ question, JSON schema</text>
+        <line x1="290" y1="110" x2="350" y2="110" class="s-line" marker-end="url(#q2)"/>
+        <rect x="350" y="76" width="140" height="68" rx="8" class="s-box"/><text x="420" y="104" text-anchor="middle" class="tb s-ink">qwen3:8b</text><text x="420" y="124" text-anchor="middle" class="tm s-mut">temp 0 · fixed seed</text>
+        <line x1="490" y1="110" x2="550" y2="110" class="s-lineacc" marker-end="url(#q1)"/>
+        <rect x="550" y="86" width="150" height="48" rx="6" class="s-acc"/><text x="625" y="107" text-anchor="middle" class="tm s-ink">{"lines": [4, 5]}</text><text x="625" y="124" text-anchor="middle" class="tm s-mut">schema-constrained</text>
+        <line x1="625" y1="134" x2="625" y2="178" class="s-lineacc" marker-end="url(#q1)"/>
+        <text x="635" y="162" class="ts s-mut">app copies lines</text>
+        <rect x="470" y="180" width="330" height="62" rx="8" class="s-box"/>
+        <rect x="478" y="188" width="314" height="20" rx="3" class="s-quote"/><text x="484" y="202" class="tq">Over 100 EUR needs a manager.</text>
+        <rect x="478" y="212" width="314" height="20" rx="3" class="s-quote"/><text x="484" y="226" class="tq">The manager signs the form.</text>
+        <text x="470" y="262" class="tm s-mut">+ file, section, date</text>
+        <text x="20" y="262" class="ts s-mut">Nothing picked = "not found". The model has no output channel for its own words.</text>
+        <text x="20" y="282" class="ts s-mut">Numbered items keep their number; bullets lose theirs. Two or more steps picked = whole list quoted.</text>
+      </svg>
+      <figcaption>The model's only output is a list of integers, enforced by a JSON schema. Answer text exists only as a copy of a source line, and it is rendered with <code>st.text</code>, never as markdown.</figcaption>
+    </figure>
+
+    <div class="concepts">
+      <article class="cc"><span class="id">02 · Hybrid retrieval</span>
+        <p><b>Approach:</b> dense vectors and BM25 keywords, each top 20, merged by reciprocal rank fusion, re-scored by a cross-encoder, then a relevance gate.</p>
+        <p><b>Why:</b> meaning search survives rewording, keyword search keeps exact names and numbers; the reranker reads question and passage together.</p>
+        <div class="where">bge-small-en-v1.5 · bge-reranker-v2-m3 int8 · floor -9, keep margin 5</div></article>
+
+      <article class="cc"><span class="id">03 · Single-file index</span>
+        <p><b>Approach:</b> one SQLite file holds text, vectors and FTS5 keywords. <code>publish()</code> replaces a workspace in one transaction. Exact cosine search.</p>
+        <p><b>Why:</b> all-or-nothing writes, no second service, trivially backed up. The trade is scale: one machine only.</p>
+        <div class="where">rag_lab/storage/vector_store.py</div></article>
+
+      <article class="cc"><span class="id">04 · Structure-aware chunking</span>
+        <p><b>Approach:</b> one chunk per section, else split between list items, rows or paragraphs, never inside one, with no overlap. Every chunk starts with <code># File:</code> and its headings.</p>
+        <p><b>Why:</b> a quote must be a whole thought with a known origin. Parser or chunker output changes bump <code>CHUNKER_VERSION</code> to force a re-index.</p>
+        <div class="where">rag_lab/ingestion/</div></article>
+
+      <article class="cc"><span class="id">05 · Whole-list completion</span>
+        <p><b>Approach:</b> when a split list is retrieved in part, the other pieces are added as their own passages. If one cannot be completed, the answer is held.</p>
+        <p><b>Why:</b> half a procedure is worse than none.</p>
+        <div class="where">rag_lab/retrieval/whole_lists.py</div></article>
+
+      <article class="cc"><span class="id">06 · Fail-closed access</span>
+        <p><b>Approach:</b> two roles; clearance stored once per passage and filtered inside both searches, then <code>guard_hits()</code> re-checks every hit. Every entry point validates a signed, revocable token through <code>principal_token</code>.</p>
+        <p><b>Why:</b> a single layer failing does not leak text.</p>
+        <div class="where">rag_lab/security/access.py</div></article>
+
+      <article class="cc"><span class="id">07 · Determinism and pinning</span>
+        <p><b>Approach:</b> temperature 0, fixed seed and <code>num_ctx</code> on every request. Embedder and reranker pinned by SHA-256, chat model by digest. A wrong digest or an index built by another embedder yields the "unavailable" message.</p>
+        <p><b>Why:</b> the cutoffs belong to these exact models, so a swap must be noticed.</p>
+        <div class="where">pipeline/ollama.py · security/model_integrity.py</div></article>
+
+      <article class="cc"><span class="id">08 · Injection resistance</span>
+        <p><b>Approach:</b> passages matching a pattern list are not indexed, and the line-number-only output means that even a missed injection cannot make the model write anything.</p>
+        <p><b>Limit:</b> the patterns are English-only matching, and attacks that avoid them are unmeasured.</p>
+        <div class="where">security/injection_patterns.tsv</div></article>
+
+      <article class="cc"><span class="id">09 · Conflict detection</span>
+        <p><b>Approach:</b> same-clearance files that differ only in figures are flagged at indexing. Answers that depend on them are held for an administrator.</p>
+        <p><b>Why:</b> stale price lists are the classic silent wrong answer.</p>
+        <div class="where">rag_lab/ingestion/conflicts.py</div></article>
+
+      <article class="cc"><span class="id">10 · Review only on weak evidence</span>
+        <p><b>Approach:</b> <code>BLOCKING_DEGRADED_PREFIXES</code> lists what holds an answer: cut or incomplete context, conflicting versions, a failed search or reranker. <code>interrupt()</code> then waits for an admin who is not the requester. An admin's own held answer is released at once, marked unverified and audited.</p>
+        <p><b>Why:</b> review effort goes where evidence is bad, not on every answer.</p>
+        <div class="where">pipeline · human_approval node</div></article>
+
+      <article class="cc"><span class="id">11 · Tamper-evident audit</span>
+        <p><b>Approach:</b> append-only triggers, an HMAC hash chain, and signed anchors (optionally copied to a second disk). Records hold passage references and a trace, never document text.</p>
+        <p><b>Why:</b> you can prove nothing was edited without storing sensitive text twice.</p>
+        <div class="where">make audit-verify · audit-anchor</div></article>
+
+      <article class="cc"><span class="id">12 · Sealed state and keys</span>
+        <p><b>Approach:</b> conversations sealed with AES-256-GCM and bound to one thread. Keys live in the OS keychain, else in owner-only files. Backups are encrypted and exclude the keys.</p>
+        <p><b>Trade:</b> without the data key a backup cannot be read, so the key needs separate custody.</p>
+        <div class="where">KEY_STORE=auto|file|keyring</div></article>
+
+      <article class="cc"><span class="id">13 · Offline by construction</span>
+        <p><b>Approach:</b> <code>HF_HUB_OFFLINE=1</code> at runtime; the model server must be a loopback address reached through a client that ignores proxies. Non-text formats are parsed in a sandboxed child process. Streamlit usage statistics are off.</p>
+        <div class="where">ollama.local_client · tests run with sockets blocked</div></article>
+
+      <article class="cc"><span class="id">14 · Safe concurrent chat</span>
+        <p><b>Approach:</b> one lock per conversation; a run stopped by another click is finished; an answer attaches only to the question with its <code>turn_id</code>; the input closes while answering.</p>
+        <p><b>Why:</b> Streamlit's reruns create races that unit tests do not show, so this needs a real browser check.</p>
+        <div class="where">rag_lab/ui/turns.py</div></article>
+
+      <article class="cc"><span class="id">15 · Measurement as a gate</span>
+        <p><b>Approach:</b> calibration and held-out splits, a frozen baseline (<code>lab-v1</code>), and a hard gate of 0 wrong answers on the business set. Thresholds are chosen on calibration only.</p>
+        <div class="where">eval/README.md</div></article>
+    </div>
+
+    <h3 style="margin:30px 0 8px">Choosing the retrieval models</h3>
+    <p>Chosen on calibration questions only, over the 243 chunks of the small-business set at the time. Figures are "all needed text found within the first N".</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Embedder, meaning search alone</th><th class="num">first 3</th><th class="num">first 20</th></tr></thead>
+      <tbody>
+        <tr><td>previous design's embedder</td><td class="num">13</td><td class="num">14</td></tr>
+        <tr><td><b>bge-small-en-v1.5</b> (kept; smallest of the leaders, about 4× faster to index than the two below)</td><td class="num">15</td><td class="num">16</td></tr>
+        <tr><td>bge-base-en-v1.5</td><td class="num">15</td><td class="num">15</td></tr>
+        <tr><td>snowflake-arctic-embed-m</td><td class="num">15</td><td class="num">16</td></tr>
+        <tr><td>nomic-embed-text-v1.5</td><td class="num">14</td><td class="num">16</td></tr>
+      </tbody>
+    </table></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Reranker over 20 candidates</th><th class="num">first 3</th><th class="num">first 5</th><th>Note</th></tr></thead>
+      <tbody>
+        <tr><td><b>bge-reranker-v2-m3 int8</b> (kept)</td><td class="num">17</td><td class="num">17</td><td>about 1.7 s per question; lost nothing</td></tr>
+        <tr><td>ms-marco-MiniLM-L-12</td><td class="num">16</td><td class="num">16</td><td>about 0.25 s per question</td></tr>
+        <tr><td>bge-reranker-base</td><td class="num">15</td><td class="num">15</td><td></td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+
+<section id="defence">
+  <div class="wrap">
+    <div class="eyebrow">Security model</div>
+    <h2>Five independent gates between a question and an answer</h2>
+    <p class="intro">No single check carries the access rule. A request has to pass each gate, and each is enforced in code rather than in the interface.</p>
+
+    <figure class="panel">
+      <svg viewBox="0 0 900 230" role="img" aria-label="Five gates in sequence: signed token, clearance filter in both searches, fail-closed hit check, line-number-only generation, hash-chained audit.">
+        <defs><marker id="d1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="s-ink"/></marker></defs>
+        <rect x="10" y="30" width="150" height="110" rx="8" class="s-acc"/>
+        <text x="85" y="56" text-anchor="middle" class="tm s-mut">GATE 1</text><text x="85" y="76" text-anchor="middle" class="tb s-ink">Signed token</text>
+        <text x="85" y="98" text-anchor="middle" class="ts s-mut">revocable, 8 h,</text><text x="85" y="113" text-anchor="middle" class="ts s-mut">30 min idle</text>
+        <line x1="160" y1="85" x2="184" y2="85" class="s-line" marker-end="url(#d1)"/>
+        <rect x="186" y="30" width="150" height="110" rx="8" class="s-acc"/>
+        <text x="261" y="56" text-anchor="middle" class="tm s-mut">GATE 2</text><text x="261" y="76" text-anchor="middle" class="tb s-ink">Clearance filter</text>
+        <text x="261" y="98" text-anchor="middle" class="ts s-mut">inside both</text><text x="261" y="113" text-anchor="middle" class="ts s-mut">searches</text>
+        <line x1="336" y1="85" x2="360" y2="85" class="s-line" marker-end="url(#d1)"/>
+        <rect x="362" y="30" width="150" height="110" rx="8" class="s-acc"/>
+        <text x="437" y="56" text-anchor="middle" class="tm s-mut">GATE 3</text><text x="437" y="76" text-anchor="middle" class="tb s-ink">guard_hits()</text>
+        <text x="437" y="98" text-anchor="middle" class="ts s-mut">fail-closed check</text><text x="437" y="113" text-anchor="middle" class="ts s-mut">on every hit</text>
+        <line x1="512" y1="85" x2="536" y2="85" class="s-line" marker-end="url(#d1)"/>
+        <rect x="538" y="30" width="150" height="110" rx="8" class="s-acc"/>
+        <text x="613" y="56" text-anchor="middle" class="tm s-mut">GATE 4</text><text x="613" y="76" text-anchor="middle" class="tb s-ink">Line numbers only</text>
+        <text x="613" y="98" text-anchor="middle" class="ts s-mut">model cannot</text><text x="613" y="113" text-anchor="middle" class="ts s-mut">write text</text>
+        <line x1="688" y1="85" x2="712" y2="85" class="s-line" marker-end="url(#d1)"/>
+        <rect x="714" y="30" width="150" height="110" rx="8" class="s-acc"/>
+        <text x="789" y="56" text-anchor="middle" class="tm s-mut">GATE 5</text><text x="789" y="76" text-anchor="middle" class="tb s-ink">Audit chain</text>
+        <text x="789" y="98" text-anchor="middle" class="ts s-mut">HMAC chain,</text><text x="789" y="113" text-anchor="middle" class="ts s-mut">signed anchors</text>
+        <text x="10" y="176" class="ts s-mut">Reading above one's role is stopped by gates 1 to 3. Injected instructions are stopped by 4. Tampering after the fact is detected by 5.</text>
+        <text x="10" y="196" class="ts s-mut">Reviewing a held answer additionally needs an admin with two-factor sign-in who is not the asker.</text>
+      </svg>
+      <figcaption>Defence in depth: gates 1 to 3 protect confidentiality, gate 4 limits what the model can do, gate 5 makes after-the-fact change visible.</figcaption>
+    </figure>
+
+    <div class="tbl"><table>
+      <thead><tr><th>Threat</th><th>Defence</th></tr></thead>
+      <tbody>
+        <tr><td>Injected instructions in documents or questions</td><td>matching passages not indexed; the model can only return line numbers</td></tr>
+        <tr><td>Reading above one's role</td><td>signed token in the pipeline; filter in both searches; fail-closed check on every hit</td></tr>
+        <tr><td>Self-approval</td><td>the requester cannot approve; a reviewer must be an admin with two-factor sign-in</td></tr>
+        <tr><td>Personal data</td><td>questions masked in logs and prompts; quotes shown unmasked to those who may read the file; conversations sealed</td></tr>
+        <tr><td>Audit tampering</td><td>append-only triggers, HMAC hash chain, signed anchors</td></tr>
+        <tr><td>Swapped models</td><td>SHA-256 pin on embedder and reranker; digest pin on the chat model</td></tr>
+        <tr><td>Data leaving the machine</td><td>no runtime downloads; loopback model server, no proxy; usage statistics off</td></tr>
+      </tbody>
+    </table></div>
+    <div class="callout"><h3>Not covered</h3>
+      <ul>
+        <li>Injection detection is English pattern matching.</li>
+        <li>A procedure written as prose or bullets, or a numbered one from which the model picks a single step, can be quoted in part.</li>
+        <li>A quote can be true to its file and still miss a condition stated elsewhere.</li>
+        <li>Document text in the index is not encrypted: use FileVault or other disk encryption.</li>
+        <li>Ollama has no authentication on its loopback port, and anyone who can run commands as this machine's user can reach the keys.</li>
+        <li>Everything is local files for one machine. SQLite over a network file system is not safe.</li>
+      </ul></div>
+  </div>
+</section>
+
+<section id="measured">
+  <div class="wrap">
+    <div class="eyebrow">Evidence</div>
+    <h2>What was measured</h2>
+    <p class="intro">46 questions about an invented bike shop (64 documents, three admin-only), against the previous larger design (git tag <code>lab-v1</code>), same machine and chat model. Apple M4, 16 GB.</p>
+
+    <div class="bars" role="group" aria-label="Before and after comparison">
+      <div class="bar-row"><h3>Answerable questions correct without a reviewer</h3>
+        <div class="bar-line"><span class="lbl">lab-v1</span><div class="track"><div class="fill old" style="width:60%"></div></div><span class="val">21 / 35</span></div>
+        <div class="bar-line"><span class="lbl">now</span><div class="track"><div class="fill new" style="width:97.1%"></div></div><span class="val">34 / 35</span></div></div>
+      <div class="bar-row"><h3>Questions held for a reviewer (lower is better)</h3>
+        <div class="bar-line"><span class="lbl">lab-v1</span><div class="track"><div class="fill old" style="width:21.7%"></div></div><span class="val">10 / 46</span></div>
+        <div class="bar-line"><span class="lbl">now</span><div class="track"><div class="fill new" style="width:2.2%"></div></div><span class="val">1 / 46</span></div></div>
+      <div class="bar-row"><h3>All needed sentences reached the model</h3>
+        <div class="bar-line"><span class="lbl">lab-v1</span><div class="track"><div class="fill old" style="width:88.9%"></div></div><span class="val">32 / 36</span></div>
+        <div class="bar-line"><span class="lbl">now</span><div class="track"><div class="fill new" style="width:97.2%"></div></div><span class="val">35 / 36</span></div>
+        <p class="bar-note">The 98% target was missed by one case.</p></div>
+      <div class="bar-row"><h3>Wrong answers released · admin text reaching an employee</h3>
+        <div class="bar-line"><span class="lbl">lab-v1</span><div class="track"></div><span class="val">0 · 0</span></div>
+        <div class="bar-line"><span class="lbl">now</span><div class="track"></div><span class="val">0 · 0</span></div>
+        <p class="bar-note">Empty bars mean zero.</p></div>
+    </div>
+
+    <div class="callout"><h3>Read with care</h3>
+      <ul>
+        <li>The author wrote the documents and the questions, and the held-out half was looked at after earlier changes.</li>
+        <li>46 questions cannot show a wrong-answer rate below roughly 7%. "0 wrong" means none observed.</li>
+        <li>Median latency rose from 2.3 s to 3.4 s.</li>
+        <li>One held-out question still fails: "wage slip" against a document that says "payslip".</li>
+        <li>Real documents, real users and other chat models are not measured. Results are for <code>qwen3:8b</code> only.</li>
+      </ul></div>
+
+    <div class="two">
+      <div>
+        <h3 style="margin-bottom:8px">What moved the number</h3>
+        <div class="tbl" style="margin-top:0"><table>
+          <thead><tr><th>Change</th><th class="num">correct</th></tr></thead>
+          <tbody>
+            <tr><td>previous design</td><td class="num">21</td></tr>
+            <tr><td>quote lines instead of writing prose</td><td class="num">29</td></tr>
+            <tr><td>skip passages carrying injections</td><td class="num">30</td></tr>
+            <tr><td>English embedder, wider candidate pool</td><td class="num">34</td></tr>
+          </tbody></table></div>
+      </div>
+      <div>
+        <h3 style="margin-bottom:8px">Public data (XQuAD slice)</h3>
+        <div class="tbl" style="margin-top:0"><table>
+          <thead><tr><th>Check</th><th class="num">result</th></tr></thead>
+          <tbody>
+            <tr><td>answerable: gold text reached the model (search only, 90 paragraphs)</td><td class="num">179 / 179</td></tr>
+            <tr><td>unanswerable: declined by the chat model</td><td class="num">67 / 67</td></tr>
+          </tbody></table></div>
+      </div>
+    </div>
+
+    <h3 style="margin:22px 0 8px">Concurrency</h3>
+    <p>The 46 questions with N people asking back to back, model server handling one request at a time. Every level scored 0 wrong and 0 leaks with no errors, and answers matched one-at-a-time runs.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>At once</th><th class="num">median</th><th class="num">p95</th><th class="num">slowest</th><th class="num">all 46 done</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td class="num">3.2 s</td><td class="num">5.7 s</td><td class="num">6.1 s</td><td class="num">154 s</td></tr>
+        <tr><td>3</td><td class="num">5.2 s</td><td class="num">8.4 s</td><td class="num">9.7 s</td><td class="num">81 s</td></tr>
+        <tr><td>5</td><td class="num">7.1 s</td><td class="num">12.1 s</td><td class="num">14.8 s</td><td class="num">73 s</td></tr>
+        <tr><td>8</td><td class="num">10.6 s</td><td class="num">36.8 s</td><td class="num">40.5 s</td><td class="num">99 s</td></tr>
+      </tbody>
+    </table></div>
+    <p>About five continuous askers is comfortable. At eight the slowest waits grew sharply; the cause was not investigated.</p>
+
+    <h3 style="margin:22px 0 8px">Gates in the repo</h3>
+<pre>make test           <span class="c"># full suite, no model server (stand-ins in tests/conftest.py)</span>
+make test-offline   <span class="c"># same with sockets blocked</span>
+make lint           <span class="c"># ruff</span>
+make typecheck      <span class="c"># mypy</span>
+make eval           <span class="c"># retrieval, abstention, access gates</span>
+make eval-business  <span class="c"># 46 questions, real model; any wrong or leaked answer fails</span>
+make graph          <span class="c"># regenerate docs/architecture.mmd</span></pre>
+    <p>CI runs lint, mypy and tests online and offline on Python 3.11 to 3.14; a separate workflow runs gitleaks, bandit and pip-audit.</p>
+  </div>
+</section>
+
+<!-- ================= PART 2 ================= -->
+<div class="partbar" id="onboarding"><div class="wrap"><b>Part 2 · Use &amp; onboarding</b><span>what it is for · getting started · day to day</span></div></div>
+
+<section id="what">
+  <div class="wrap">
+    <div class="eyebrow">In plain words</div>
+    <h2>A search that answers with your own sentences</h2>
+    <p class="intro">You keep your company documents (policies, price lists, procedures) in a folder on one computer. Staff ask questions in a web page and get back the exact sentence from the right document, with the file name, section and date. If the documents do not say, it answers "not found" instead of guessing. Nothing leaves the computer.</p>
+
+    <div class="shot"><img alt="The interface. An employee asking for a restricted figure gets 'not found'. An answerable question is answered with the quoted sentence, its file, section and date." src="docs/ui-screenshot.png"></div>
+    <figcaption>The real interface: the quoted sentence appears with its file, section and date.</figcaption>
+
+    <div class="cards">
+      <article class="card"><span class="id">Look up a rule</span><p class="you">"Who can approve a refund of 120 EUR?"</p><p>You get the policy's own sentence.</p><div class="result"><span class="q">quoted from the document</span>, with its source.</div></article>
+      <article class="card"><span class="id">Follow a procedure</span><p class="you">"How do I process a return?"</p><p>Numbered steps keep their numbers, and if more than one step is relevant you get the whole list.</p><div class="result">The full list, as written.</div></article>
+      <article class="card"><span class="id">Ask a follow-up</span><p class="you">"And for gift cards?"</p><p>The system turns it into a full question using the earlier conversation.</p><div class="result">A normal sourced answer.</div></article>
+      <article class="card"><span class="id">Ask for something you may not see</span><p class="you">An employee asks for an admin-only figure.</p><p>The admin files are never searched for that account.</p><div class="result">"Not found", exactly like any unanswerable question.</div></article>
+      <article class="card"><span class="id">Two versions disagree</span><p class="you">An old and a new price list both sit in the folder.</p><p>The system notices and holds the answer for an administrator.</p><div class="result">Held for review instead of a guess.</div></article>
+      <article class="card"><span class="id">Keep it current</span><p class="you">Someone saves an updated policy.</p><p>The app picks up changed files by itself, every 5 minutes by default.</p><div class="result">The next answer uses the new text.</div></article>
+    </div>
+  </div>
+</section>
+
+<section id="roles">
+  <div class="wrap">
+    <div class="eyebrow">Who does what</div>
+    <h2>Two roles, two folders</h2>
+    <figure class="panel">
+      <svg viewBox="0 0 860 230" role="img" aria-label="Employees read the everyone folder. Admins read both folders, review held answers and manage accounts.">
+        <defs>
+          <marker id="r1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker>
+          <marker id="r2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--bad)"/></marker>
+        </defs>
+        <rect x="30" y="30" width="230" height="66" rx="8" class="s-box"/><text x="145" y="58" text-anchor="middle" class="tb s-ink">Employee</text><text x="145" y="78" text-anchor="middle" class="ts s-mut">asks questions</text>
+        <rect x="30" y="140" width="230" height="76" rx="8" class="s-box"/><text x="145" y="164" text-anchor="middle" class="tb s-ink">Admin</text><text x="145" y="183" text-anchor="middle" class="ts s-mut">asks, reviews held answers,</text><text x="145" y="198" text-anchor="middle" class="ts s-mut">manages people and documents</text>
+        <rect x="610" y="30" width="220" height="66" rx="8" class="s-acc"/><text x="720" y="58" text-anchor="middle" class="tb s-ink">knowledge_base/everyone/</text><text x="720" y="78" text-anchor="middle" class="ts s-mut">readable by all</text>
+        <rect x="610" y="140" width="220" height="76" rx="8" class="s-warn"/><text x="720" y="164" text-anchor="middle" class="tb s-ink">knowledge_base/admins/</text><text x="720" y="183" text-anchor="middle" class="ts s-mut">readable by admins only</text>
+        <line x1="260" y1="63" x2="608" y2="63" class="s-lineacc" marker-end="url(#r1)"/>
+        <line x1="260" y1="165" x2="608" y2="92" class="s-lineacc" marker-end="url(#r1)"/>
+        <line x1="260" y1="190" x2="608" y2="190" class="s-lineacc" marker-end="url(#r1)"/>
+        <line x1="260" y1="85" x2="608" y2="150" style="stroke:var(--bad);stroke-width:2;stroke-dasharray:6 5" marker-end="url(#r2)"/>
+        <text x="430" y="130" text-anchor="middle" class="ts" style="fill:var(--bad)">blocked: "not found"</text>
+      </svg>
+      <figcaption>Put a file in <code>everyone/</code> and everybody can ask about it. Put it in <code>admins/</code> and only admins can. The folder alone decides, so there is no per-file setting to get wrong.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="setup">
+  <div class="wrap">
+    <div class="eyebrow">Onboarding</div>
+    <h2>First day: from nothing to a first answer</h2>
+    <p class="intro">Done once, by whoever looks after the computer. Needs Python 3.11 to 3.14, about 7 GB of disk for the models, and an internet connection for this step only. It runs on a Mac (developed and measured on an Apple M4 with 16 GB), and the always-on service in step 06 is macOS-only.</p>
+
+    <ol class="flow">
+      <li class="step"><div class="n">01</div><div class="body"><h3>Install</h3><p>Creates the Python environment, installs Ollama if missing, and downloads the chat model and the two search models.</p>
+<pre>make setup
+make models</pre></div></li>
+      <li class="step"><div class="n">02</div><div class="body"><h3>Create the first administrator</h3><p>You choose a password when prompted. Then enrol two-factor sign-in with an authenticator app, which administrators must use. <span class="tag w">keep your recovery codes</span></p>
+<pre>make add-user ACCOUNT=me ADMIN=1
+make totp-enroll ADMIN=me</pre></div></li>
+      <li class="step"><div class="n">03</div><div class="body"><h3>Add documents</h3><p>Copy files into <code>knowledge_base/everyone/</code> (for everybody) or <code>knowledge_base/admins/</code> (admins only). There are no uploads and files elsewhere are not read. Word, PowerPoint, Excel, OpenDocument, PDF, web pages, Markdown, text and CSV work; scanned PDFs do not (no OCR).</p>
+<pre>make sync ADMIN=me</pre></div></li>
+      <li class="step"><div class="n">04</div><div class="body"><h3>Start it and ask</h3><p>Open <code>http://127.0.0.1:8501</code> and sign in. Colleagues on the same network can use an optional secure proxy (<code>make lan-tls</code>), set up once, which is not meant for the internet.</p>
+<pre>make ui</pre></div></li>
+      <li class="step"><div class="n">05</div><div class="body"><h3>Add your people</h3><p>Employees by default. Add <code>MAKE_ADMIN=1</code> for a second administrator, so one lost phone cannot lock everybody out.</p>
+<pre>make add-user ACCOUNT=sam ADMIN=me
+make add-user ACCOUNT=jo ADMIN=me MAKE_ADMIN=1</pre></div></li>
+      <li class="step"><div class="n">06</div><div class="body"><h3>Turn on the safety net</h3><p>Runs the interface at login and makes a verified encrypted backup every night at 02:00. Point <code>BACKUP_DIR</code> in <code>.env</code> at another disk first, and keep a copy of the data key somewhere else: <b>a backup cannot be read without it.</b></p>
+<pre>make service-install</pre></div></li>
+    </ol>
+
+    <div class="callout good"><h3>Want to try it first?</h3>
+      <p>After step 02, <code>make demo ADMIN=me</code> loads an invented bike shop. Ask "Who can approve a refund of 120 EUR?" as the admin, add an employee, and ask for something from <code>admins/</code> to see "not found". <code>make demo-remove ADMIN=me</code> puts everything back. Remove the demo before adding real documents.</p></div>
+  </div>
+</section>
+
+<section id="ask">
+  <div class="wrap">
+    <div class="eyebrow">Using it</div>
+    <h2>Getting good answers</h2>
+    <div class="concepts">
+      <article class="cc"><span class="id">Ask one thing at a time</span><p>A clear single question finds the right passage best. Follow-ups are fine and are understood in context.</p></article>
+      <article class="cc"><span class="id">Use your documents' words</span><p>In testing, a question about a "wage slip" missed a document that said "payslip". If an answer is "not found" and you expect one, rephrase with the document's own term.</p></article>
+      <article class="cc"><span class="id">Read "not found" correctly</span><p>It means either the documents you can read do not state it, or you may not read the file that does. The system does not say which.</p></article>
+      <article class="cc"><span class="id">Check the source line</span><p>The quote is true to its file, but it can miss a condition stated elsewhere. The file, section and date are shown so you can open the document and check.</p></article>
+      <article class="cc"><span class="id">Report a wrong answer</span><p>Use the "this is wrong" report. Admins see the reports and a list of questions that came back "not found", which is a to-do list of missing documents.</p></article>
+      <article class="cc"><span class="id">If an answer is held</span><p>An admin has to approve it because the evidence was incomplete or conflicting. You see it once it is approved. If you are an admin, your own held answer shows at once, marked unverified and logged.</p></article>
+    </div>
+  </div>
+</section>
+
+<section id="daily">
+  <div class="wrap">
+    <div class="eyebrow">Running it</div>
+    <h2>What an admin looks after</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Task</th><th>Details</th><th>How</th></tr></thead>
+      <tbody>
+        <tr><td>Held answers</td><td>Review answers waiting for approval</td><td>in the web interface, after two-factor sign-in</td></tr>
+        <tr><td>Gaps and errors</td><td>Read the "not found" list and "this is wrong" reports; add or fix documents</td><td>admin view; drop files into the folders</td></tr>
+        <tr><td>Health</td><td>Check models, keys, index, audit chain, last backup age</td><td><code>make status</code></td></tr>
+        <tr><td>Documents changed</td><td>Re-index without waiting</td><td>"Check documents now" or <code>make sync ADMIN=me</code></td></tr>
+        <tr><td>People</td><td>Add, change role, reset password, delete (this also deletes their conversations)</td><td><code>make add-user</code> · <code>set-role</code> · <code>set-password</code> · <code>delete-user</code></td></tr>
+        <tr><td>Automatic</td><td>Re-index changed files (5 min), delete audit records and idle chats older than 90 days (daily), verified backup (02:00, newest 14 kept)</td><td>no action; <code>make status</code> fails when a scheduled backup is over two days old</td></tr>
+      </tbody>
+    </table></div>
+    <p>Sign-ins last 8 hours and end after 30 minutes of inactivity. Five wrong passwords or codes lock that account name for 15 minutes.</p>
+  </div>
+</section>
+
+<section id="help">
+  <div class="wrap">
+    <div class="eyebrow">When something goes wrong</div>
+    <h2>Locked out? Start here</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Situation</th><th>Fix</th></tr></thead>
+      <tbody>
+        <tr><td>Lost the authenticator but have a recovery code</td><td>Sign in with the code.</td></tr>
+        <tr><td>Lost the authenticator and the codes</td><td>Another admin runs <code>make totp-disable ADMIN=&lt;admin&gt; ACCOUNT=&lt;name&gt;</code>.</td></tr>
+        <tr><td>Forgot a password</td><td>Any admin runs <code>make set-password ACCOUNT=&lt;name&gt; ADMIN=&lt;admin&gt;</code>.</td></tr>
+        <tr><td>The only admin is locked out</td><td>At the machine: <code>make recover ACCOUNT=&lt;name&gt; RESET_TOTP=1</code> or <code>RESET_PASSWORD=1</code>. This is audited.</td></tr>
+        <tr><td>Lost the data key</td><td>No remedy, except the copy kept in custody.</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3 style="margin:24px 0 10px">Questions people ask</h3>
+    <details><summary>Does anything leave the computer?</summary><p>No. At runtime the models run on the machine and the model server is only reachable locally. The internet is used only by the setup commands that download software and models.</p></details>
+    <details><summary>Can it make things up?</summary><p>The model cannot write answer text: it only chooses which source lines to show, and the app copies them. It can still choose lines that are true to the file but do not fully answer the question, which is why the source is shown with every answer.</p></details>
+    <details><summary>Is it a finished product?</summary><p>No. It is a single-author portfolio project. The test questions are invented and written by the author, and it has not been tested on real company documents or real users. It is built for one machine and a handful of people, English only.</p></details>
+    <details><summary>How many people can use it at once?</summary><p>On the test machine (Apple M4, 16 GB), about five people asking continuously was comfortable. Real use is gentler than that test.</p></details>
+    <details><summary>What about scanned documents and other languages?</summary><p>Scanned PDFs are not read (no OCR) and the system is English only. Unsupported or unreadable files are listed for the administrator with the reason and what to save them as.</p></details>
+    <details><summary>Why no Docker?</summary><p>It is one Python virtualenv driven by <code>make</code>. The chat model runs in native Ollama so it can use the Mac's GPU, which a container on macOS cannot. Keys sit in the macOS keychain, the service is two LaunchAgents, and every measurement was taken this way on a Mac. A container image would be a different, unmeasured setup.</p></details>
+    <details><summary>How do I back up and restore?</summary><p><code>make backup</code> writes an encrypted backup; <code>make backup-verify DIR=&lt;dir&gt;</code> checks it; <code>make backup-restore DIR=&lt;dir&gt; OUT=&lt;empty folder&gt;</code> restores it. Backups hold no keys, so restoring needs the key copy you kept elsewhere.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">Local RAG Lab guide. Built from the project's README and evaluation notes; figures are as measured there. Source and full documentation: <a href="https://github.com/whybothercoding/local-rag-lab">github.com/whybothercoding/local-rag-lab</a>. The refund text in the quotation diagram is invented for illustration.</div>
+</footer>
+</body>
+</html>
