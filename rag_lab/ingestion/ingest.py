@@ -257,7 +257,8 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
     files = sorted(
         path
         for path in source_path.rglob("*")
-        if path.is_file() and not path.is_symlink() and not path.name.startswith(".")
+        if path.is_file() and not path.is_symlink()
+        and not any(part.startswith(".") for part in path.relative_to(source_path).parts)  # .git/, .obsidian/ ...
     )
     for file_path in files:
         relative = str(file_path.relative_to(source_path))
@@ -273,7 +274,8 @@ def _collect_documents(source_path: Path) -> tuple[list[dict], list[str]]:
             clearance = _folder_clearance(file_path.relative_to(source_path))
             raw_content = _extract(file_path)
             if not raw_content.replace(PDF_PAGE_BREAK, "").strip():
-                skipped.append(f"{relative}: no extractable text (a scanned PDF has no text layer)")
+                hint = " (a scanned PDF has no text layer)" if ext == ".pdf" else ""
+                skipped.append(f"{relative}: no extractable text{hint}")
                 continue
             modified = datetime.fromtimestamp(st.st_mtime, UTC).date().isoformat()
             _refuse_old_tags(file_path, source_path, raw_content)

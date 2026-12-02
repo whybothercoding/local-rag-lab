@@ -240,3 +240,14 @@ def test_a_changed_file_date_alone_reindexes_and_updates_the_date(storage):
     os.utime(doc, (1_700_000_000, 1_700_000_000))
     assert not sync_knowledge_base().unchanged
     assert {m["modified"] for _, _, m in indexed_chunks(KNOWLEDGE_BASE).values()} == {"2023-11-14"}
+
+
+def test_hidden_folders_and_empty_text_files_are_not_indexed_and_say_why(storage):
+    (storage / "everyone" / ".obsidian").mkdir(parents=True)
+    (storage / "everyone" / ".obsidian" / "workspace.md").write_text("Editor state, not a document.")
+    (storage / "everyone" / "blank.md").write_text("   \n")
+    (storage / "everyone" / "guide.md").write_text("Visitors sign in at the front desk.")
+    result = sync_knowledge_base()
+    assert result.indexed_files == ["everyone/guide.md"]
+    assert [s for s in result.skipped if "blank.md" in s] == ["everyone/blank.md: no extractable text"]
+    assert not any(".obsidian" in s for s in result.skipped)

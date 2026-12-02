@@ -177,6 +177,8 @@ class VectorStore:
         if not len(ids) == len(documents) == len(metadatas) == len(vectors):
             # zip() would silently drop the tail: those chunks would never be found.
             raise ValueError(f"chunk lists differ in length ({len(ids)}, {len(documents)}, {len(metadatas)}, {len(vectors)})")
+        if len({len(vector) for vector in vectors}) > 1:
+            raise ValueError("vectors differ in length: every later search would fail")
         rows = [
             (workspace, cid, str(meta.get("clearance", "")).strip().lower(), text, json.dumps(meta),
              np.asarray(vector, dtype=np.float32).tobytes())

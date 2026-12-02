@@ -173,7 +173,7 @@ def _chat(system: str, user: str, transport: Any = None) -> dict[str, Any]:
 
 
 def select_quotes(question: str, passages: list[str], transport: Any = None) -> Selection:
-    """The source lines that answer the question, in document order. Raises SelectorUnavailableError."""
+    """The source lines that answer the question: passages best first, document order within each. Raises SelectorUnavailableError."""
     context, index, skipped = numbered_context(passages)
     if not index:
         return Selection([], [], [], skipped, False)

@@ -25,7 +25,8 @@ def folder_state() -> tuple[tuple[str, int, int], ...]:
     root = Path(settings.knowledge_base_dir)
     found = []
     for path in sorted(root.rglob("*")):
-        if not path.name.startswith(".") and not path.is_symlink() and path.is_file():
+        if (not any(part.startswith(".") for part in path.relative_to(root).parts)
+                and not path.is_symlink() and path.is_file()):
             info = path.stat()
             found.append((str(path.relative_to(root)), info.st_size, info.st_ctime_ns))
     return tuple(found)

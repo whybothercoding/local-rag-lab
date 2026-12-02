@@ -4,8 +4,8 @@ Runs after the guardrail, so routing, retrieval and generation all see a questio
 this conversation. Only answers that were
 released enter the history (see review.py), so an unapproved answer never shapes a later question.
 
-The rewrite is new input: it is scanned for injection and masked for PII again, and an unsafe or empty
-rewrite falls back to the literal question. The user's literal words stay in `asked_question` for the
+The rewrite is new input: it is masked for PII again, and an empty one falls back to a keyword rewrite. It is
+not scanned for injection (only indexed passages are): the selector can only pick lines the account may already read. The user's literal words stay in `asked_question` for the
 reviewer, the audit trail, and the UI.
 """
 from __future__ import annotations
