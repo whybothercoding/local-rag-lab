@@ -152,7 +152,7 @@ Five wrong passwords or codes lock an account name for 15 minutes, whoever typed
 
 ### Upgrading
 
-After an upgrade, the first `make sync` (or the running app's next scan) re-indexes every file once, because a file's date is now part of what is compared. Conversations saved unsealed by a very old version are refused until you run once with `ALLOW_LEGACY_PLAINTEXT=1`.
+After an upgrade, the first `make sync` (or the running app's next scan) re-indexes every file once, because a file's date is now part of what is compared. Conversations saved unsealed by a very old version are refused until you run once with `ALLOW_LEGACY_PLAINTEXT=1`. Conversations sealed before they were bound to one thread are refused until you run once with `ALLOW_LEGACY_SEAL=1`; unset it afterwards. Numbered steps are now quoted with their numbers, as written in the file.
 
 ### Keys, audit and backups
 
