@@ -1,32 +1,21 @@
-# Agent Guidelines & Architecture Reference
+# Local RAG Lab
 
-Standards for AI assistants working on **Local RAG Lab**: a local, zero-trust RAG system for a small business, also a public portfolio project. Commands: `make help`. Measurements: `eval/README.md`. Operations and threat model: `README.md`.
+A local, zero-trust RAG system for a small business, also a public portfolio project. Commands: `make help`. Measurements: `eval/README.md`. Operations and threat model: `README.md`.
 
 ## 1. Invariants
 
 * **No external network at runtime** (`HF_HUB_OFFLINE=1`); the network is used only by `make setup`, `make models` and `make ollama-pull`. The model server must be a loopback address, reached only through `ollama.local_client` (ignores proxies). Streamlit's browser usage statistics stay off (`.streamlit/config.toml`, `make ui`, the service).
-* **Stack**: Python 3.11–3.14, LangGraph, Ollama (`qwen3:8b`) over HTTP, in-process ONNX embeddings (`bge-small-en-v1.5`) + reranker (`bge-reranker-v2-m3` int8), one SQLite index (vectors + FTS5), SQLite checkpoints, Streamlit. English only. Aim: simple and measured; no second backend or fallback path.
+* **Scope**: English only. Aim: simple and measured; no second backend or fallback path.
 * **Fail closed**: two roles, document clearance, signed revocable session tokens, mandatory admin TOTP, HMAC hash-chained audit log, keys in the OS keychain, AES-256-GCM sealing of state.
 
 ## 2. Commands
 
 ```bash
-make setup | models | verify-models | ollama-setup | status
-make lint | typecheck | test | test-offline
-make eval                    # retrieval, abstention and access gates; no model server needed
-make eval-business           # small-business set with the real model; fails on a wrong or leaked answer
+make help                    # all targets
 make graph                   # regenerate docs/architecture.mmd after editing graph edges
-make add-user ACCOUNT=<u> ADMIN=1        # first admin; later ADMIN=<admin> [MAKE_ADMIN=1]
-make set-role | set-password | delete-user | users | totp-enroll | recover ...
-make sync ADMIN=<admin> [FORCE=1]
-make demo | demo-remove ADMIN=<admin>   # the invented shop in */demo/
-make service-install | service-uninstall   # macOS: UI at login, nightly verified backup
-make backup | backup-verify DIR=<d> | backup-restore DIR=<d> OUT=<empty folder>
-make ui [ADMIN=<admin>]   # 127.0.0.1 only; colleagues through make lan-tls
-make clean | factory-reset [CONFIRM=yes]   # factory-reset also deletes `knowledge_base/`
+make ui [ADMIN=<admin>]      # 127.0.0.1 only; colleagues through make lan-tls
+make factory-reset [CONFIRM=yes]   # also deletes `knowledge_base/`
 ```
-
-Use `make` targets.
 
 ## 3. Architecture
 
@@ -44,7 +33,7 @@ Use `make` targets.
           [human_approval] ──> [END]   (waits for an admin only on incomplete or conflicting evidence)
 ```
 
-[`docs/architecture.mmd`](docs/architecture.mmd) is generated and authoritative; a test fails when it is stale. Code is `rag_lab/` (`security/ retrieval/ ingestion/ storage/ pipeline/ ops/ ui/`). Configuration is one mutable `settings` object ([`config.py`](rag_lab/config.py)) read at call time: never copy a field into a global or default argument.
+[`docs/architecture.mmd`](docs/architecture.mmd) is generated and authoritative; a test fails when it is stale. The diagram above must keep every graph node (tested). Code is `rag_lab/` (`security/ retrieval/ ingestion/ storage/ pipeline/ ops/ ui/`). Configuration is one mutable `settings` object ([`config.py`](rag_lab/config.py)) read at call time: never copy a field into a global or default argument.
 
 * **Answers are quotes** ([`quotes.py`](rag_lab/pipeline/quotes.py)): the model returns line numbers constrained by a JSON schema; the app copies those lines (numbered items keep their number, bullets lose theirs). The model never writes answer text. Picking two or more steps of a numbered list quotes the whole list. Nothing picked = "not found". No PII masking of answers; logs and prompts stay masked. Shown with `st.text`, never markdown; so are questions, citations and anything else another account or a file name supplies (`escaped()` where a styled box is needed).
 * **No model, no answer** ([`ollama.py`](rag_lab/pipeline/ollama.py)): temperature 0, fixed seed and `num_ctx` on every request. An unreachable server, a model whose digest is not the pinned one, or an index built by another embedder yields the unavailable message.
@@ -61,10 +50,8 @@ Use `make` targets.
 
 ## 4. Rules
 
-* `AGENTS.md` is a byte-identical copy of this file (`cp CLAUDE.md AGENTS.md`); a test fails otherwise.
 * Dependencies live in `pyproject.toml`; keep `requirements.txt` in step and regenerate `requirements.lock` with `uv pip compile pyproject.toml --extra dev --generate-hashes --universal --python-version 3.11 -o requirements.lock`.
 * Every entry point validates identity through `principal_token` and permissions through `access.py`.
 * Every change needs tests and green `make test`, `make test-offline`, `make lint`, `make typecheck`. Tests never contact a model server (stand-ins in `tests/conftest.py`). The UI is tested with Streamlit `AppTest`; assert `not app.exception`.
 * A change to answering, retrieval or chunking is measured with `make eval-business`; 0 wrong answers is a hard gate. Choose thresholds on the calibration split only.
-* CI: `ci.yml` (lint, mypy, tests online and offline, Python 3.11–3.14), `security.yml` (gitleaks, bandit, pip-audit).
 * **After every code or app change:** update the claude.ai artifact "Local RAG Lab Guide" (find it with `list_artifacts`; `read_artifact`, then `edit_version`) and its GitHub Pages copy `index.html` (same content; the screenshot is `docs/ui-screenshot.png`) so both state only what the README and `eval/README.md` state, then commit and push everything to `main`. Standing instruction from Theo: no need to ask first.
